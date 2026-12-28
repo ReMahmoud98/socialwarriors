@@ -18,6 +18,8 @@ native model can import/export the required data safely.
 - Import of the original base catalogue and its five ordered preservation patches: 470 building definitions and 429 unit definitions.
 - Versioned native world saves with structural, overlap, bounds, and resource validation.
 - A standard-library asset inventory tool that records hashes and SWF compression/version/frame metadata.
+- A non-executing SWF structural inspector for FWS/CWS/ZWS headers, nested sprite timelines, tag counts, and bitmap/shape/font/sound references. It indexes ActionScript tags but never runs them.
+- Synthetic SWF parser tests covering uncompressed and zlib files, nested sprites, malformed lengths, and invalid signatures.
 
 This is a domain/simulation layer, not yet a playable renderer or Android application.
 
@@ -57,6 +59,7 @@ This is a domain/simulation layer, not yet a playable renderer or Android applic
 - [x] Original catalogue and ordered patch import.
 - [x] Deterministic A* pathfinding and versioned native saves.
 - [x] Initial source asset inventory tool.
+- [x] SWF timeline/tag structural inspection and synthetic parser tests.
 - [ ] Asset inventory and SWF-to-native asset conversion pipeline.
 - [ ] Isometric/camera projection and OpenGL ES 2 renderer.
 - [ ] Animation timeline, sprite atlas, and audio mixer.
