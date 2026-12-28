@@ -32,7 +32,10 @@ imports the original base catalogue plus all five preservation patches (470 buil
 units), validates placement and resources, resolves a deterministic building attack, finds
 grid paths around building footprints, emits renderer-neutral scene items, and reads/writes a
 versioned native world save. The source asset inventory tool records SWF headers and SHA-256
-hashes. Its current CI suite passes 13 tests.
+hashes. A separate non-executing SWF inspector now indexes FWS/CWS/ZWS structure, nested
+sprite timelines, and visual/audio/font tag families; synthetic fixtures protect its parser.
+The Rust simulation suite passed 13 tests before this asset-inspection increment. The new
+Python parser tests are now included in CI and their result is pending.
 
 This is not yet a playable native game: original SWF artwork has not yet been converted into
 native texture atlases/animation clips, and there is no Android OpenGL ES host connected to the
@@ -42,8 +45,10 @@ simulation.
 
 ### A. Asset conversion
 Inventory all required 1.5.4 assets; identify SWF vector shapes, timelines, embedded bitmaps,
-audio, fonts, and dependencies. Convert supported visual content into texture atlases and
-animation metadata. Keep exact source paths, hashes, and original IDs. Flag assets that require
+audio, fonts, and dependencies. The first structural scanner now indexes SWF tags and nested
+sprite timelines without executing scripts. Next implement safe extraction of embedded raster
+assets and vector-shape rendering data, then convert supported visual content into texture atlases
+and animation metadata. Keep exact source paths, hashes, and original IDs. Flag assets that require
 manual reconstruction.
 
 ### B. Simulation
