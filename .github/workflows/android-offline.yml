@@ -1,0 +1,131 @@
+name: Social Wars offline Android validation
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "android/**"
+      - ".github/workflows/android-offline.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: socialwars-android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate-and-build-arm64:
+    name: Test offline core and build ARM64 APK
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+
+    steps:
+      - name: Check out Social Wars source
+        uses: actions/checkout@v4
+        with:
+          path: socialwarriors
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install pinned Rust toolchain
+        run: |
+          rustup toolchain install 1.101.0 --profile minimal
+          rustup default 1.101.0
+          rustup target add aarch64-linux-android
+
+      - name: Check Python packaging tool syntax
+        working-directory: socialwarriors
+        run: python -m py_compile android/tools/package_game_data.py
+
+      - name: Format and test the offline Rust core against real game data
+        working-directory: socialwarriors
+        run: |
+          cargo fmt --manifest-path android/offline-core/Cargo.toml --check
+          cargo test --manifest-path android/offline-core/Cargo.toml
+
+      - name: Fetch pinned Ruffle source checkouts
+        run: |
+          git clone --recurse-submodules https://github.com/ruffle-rs/ruffle.git ruffle
+          git -C ruffle checkout --detach 7f5e5ae9a3e836332162c618a87abff5f8b6d1aa
+          git -C ruffle submodule update --init --recursive
+
+          git clone --recurse-submodules https://github.com/ruffle-rs/ruffle-android.git ruffle-android
+          git -C ruffle-android checkout --detach 17284f045660b6a05470c62547534c35aeb5ae42
+          git -C ruffle-android submodule update --init --recursive
+
+      - name: Apply Social Wars Ruffle integration patches
+        run: |
+          git -C ruffle apply ../socialwarriors/android/ruffle-loader-first-frame-timing.patch
+          git -C ruffle apply ../socialwarriors/android/ruffle-offline-network.patch
+          git -C ruffle-android apply ../socialwarriors/android/ruffle-android-socialwars.patch
+
+      - name: Package preserved Social Wars data
+        working-directory: socialwarriors
+        run: |
+          mkdir -p ../ruffle-android/app/src/main/assets
+          python android/tools/package_game_data.py \
+            --source . \
+            --output ../ruffle-android/app/src/main/assets/socialwars-data.zip
+          python -m zipfile -t ../ruffle-android/app/src/main/assets/socialwars-data.zip
+
+      - name: Set up Android NDK
+        uses: nttld/setup-ndk@v1
+        id: setup-ndk
+        with:
+          ndk-version: r27
+          link-to-sdk: true
+
+      - name: Install cargo-ndk
+        run: cargo install cargo-ndk@4.1.2 --locked
+
+      - name: Build Ruffle native ARM64 library
+        working-directory: ruffle-android
+        env:
+          ANDROID_NDK_HOME: ${{ steps.setup-ndk.outputs.ndk-path }}
+          ANDROID_NDK_ROOT: ${{ steps.setup-ndk.outputs.ndk-path }}
+        run: |
+          unset ANDROID_SDK_ROOT
+          cargo ndk --target arm64-v8a --platform 26 -o jniLibs build --release --features jpegxr
+          mkdir -p app/src/main/jniLibs
+          cp -a jniLibs/. app/src/main/jniLibs/
+
+      - name: Prepare CI signing key
+        working-directory: ruffle-android
+        run: |
+          keytool -genkeypair -v \
+            -keystore app/androidkey.jks \
+            -alias socialwars_ci \
+            -storepass socialwars_ci \
+            -keypass socialwars_ci \
+            -keyalg RSA \
+            -keysize 2048 \
+            -validity 10000 \
+            -dname "CN=Social Wars CI, OU=Build, O=Social Wars, L=Local, S=Local, C=US"
+          {
+            echo "SIGNING_KEY_ALIAS=socialwars_ci"
+            echo "SIGNING_STORE_PASSWORD=socialwars_ci"
+            echo "SIGNING_KEY_PASSWORD=socialwars_ci"
+          } >> "$GITHUB_ENV"
+
+      - name: Build ARM64 release APK
+        working-directory: ruffle-android
+        run: ./gradlew --no-daemon -PABI_FILTERS=arm64-v8a assembleRelease
+
+      - name: Publish ARM64 APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: social-wars-offline-arm64-apk
+          path: ruffle-android/app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
+          retention-days: 14
