@@ -271,9 +271,13 @@ def extract_timeline(raw: bytes, source_name: str = "input.swf") -> dict[str, An
     if len(body) < rect + 4:
         raise TimelineError("truncated SWF frame header")
     sprites: list[dict[str, Any]] = []
+    frame_rate_raw, declared_frame_count = struct.unpack_from("<HH", body, rect)
+    frame_rate = frame_rate_raw / 256.0
     root = _parse_stream(body, rect + 4, len(body), None, 0, sprites, [0])
     return {
         "schema_version": 1,
+        "frame_rate": frame_rate,
+        "declared_frame_count": declared_frame_count,
         "source": source_name,
         "source_sha256": hashlib.sha256(raw).hexdigest(),
         "swf_version": version,
