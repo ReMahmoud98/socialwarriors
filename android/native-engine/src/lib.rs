@@ -8,7 +8,9 @@ use std::cmp::Reverse;
 use std::collections::{BTreeMap, BinaryHeap};
 
 pub mod catalog;
+pub mod save;
 pub use catalog::{CatalogError, NativeCatalog};
+pub use save::{decode as decode_save, encode as encode_save, SaveError};
 
 pub const ENGINE_PROTOCOL_VERSION: u32 = 1;
 
