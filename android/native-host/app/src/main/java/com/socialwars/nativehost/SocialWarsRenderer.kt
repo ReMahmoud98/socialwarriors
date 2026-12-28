@@ -12,6 +12,7 @@ import kotlin.math.max
 import kotlin.math.min
 
 internal class SocialWarsRenderer(private val context: Context) : GLSurfaceView.Renderer {
+    private companion object { const val MAX_TIMELINE_SPRITES = 500 }
     private val textureVertexShader = """
         attribute vec2 aPosition;
         attribute vec2 aTexCoord;
@@ -30,6 +31,9 @@ internal class SocialWarsRenderer(private val context: Context) : GLSurfaceView.
     private var textureSamplerHandle = 0
     private var atlasTextures = IntArray(0)
     private var atlasRegions: List<AtlasSpriteRegion> = emptyList()
+    private var atlasRegionsById: Map<Int, AtlasSpriteRegion> = emptyMap()
+    private var timelinePlayer: NativeTimelinePlayer? = null
+    private var timelineStartNanos = 0L
     private val vertexShader = """
         attribute vec2 aPosition;
         attribute vec4 aColor;
@@ -85,6 +89,8 @@ internal class SocialWarsRenderer(private val context: Context) : GLSurfaceView.
         textureCoordHandle = GLES20.glGetAttribLocation(textureProgram, "aTexCoord")
         textureSamplerHandle = GLES20.glGetUniformLocation(textureProgram, "uTexture")
         loadTextureAtlas()
+        timelinePlayer = NativeTimelinePlayer.load(context.assets)
+        timelineStartNanos = System.nanoTime()
     }
 
     override fun onSurfaceChanged(gl: GL10?, w: Int, h: Int) {
@@ -155,8 +161,15 @@ internal class SocialWarsRenderer(private val context: Context) : GLSurfaceView.
         GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, positionData.size / 2)
         GLES20.glDisableVertexAttribArray(positionHandle)
         if (atlasTextures.isNotEmpty() && atlasRegions.isNotEmpty()) {
-            atlasRegions.take(2).forEachIndexed { index, region ->
-                drawAtlasSprite(region, if (index == 0) 3f else 8f, if (index == 0) 3f else 5f)
+            val player = timelinePlayer
+            if (player != null) {
+                player.frameAt(System.nanoTime() - timelineStartNanos)
+                    .take(MAX_TIMELINE_SPRITES)
+                    .forEach { instance -> drawTimelineSprite(instance, 5f, 5f) }
+            } else {
+                atlasRegions.take(2).forEachIndexed { index, region ->
+                    drawAtlasSprite(region, if (index == 0) 3f else 8f, if (index == 0) 3f else 5f)
+                }
             }
         }
         GLES20.glDisableVertexAttribArray(colorHandle)
@@ -180,6 +193,55 @@ internal class SocialWarsRenderer(private val context: Context) : GLSurfaceView.
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
         atlasTextures = generated
         atlasRegions = loaded.regions.values.sortedBy { it.characterId }
+        atlasRegionsById = loaded.regions
+    }
+
+    private fun drawTimelineSprite(instance: TimelineBitmapInstance, worldX: Float, worldY: Float) {
+        val region = atlasRegionsById[instance.characterId] ?: return
+        if (region.pageIndex !in atlasTextures.indices) return
+        val anchor = project(worldX, worldY) ?: return
+        val scale = zoom.coerceIn(0.55f, 2.5f) * 0.42
+        val corners = arrayOf(
+            instance.transform.point(0.0, 0.0),
+            instance.transform.point(region.width * 20.0, 0.0),
+            instance.transform.point(region.width * 20.0, region.height * 20.0),
+            instance.transform.point(0.0, region.height * 20.0)
+        )
+        val positions = corners.map { point ->
+            floatArrayOf(
+                anchor[0] + (point.first / 20.0 * scale * 2.0 / width).toFloat(),
+                anchor[1] - (point.second / 20.0 * scale * 2.0 / height).toFloat()
+            )
+        }
+        val u0 = region.x.toFloat() / region.pageWidth
+        val v0 = region.y.toFloat() / region.pageHeight
+        val u1 = (region.x + region.width).toFloat() / region.pageWidth
+        val v1 = (region.y + region.height).toFloat() / region.pageHeight
+        val vertices = floatBuffer(floatArrayOf(
+            positions[0][0], positions[0][1], u0, v0,
+            positions[3][0], positions[3][1], u0, v1,
+            positions[2][0], positions[2][1], u1, v1,
+            positions[0][0], positions[0][1], u0, v0,
+            positions[2][0], positions[2][1], u1, v1,
+            positions[1][0], positions[1][1], u1, v0
+        ))
+        GLES20.glUseProgram(textureProgram)
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, atlasTextures[region.pageIndex])
+        GLES20.glUniform1i(textureSamplerHandle, 0)
+        GLES20.glEnable(GLES20.GL_BLEND)
+        GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
+        GLES20.glEnableVertexAttribArray(texturePositionHandle)
+        GLES20.glEnableVertexAttribArray(textureCoordHandle)
+        vertices.position(0)
+        GLES20.glVertexAttribPointer(texturePositionHandle, 2, GLES20.GL_FLOAT, false, 16, vertices)
+        vertices.position(2)
+        GLES20.glVertexAttribPointer(textureCoordHandle, 2, GLES20.GL_FLOAT, false, 16, vertices)
+        GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, 6)
+        GLES20.glDisableVertexAttribArray(texturePositionHandle)
+        GLES20.glDisableVertexAttribArray(textureCoordHandle)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
+        GLES20.glDisable(GLES20.GL_BLEND)
     }
 
     private fun drawAtlasSprite(region: AtlasSpriteRegion, worldX: Float, worldY: Float) {
