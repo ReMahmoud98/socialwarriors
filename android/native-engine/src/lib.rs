@@ -75,6 +75,7 @@ pub struct UnitDefinition {
     pub damage: u32,
     pub attack_range: u16,
     pub move_per_tick: u16,
+    pub cost: ResourceBundle,
     pub sprite_key: String,
 }
 
@@ -276,7 +277,7 @@ mod tests {
     fn unit(id: i64, damage: u32, range: u16) -> UnitDefinition {
         UnitDefinition {
             id, name: format!("unit-{id}"), max_health: 50, damage,
-            attack_range: range, move_per_tick: 1, sprite_key: format!("unit/{id}"),
+            attack_range: range, move_per_tick: 1, cost: ResourceBundle::default(), sprite_key: format!("unit/{id}"),
         }
     }
 
