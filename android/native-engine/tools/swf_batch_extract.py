@@ -11,7 +11,6 @@ import argparse
 import hashlib
 import json
 import re
-import sys
 from pathlib import Path
 from typing import Any
 
@@ -34,7 +33,7 @@ def directory_size(root: Path) -> int:
 
 def extract_batch(source_root: Path, output_root: Path, max_files: int,
                   max_source_bytes: int, max_output_bytes: int) -> dict[str, Any]:
-    candidates = sorted(p for p in source_root.rglob("*.swf") if p.is_file())
+    candidates = sorted(p for p in source_root.rglob("*.swf") if p.is_file() and not p.is_symlink())
     records: list[dict[str, Any]] = []
     used = 0
     for source in candidates:
@@ -49,6 +48,7 @@ def extract_batch(source_root: Path, output_root: Path, max_files: int,
         key = source_key(relative)
         destination = output_root / key
         try:
+            shutil.rmtree(destination, ignore_errors=True)
             raw = source.read_bytes()
             bitmap_manifest = extract_bytes(raw, destination / "bitmaps", relative)
             timeline = extract_timeline(raw, relative)
@@ -59,7 +59,6 @@ def extract_batch(source_root: Path, output_root: Path, max_files: int,
                                      encoding="utf-8")
             produced = directory_size(destination)
             if used + produced > min(max_output_bytes, MAX_TOTAL_OUTPUT_BYTES):
-                import shutil
                 shutil.rmtree(destination, ignore_errors=True)
                 records.append({"source": relative, "namespace": key, "status": "skipped",
                                 "reason": "aggregate-output-limit", "bytes": size})
