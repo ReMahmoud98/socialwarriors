@@ -1,0 +1,234 @@
+#!/usr/bin/env python3
+"""Extract non-executable SWF sprite timelines and placement events."""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import struct
+from pathlib import Path
+from typing import Any
+
+from swf_extract_bitmaps import MAX_DEPTH, MAX_TAGS, _rect_bytes, _swf_body
+
+
+class TimelineError(ValueError):
+    pass
+
+
+class BitReader:
+    def __init__(self, data: bytes, offset: int = 0):
+        self.data = data
+        self.bit = offset * 8
+
+    def read(self, count: int) -> int:
+        if count < 0 or self.bit + count > len(self.data) * 8:
+            raise TimelineError("truncated SWF bit field")
+        value = 0
+        for _ in range(count):
+            byte = self.data[self.bit >> 3]
+            shift = 7 - (self.bit & 7)
+            value = (value << 1) | ((byte >> shift) & 1)
+            self.bit += 1
+        return value
+
+    def signed(self, count: int) -> int:
+        value = self.read(count)
+        if count and value & (1 << (count - 1)):
+            value -= 1 << count
+        return value
+
+    def align(self) -> None:
+        self.bit = (self.bit + 7) & ~7
+
+    @property
+    def offset(self) -> int:
+        self.align()
+        return self.bit // 8
+
+
+def _matrix(data: bytes, offset: int) -> tuple[dict[str, Any], int]:
+    bits = BitReader(data, offset)
+    scale_x = scale_y = 1.0
+    rotate_skew_0 = rotate_skew_1 = 0.0
+    if bits.read(1):
+        n = bits.read(5)
+        scale_x = bits.signed(n) / 65536.0
+        scale_y = bits.signed(n) / 65536.0
+    if bits.read(1):
+        n = bits.read(5)
+        rotate_skew_0 = bits.signed(n) / 65536.0
+        rotate_skew_1 = bits.signed(n) / 65536.0
+    n = bits.read(5)
+    translate_x = bits.signed(n) if n else 0
+    translate_y = bits.signed(n) if n else 0
+    return ({
+        "scale_x": scale_x, "scale_y": scale_y,
+        "rotate_skew_0": rotate_skew_0, "rotate_skew_1": rotate_skew_1,
+        "translate_x_twips": translate_x, "translate_y_twips": translate_y,
+    }, bits.offset)
+
+
+def _cxform_alpha(data: bytes, offset: int) -> tuple[dict[str, Any], int]:
+    bits = BitReader(data, offset)
+    has_add, has_mult = bits.read(1), bits.read(1)
+    n = bits.read(4)
+    mult = [256, 256, 256, 256]
+    add = [0, 0, 0, 0]
+    if has_mult:
+        mult = [bits.signed(n) for _ in range(4)]
+    if has_add:
+        add = [bits.signed(n) for _ in range(4)]
+    return {"multiply": mult, "add": add}, bits.offset
+
+
+def _cstring(data: bytes, offset: int) -> tuple[str, int]:
+    end = data.find(b"\x00", offset)
+    if end < 0:
+        raise TimelineError("unterminated SWF string")
+    return data[offset:end].decode("utf-8", errors="replace"), end + 1
+
+
+def _tag_header(data: bytes, offset: int, end: int) -> tuple[int, int, int]:
+    if end - offset < 2:
+        raise TimelineError("truncated SWF tag header")
+    header = struct.unpack_from("<H", data, offset)[0]
+    offset += 2
+    code, length = header >> 6, header & 0x3F
+    if length == 0x3F:
+        if end - offset < 4:
+            raise TimelineError("truncated SWF long tag header")
+        length = struct.unpack_from("<I", data, offset)[0]
+        offset += 4
+    payload_end = offset + length
+    if payload_end > end:
+        raise TimelineError("SWF tag exceeds its containing stream")
+    return code, offset, payload_end
+
+
+def _parse_place_object2(data: bytes, start: int, end: int) -> dict[str, Any]:
+    if end - start < 3:
+        raise TimelineError("truncated PlaceObject2 tag")
+    flags = data[start]
+    depth = struct.unpack_from("<H", data, start + 1)[0]
+    offset = start + 3
+    event: dict[str, Any] = {"type": "place", "depth": depth, "flags": flags}
+    if flags & 0x02:
+        if offset + 2 > end:
+            raise TimelineError("truncated PlaceObject2 character ID")
+        event["character_id"] = struct.unpack_from("<H", data, offset)[0]
+        offset += 2
+    if flags & 0x04:
+        event["matrix"], offset = _matrix(data, offset)
+        if offset > end:
+            raise TimelineError("PlaceObject2 matrix exceeds tag")
+    if flags & 0x08:
+        event["color_transform"], offset = _cxform_alpha(data, offset)
+        if offset > end:
+            raise TimelineError("PlaceObject2 color transform exceeds tag")
+    if flags & 0x10:
+        if offset + 2 > end:
+            raise TimelineError("truncated PlaceObject2 ratio")
+        event["ratio"] = struct.unpack_from("<H", data, offset)[0]
+        offset += 2
+    if flags & 0x20:
+        event["name"], offset = _cstring(data, offset)
+    if flags & 0x40:
+        if offset + 2 > end:
+            raise TimelineError("truncated PlaceObject2 clip depth")
+        event["clip_depth"] = struct.unpack_from("<H", data, offset)[0]
+        offset += 2
+    if flags & 0x80:
+        event["clip_actions_omitted"] = True
+    if offset > end:
+        raise TimelineError("PlaceObject2 fields exceed tag payload")
+    return event
+
+
+def _parse_stream(data: bytes, start: int, end: int, sprite_id: int | None,
+                  depth: int, sprites: list[dict[str, Any]], counter: list[int]) -> dict[str, Any]:
+    if depth > MAX_DEPTH:
+        raise TimelineError("nested sprite depth limit exceeded")
+    frames: list[dict[str, Any]] = []
+    events: list[dict[str, Any]] = []
+    pending_label: str | None = None
+    offset = start
+    while offset < end:
+        code, payload_start, payload_end = _tag_header(data, offset, end)
+        counter[0] += 1
+        if counter[0] > MAX_TAGS:
+            raise TimelineError("SWF tag count limit exceeded")
+        if code == 39:
+            if payload_end - payload_start < 4:
+                raise TimelineError("truncated DefineSprite header")
+            child_id, declared_frames = struct.unpack_from("<HH", data, payload_start)
+            timeline = _parse_stream(data, payload_start + 4, payload_end, child_id,
+                                     depth + 1, sprites, counter)
+            timeline["declared_frame_count"] = declared_frames
+            sprites.append(timeline)
+        elif code == 26:
+            events.append(_parse_place_object2(data, payload_start, payload_end))
+        elif code == 28:
+            if payload_end - payload_start != 2:
+                raise TimelineError("invalid RemoveObject2 tag length")
+            layer = struct.unpack_from("<H", data, payload_start)[0]
+            events.append({"type": "remove", "depth": layer})
+        elif code == 43:
+            pending_label, _ = _cstring(data, payload_start)
+        elif code == 1:
+            frames.append({"index": len(frames) + 1, "label": pending_label,
+                           "events": events})
+            pending_label = None
+            events = []
+        elif code == 0:
+            break
+        offset = payload_end
+    result: dict[str, Any] = {
+        "sprite_id": sprite_id,
+        "frame_count": len(frames),
+        "frames": frames,
+    }
+    if events or pending_label is not None:
+        result["trailing_events"] = events
+        if pending_label is not None:
+            result["trailing_label"] = pending_label
+    return result
+
+
+def extract_timeline(raw: bytes, source_name: str = "input.swf") -> dict[str, Any]:
+    body, compression, version = _swf_body(raw)
+    rect = _rect_bytes(body)
+    if len(body) < rect + 4:
+        raise TimelineError("truncated SWF frame header")
+    sprites: list[dict[str, Any]] = []
+    root = _parse_stream(body, rect + 4, len(body), None, 0, sprites, [0])
+    return {
+        "schema_version": 1,
+        "source": source_name,
+        "source_sha256": hashlib.sha256(raw).hexdigest(),
+        "swf_version": version,
+        "compression": compression,
+        "root_timeline": root,
+        "sprites": sprites,
+        "sprite_count": len(sprites),
+    }
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("swf", type=Path)
+    parser.add_argument("--output", type=Path, required=True)
+    args = parser.parse_args()
+    try:
+        result = extract_timeline(args.swf.read_bytes(), args.swf.name)
+    except (OSError, TimelineError, ValueError) as exc:
+        parser.error(str(exc))
+    args.output.parent.mkdir(parents=True, exist_ok=True)
+    args.output.write_text(json.dumps(result, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    print(f"Indexed {result['root_timeline']['frame_count']} root frames and {result['sprite_count']} sprites")
+    print(f"Timeline manifest: {args.output}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
