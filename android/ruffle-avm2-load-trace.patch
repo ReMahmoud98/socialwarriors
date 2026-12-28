@@ -94,7 +94,7 @@ diff --git a/core/src/loader.rs b/core/src/loader.rs
 +        }
  
          player.lock().unwrap().update(|uc| {
-@@ -2298,6 +2298,11 @@
+@@ -2298,5 +2298,8 @@
      ) {
 +        tracing::info!(target: "ruffle", "AVM2 Loader deferred first frame started");
          mc.enter_frame(uc);
@@ -104,7 +104,7 @@ diff --git a/core/src/loader.rs b/core/src/loader.rs
          Self::insert_into_loader(uc, loader_info, mc.into(), mc.movie());
      }
  
-@@ -2325,6 +2330,8 @@
+@@ -2325,6 +2325,8 @@
          let constructor_errored = dobj
              .as_movie_clip()
              .is_some_and(|m| m.avm2_constructor_failed());
@@ -114,21 +114,14 @@ diff --git a/core/src/loader.rs b/core/src/loader.rs
          if !constructor_errored {
              loader_info.set_expose_content();
  
-@@ -2339,7 +2346,9 @@
-             // frame constructor will see 'this.parent == null' and 'this.stage == null'
-             // when we add the movie as a child of the loader.
-+            tracing::info!(target: "ruffle", "AVM2 Loader inserting deferred child");
+@@ -2339,4 +2341,6 @@
              loader.insert_at_index(uc, dobj, 0);
-+            tracing::info!(target: "ruffle", "AVM2 Loader deferred child inserted");
  
              if !movie.is_action_script_3() {
                  loader.insert_child_into_depth_list(uc, LOADER_INSERTED_AVM1_DEPTH, dobj);
-@@ -2240,6 +2270,9 @@
-         swf_url: String,
+@@ -2353,2 +2359,5 @@
      ) -> Result<(), Error> {
 +        tracing::error!(target: "ruffle", swf_url = %swf_url, status, redirected,
 +            message = %msg, "MovieLoader reported an error");
 +
          //TODO: Inspect the fetch error.
-         //This requires cooperation from the backend to send abstract
-         //error types we can actually inspect.
