@@ -125,6 +125,8 @@ then inserts it into the Loader. It also handles unload/reload while that first 
 
 The optional AVM2 trace patch has also been realigned to the deferred `run_first_frame` and `insert_into_loader` functions introduced by the timing candidate; its 15 hunks match the corresponding upstream PR source context. Apply it only after the timing patch. This is static context validation, not a successful patch-application or build result.
 
+The three Ruffle patches (13 first-frame hunks, 3 offline-network hunks, and 15 diagnostic hunks) were also applied sequentially to an in-memory copy of the exact pinned Ruffle source; all 31 hunks matched in order. This is a static patch-context simulation only: it does not run Git's patch engine, compile Rust, launch the game, or prove the startup fix.
+
 The timing patch's 13 hunks were statically matched in sequence against Ruffle master commit
 `7f5e5ae9a3e836332162c618a87abff5f8b6d1aa`. This verifies patch context only; it does not prove
 the Rust code compiles or that Social Wars passes `200-tut5`. The upstream PR is still a draft,
