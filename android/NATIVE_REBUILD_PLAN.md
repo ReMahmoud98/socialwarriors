@@ -130,3 +130,8 @@ manifest, query the required output buffer size, and receive a deterministic JSO
 The function validates manifest data and returns explicit status codes; actual bitmap decoding,
 JPEG-alpha compositing, texture creation, and OpenGL ES draw calls are still pending in the
 Android platform host.
+
+
+The C ABI now also exposes validation entry points for bitmap and animation timeline manifests.
+The Android host can validate JSON and provenance before consuming any extracted file references,
+then request a deterministic atlas layout through the same native library.
