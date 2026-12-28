@@ -71,7 +71,7 @@ class TimelineExtractionTests(unittest.TestCase):
             extract_timeline(movie(result_tags))
 
     def test_extracts_legacy_place_object(self):
-        placement = struct.pack("<HH", 55, 6) + b"\\x00"
+        placement = struct.pack("<HH", 55, 6) + b"\x00"
         result = extract_timeline(movie(tag(4, placement) + tag(1) + tag(0)))
         event = result["root_timeline"]["frames"][0]["events"][0]
         self.assertEqual(event["character_id"], 55)
