@@ -187,6 +187,25 @@ mod tests {
         assert_eq!(catalog.units.get(&1002).unwrap().name, "Red Tank");
     }
 
+
+    #[test]
+    fn imports_catalogue_with_all_preservation_patches_in_order() {
+        let source = include_str!("../../../config/main.json");
+        let patches = [
+            include_str!("../../../config/patch/atom_fusion_item.json"),
+            include_str!("../../../config/patch/unit_patch.json"),
+            include_str!("../../../config/patch/atom_fusion_items_data.json"),
+            include_str!("../../../config/patch/atom_fusion_powerup.json"),
+            include_str!("../../../config/patch/targets.json"),
+        ];
+        let catalog = NativeCatalog::from_json_with_patches(source, &patches)
+            .expect("patched Social Wars catalogue imports");
+        assert_eq!(catalog.buildings.len(), 470);
+        assert_eq!(catalog.units.len(), 429);
+        assert_eq!(catalog.buildings.get(&302).unwrap().name, "Atom Fusion");
+        assert_eq!(catalog.units.get(&1307).unwrap().name, "Glaivestorm Mech");
+    }
+
     #[test]
     fn rejects_unsafe_sprite_paths() {
         let source = r#"{"items":[
