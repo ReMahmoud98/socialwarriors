@@ -6,6 +6,7 @@ plugins {
 android {
     namespace = "com.socialwars.nativehost"
     compileSdk = 35
+    ndkVersion = "27.2.12479018"
 
     defaultConfig {
         applicationId = "com.socialwars.nativehost"
@@ -47,3 +48,6 @@ val buildRustNative by tasks.registering(Exec::class) {
 }
 
 tasks.named("preBuild").configure { dependsOn(buildRustNative) }
+tasks.configureEach {
+    if (name.startsWith("configureCMake")) dependsOn(buildRustNative)
+}
