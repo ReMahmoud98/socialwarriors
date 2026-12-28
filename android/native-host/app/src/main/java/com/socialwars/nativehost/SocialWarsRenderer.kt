@@ -62,13 +62,28 @@ internal class SocialWarsRenderer : GLSurfaceView.Renderer {
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
         if (program == 0) return
         val vertices = ArrayList<Float>(12 * 10 * 6 * 6)
+        val worldX = FloatArray(13 * 11)
+        val worldY = FloatArray(13 * 11)
+        var pointIndex = 0
+        for (x in 0..12) for (y in 0..10) {
+            worldX[pointIndex] = x.toFloat()
+            worldY[pointIndex] = y.toFloat()
+            pointIndex++
+        }
+        val projected = NativeBridge.projectGrid(
+            centerX, centerY, zoom, width, height, tileWidth, tileHeight, worldX, worldY
+        ) ?: return
+        fun gridPoint(x: Int, y: Int): FloatArray {
+            val index = (x * 11 + y) * 2
+            return floatArrayOf(projected[index] / width * 2f - 1f, 1f - projected[index + 1] / height * 2f)
+        }
         for (y in 0 until 10) for (x in 0 until 12) {
             val shade = if ((x + y) % 2 == 0) 0.19f else 0.22f
             val color = floatArrayOf(shade, shade + 0.10f, shade + 0.08f, 1f)
-            val p0 = project(x.toFloat(), y.toFloat()) ?: continue
-            val p1 = project(x + 1f, y.toFloat()) ?: continue
-            val p2 = project(x + 1f, y + 1f) ?: continue
-            val p3 = project(x.toFloat(), y + 1f) ?: continue
+            val p0 = gridPoint(x, y)
+            val p1 = gridPoint(x + 1, y)
+            val p2 = gridPoint(x + 1, y + 1)
+            val p3 = gridPoint(x, y + 1)
             quad(vertices, p0, p1, p2, p3, color)
             val edge = floatArrayOf(0.34f, 0.49f, 0.48f, 1f)
             line(vertices, p0, p1, edge); line(vertices, p1, p2, edge)
@@ -133,8 +148,16 @@ internal class SocialWarsRenderer : GLSurfaceView.Renderer {
         triangle(out, a, b, c, color); triangle(out, a, c, d, color)
     }
     private fun line(out: MutableList<Float>, a: FloatArray, b: FloatArray, color: FloatArray) {
-        val mid = floatArrayOf((a[0] + b[0]) / 2f, (a[1] + b[1]) / 2f)
-        triangle(out, a, b, mid, color)
+        val dx = b[0] - a[0]
+        val dy = b[1] - a[1]
+        val length = kotlin.math.sqrt(dx * dx + dy * dy).coerceAtLeast(0.00001f)
+        val ox = -dy / length * 0.0015f
+        val oy = dx / length * 0.0015f
+        val p0 = floatArrayOf(a[0] + ox, a[1] + oy)
+        val p1 = floatArrayOf(a[0] - ox, a[1] - oy)
+        val p2 = floatArrayOf(b[0] - ox, b[1] - oy)
+        val p3 = floatArrayOf(b[0] + ox, b[1] + oy)
+        quad(out, p0, p1, p2, p3, color)
     }
     private fun triangle(out: MutableList<Float>, a: FloatArray, b: FloatArray, c: FloatArray, color: FloatArray) {
         for (p in arrayOf(a, b, c)) {
