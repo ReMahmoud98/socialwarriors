@@ -35,8 +35,10 @@ versioned native world save. The source asset inventory tool records SWF headers
 hashes. A separate non-executing SWF inspector now indexes FWS/CWS/ZWS structure, nested
 sprite timelines, and visual/audio/font tag families; synthetic fixtures protect its parser.
 The Rust simulation suite now passes 17 tests, including isometric camera projection,
-pan/zoom, viewport culling, draw ordering, and sprite metadata validation. Six synthetic Python
-SWF parser tests also pass in CI.
+pan/zoom, viewport culling, draw ordering, and sprite metadata validation. Twelve synthetic Python
+tests cover SWF parsing and bitmap extraction. CI also extracted one embedded bitmap from the real
+original building asset `assets/sprites/0001_house_1_m.swf`, confirming the pipeline works beyond
+synthetic fixtures.
 
 This is not yet a playable native game: original SWF artwork has not yet been converted into
 native texture atlases/animation clips, and there is no Android OpenGL ES host connected to the
@@ -89,6 +91,6 @@ It extracts JPEG2/JPEG3/JPEG4 image payloads and SWF lossless bitmap formats 3, 
 writes lossless pixels as PNG, converts validated JPEG alpha planes to grayscale PNG, and
 writes a manifest containing character IDs, dimensions, source names, and SHA-256 provenance.
 The first pass deliberately supports FWS/CWS only; ZWS extraction remains disabled until a
-bounded LZMA decoder is implemented. JPEG dimensions are parsed from frame headers, not guessed.
+bounded LZMA decoder is implemented. A real building SWF has now passed through the extractor. JPEG dimensions are parsed from frame headers, not guessed.
 The output retains JPEG and alpha as separate assets; compositing and JPEG table repair remain
 follow-up work. The extractor never executes ActionScript.
