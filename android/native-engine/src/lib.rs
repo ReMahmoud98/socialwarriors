@@ -8,6 +8,7 @@ use std::cmp::Reverse;
 use std::collections::{BTreeMap, BinaryHeap};
 
 pub mod catalog;
+pub mod render;
 pub mod save;
 pub use catalog::{CatalogError, NativeCatalog};
 pub use save::{decode as decode_save, encode as encode_save, SaveError};
