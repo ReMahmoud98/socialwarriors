@@ -153,7 +153,7 @@ impl Drop for ActiveConnectionGuard {
     }
 }
 
-fn serve_connection(mut stream: TcpStream, api: &OfflineApi) {
+fn serve_connection(stream: TcpStream, api: &OfflineApi) {
     let _ = stream.set_read_timeout(Some(IO_TIMEOUT));
     let _ = stream.set_write_timeout(Some(IO_TIMEOUT));
 

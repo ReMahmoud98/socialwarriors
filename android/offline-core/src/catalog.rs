@@ -439,6 +439,7 @@ fn patch_add(document: &mut Value, parts: &[String], value: Value) -> Result<(),
             let index = parse_array_index(&key, true)?;
             if index == usize::MAX {
                 items.push(value);
+                Ok(())
             } else if index <= items.len() {
                 items.insert(index, value);
                 Ok(())

@@ -73,7 +73,7 @@ impl SaveStore {
         let path = self.save_path(player_id);
         let encoded = fs::read_to_string(&path)
             .map_err(|error| format!("Could not read local save: {error}"))?;
-        let mut save = LegacySave::from_json(&encoded)?;
+        let save = LegacySave::from_json(&encoded)?;
 
         if save.player_id() != Some(player_id) {
             return Err("Save file ID does not match the profile ID".to_owned());
