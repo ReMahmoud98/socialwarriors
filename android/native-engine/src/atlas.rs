@@ -2,22 +2,23 @@
 //! This module packs metadata rectangles; the platform host performs actual pixel uploads.
 
 use crate::assets::AssetManifest;
+use serde::Serialize;
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct AtlasLayout {
     pub max_texture_size: u32,
     pub padding: u32,
     pub pages: Vec<AtlasPage>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct AtlasPage {
     pub width: u32,
     pub height: u32,
     pub regions: Vec<AtlasRegion>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct AtlasRegion {
     pub character_id: u16,
     pub path: String,
@@ -34,6 +35,8 @@ pub enum AtlasError {
     InvalidTextureLimit,
     SpriteTooLarge(u16),
     ArithmeticOverflow,
+    InvalidManifest,
+    Serialization,
 }
 
 impl std::fmt::Display for AtlasError {
@@ -42,6 +45,18 @@ impl std::fmt::Display for AtlasError {
     }
 }
 impl std::error::Error for AtlasError {}
+
+/// Parse an extracted bitmap manifest and return a JSON atlas layout for the Android host.
+pub fn pack_manifest_json(
+    manifest_json: &[u8],
+    max_texture_size: u32,
+    padding: u32,
+) -> Result<Vec<u8>, AtlasError> {
+    let manifest = AssetManifest::from_json(manifest_json)
+        .map_err(|_| AtlasError::InvalidManifest)?;
+    let layout = pack_atlas(&manifest, max_texture_size, padding)?;
+    serde_json::to_vec(&layout).map_err(|_| AtlasError::Serialization)
+}
 
 #[derive(Clone, Copy)]
 struct PendingRegion<'a> {
