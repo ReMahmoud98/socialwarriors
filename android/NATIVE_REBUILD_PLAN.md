@@ -123,3 +123,10 @@ atlas layout planner. It groups extracted bitmap dimensions into power-of-two pa
 configurable ES2 texture limit, reserves sampling padding, and retains character IDs, source paths,
 formats, and separate alpha references. This is a layout plan only; Android still needs to decode
 source pixels, composite JPEG alpha, upload textures, and issue draw calls.
+
+
+The C ABI now exposes `sw_native_atlas_layout_json`: Android can pass the extracted bitmap
+manifest, query the required output buffer size, and receive a deterministic JSON atlas layout.
+The function validates manifest data and returns explicit status codes; actual bitmap decoding,
+JPEG-alpha compositing, texture creation, and OpenGL ES draw calls are still pending in the
+Android platform host.
