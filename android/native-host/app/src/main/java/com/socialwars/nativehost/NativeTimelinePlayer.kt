@@ -67,7 +67,8 @@ internal class NativeTimelinePlayer private constructor(
     private data class DisplayEntry(
         val characterId: Int?,
         val transform: TimelineAffine,
-        val colorTransform: TimelineColorTransform
+        val colorTransform: TimelineColorTransform,
+        val visible: Boolean
     )
 
     private fun collect(
@@ -105,13 +106,17 @@ internal class NativeTimelinePlayer private constructor(
                         val color = if (event.has("color_transform")) {
                             parseColorTransform(event.optJSONObject("color_transform"))
                         } else retained?.colorTransform ?: TimelineColorTransform.IDENTITY
-                        display[depth] = DisplayEntry(characterId, local, color)
+                        val visible = if (event.has("visible")) {
+                            event.optBoolean("visible", true)
+                        } else retained?.visible ?: true
+                        display[depth] = DisplayEntry(characterId, local, color, visible)
                     }
                 }
             }
         }
 
         for (entry in display.values) {
+            if (!entry.visible) continue
             val id = entry.characterId ?: continue
             val combined = parent.then(entry.transform)
             val combinedColor = parentColor.then(entry.colorTransform)
