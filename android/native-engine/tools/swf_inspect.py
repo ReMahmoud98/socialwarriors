@@ -33,8 +33,7 @@ TAG_NAMES = {
     78: "DefineScalingGrid",
     82: "DoABC", 83: "DefineShape4", 84: "DefineMorphShape2",
     86: "DefineSceneAndFrameLabelData", 87: "DefineBinaryData",
-    88: "DefineFontName", 90: "DefineBitsJPEG4",  al: "Unknown",
-    91: "EnableTelemetry", 93: " י": "Unknown",
+    88: "DefineFontName", 90: "DefineBitsJPEG4", 91: "EnableTelemetry",
 }
 BITMAP_TAGS = {6, 20, 21, 35, 36, 90}
 SHAPE_TAGS = {2, 22, 32, 83}
