@@ -33,14 +33,13 @@ android {
 }
 
 val buildRustNative by tasks.registering(Exec::class) {
-    workingDir = rootProject.projectDir
+    workingDir = rootProject.file("../native-engine")
     commandLine(
         "cargo", "ndk",
         "-t", "armeabi-v7a",
         "-t", "arm64-v8a",
-        "-o", "app/src/main/jniLibs",
+        "-o", "../native-host/app/src/main/jniLibs",
         "build",
-        "--manifest-path", "../native-engine/Cargo.toml",
         "--release"
     )
     inputs.files(rootProject.file("../native-engine/src"), rootProject.file("../native-engine/Cargo.toml"))
