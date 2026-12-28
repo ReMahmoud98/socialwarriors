@@ -300,11 +300,11 @@ mod tests {
         let mut world = World::new(8, 8, ResourceBundle::default()).unwrap();
         let fort = building(1, 1, 1, ResourceBundle::default());
         let fort_id = world.place_building(&fort, GridPoint { x: 2, y: 2 }, 0).unwrap();
-        let soldier = unit(2, 40, 4);
+        let soldier = unit(2, 50, 4);
         let soldier_id = world.spawn_unit(&soldier, GridPoint { x: 2, y: 3 }, 1).unwrap();
         let attacker = world.units.get(&soldier_id).unwrap().clone();
         let event = resolve_attack(&mut world, &attacker, &soldier, fort_id).unwrap();
-        assert_eq!(event.damage, 40);
+        assert_eq!(event.damage, 50);
         assert!(!event.target_destroyed);
         let event = resolve_attack(&mut world, &attacker, &soldier, fort_id).unwrap();
         assert!(event.target_destroyed);
