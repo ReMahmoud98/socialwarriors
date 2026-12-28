@@ -35,7 +35,7 @@ versioned native world save. The source asset inventory tool records SWF headers
 hashes. A separate non-executing SWF inspector now indexes FWS/CWS/ZWS structure, nested
 sprite timelines, and visual/audio/font tag families; synthetic fixtures protect its parser.
 The Rust simulation suite now passes 23 tests, including isometric camera projection,
-pan/zoom, viewport culling, draw ordering, and sprite metadata validation. Twenty-one synthetic Python tests cover SWF parsing, JPEG/lossless/ZWS bitmap extraction, and nested animation timelines. The native library also exposes a small C ABI for
+pan/zoom, viewport culling, draw ordering, and sprite metadata validation. Twenty-three synthetic Python tests cover SWF parsing, JPEG/lossless/ZWS bitmap extraction, and nested animation timelines. The native library also exposes a small C ABI for
 protocol-version negotiation and validated isometric camera projection, with null-pointer and
 invalid-input handling covered by Rust tests. CI also extracted one embedded bitmap from the real
 original building asset `assets/sprites/0001_house_1_m.swf`, confirming the pipeline works beyond
