@@ -25,9 +25,23 @@ internal data class TimelineAffine(
         Pair(a * x + c * y + tx, b * x + d * y + ty)
 }
 
+internal data class TimelineColorTransform(
+    val multiply: FloatArray = floatArrayOf(1f, 1f, 1f, 1f),
+    val add: FloatArray = floatArrayOf(0f, 0f, 0f, 0f)
+) {
+    fun then(child: TimelineColorTransform): TimelineColorTransform {
+        val nextMultiply = FloatArray(4) { multiply[it] * child.multiply[it] }
+        val nextAdd = FloatArray(4) { add[it] + multiply[it] * child.add[it] }
+        return TimelineColorTransform(nextMultiply, nextAdd)
+    }
+
+    companion object { val IDENTITY = TimelineColorTransform() }
+}
+
 internal data class TimelineBitmapInstance(
     val characterId: Int,
-    val transform: TimelineAffine
+    val transform: TimelineAffine,
+    val colorTransform: TimelineColorTransform = TimelineColorTransform.IDENTITY
 )
 
 /**
@@ -50,14 +64,19 @@ internal class NativeTimelinePlayer private constructor(
         return output
     }
 
-    private data class DisplayEntry(val characterId: Int?, val transform: TimelineAffine)
+    private data class DisplayEntry(
+        val characterId: Int?,
+        val transform: TimelineAffine,
+        val colorTransform: TimelineColorTransform
+    )
 
     private fun collect(
         timeline: JSONObject,
         targetFrame: Int,
         parent: TimelineAffine,
         output: MutableList<TimelineBitmapInstance>,
-        recursionDepth: Int
+        recursionDepth: Int,
+        parentColor: TimelineColorTransform = TimelineColorTransform.IDENTITY
     ) {
         if (recursionDepth >= MAX_RECURSION) return
         val frames = timeline.optJSONArray("frames") ?: return
@@ -81,7 +100,10 @@ internal class NativeTimelinePlayer private constructor(
                         val local = if (event.has("matrix")) {
                             parseMatrix(event.optJSONObject("matrix"))
                         } else previous?.transform ?: TimelineAffine()
-                        display[depth] = DisplayEntry(characterId, local)
+                        val color = if (event.has("color_transform")) {
+                            parseColorTransform(event.optJSONObject("color_transform"))
+                        } else previous?.colorTransform ?: TimelineColorTransform.IDENTITY
+                        display[depth] = DisplayEntry(characterId, local, color)
                     }
                 }
             }
@@ -90,15 +112,16 @@ internal class NativeTimelinePlayer private constructor(
         for (entry in display.values) {
             val id = entry.characterId ?: continue
             val combined = parent.then(entry.transform)
+            val combinedColor = parentColor.then(entry.colorTransform)
             val child = sprites[id]
             if (child != null) {
                 val count = child.optInt("frame_count", 0)
                 if (count > 0) {
                     val childFrame = ((targetFrame - 1) % count) + 1
-                    collect(child, childFrame, combined, output, recursionDepth + 1)
+                    collect(child, childFrame, combined, output, recursionDepth + 1, combinedColor)
                 }
             } else {
-                output.add(TimelineBitmapInstance(id, combined))
+                output.add(TimelineBitmapInstance(id, combined, combinedColor))
             }
         }
     }
@@ -112,6 +135,20 @@ internal class NativeTimelinePlayer private constructor(
             d = matrix.optDouble("scale_y", 1.0),
             tx = matrix.optDouble("translate_x_twips", 0.0),
             ty = matrix.optDouble("translate_y_twips", 0.0)
+        )
+    }
+
+    private fun parseColorTransform(value: JSONObject?): TimelineColorTransform {
+        if (value == null) return TimelineColorTransform.IDENTITY
+        val mult = value.optJSONArray("multiply")
+        val add = value.optJSONArray("add")
+        return TimelineColorTransform(
+            FloatArray(4) { index ->
+                (mult?.optDouble(index, 256.0) ?: 256.0).toFloat() / 256f
+            },
+            FloatArray(4) { index ->
+                (add?.optDouble(index, 0.0) ?: 0.0).toFloat() / 255f
+            }
         )
     }
 
