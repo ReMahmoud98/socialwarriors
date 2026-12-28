@@ -3,15 +3,17 @@
 
 The tool never executes ActionScript. Each source SWF gets its own directory because
 character IDs are only unique within a SWF file. Extraction is bounded by file count,
-input size, and aggregate output size; failures are recorded without aborting the batch.
+input size, and aggregate committed output size; failed or oversized sources are discarded.
 """
 from __future__ import annotations
 
 import argparse
 import hashlib
 import json
+import os
 import re
 import shutil
+import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -34,9 +36,11 @@ def directory_size(root: Path) -> int:
 
 def extract_batch(source_root: Path, output_root: Path, max_files: int,
                   max_source_bytes: int, max_output_bytes: int) -> dict[str, Any]:
+    output_root.mkdir(parents=True, exist_ok=True)
     candidates = sorted(p for p in source_root.rglob("*.swf") if p.is_file() and not p.is_symlink())
     records: list[dict[str, Any]] = []
     used = 0
+    output_limit = min(max_output_bytes, MAX_TOTAL_OUTPUT_BYTES)
     for source in candidates:
         if len(records) >= max_files:
             break
@@ -48,22 +52,25 @@ def extract_batch(source_root: Path, output_root: Path, max_files: int,
             continue
         key = source_key(relative)
         destination = output_root / key
+        staging = Path(tempfile.mkdtemp(prefix=f".{key}.staging-", dir=output_root))
         try:
-            shutil.rmtree(destination, ignore_errors=True)
             raw = source.read_bytes()
-            bitmap_manifest = extract_bytes(raw, destination / "bitmaps", relative)
+            bitmap_manifest = extract_bytes(raw, staging / "bitmaps", relative)
             timeline = extract_timeline(raw, relative)
-            timeline_dir = destination / "timeline"
+            timeline_dir = staging / "timeline"
             timeline_dir.mkdir(parents=True, exist_ok=True)
             timeline_path = timeline_dir / "manifest.json"
             timeline_path.write_text(json.dumps(timeline, indent=2, ensure_ascii=False) + "\n",
                                      encoding="utf-8")
-            produced = directory_size(destination)
-            if used + produced > min(max_output_bytes, MAX_TOTAL_OUTPUT_BYTES):
-                shutil.rmtree(destination, ignore_errors=True)
+            produced = directory_size(staging)
+            if used + produced > output_limit:
                 records.append({"source": relative, "namespace": key, "status": "skipped",
-                                "reason": "aggregate-output-limit", "bytes": size})
+                                "reason": "aggregate-output-limit", "bytes": size,
+                                "candidate_output_bytes": produced})
                 continue
+            if destination.exists():
+                shutil.rmtree(destination)
+            os.replace(staging, destination)
             used += produced
             records.append({
                 "source": relative, "namespace": key, "status": "extracted",
@@ -74,9 +81,11 @@ def extract_batch(source_root: Path, output_root: Path, max_files: int,
                 "output_bytes": produced,
             })
         except (OSError, ExtractError, TimelineError, ValueError) as exc:
-            shutil.rmtree(destination, ignore_errors=True)
             records.append({"source": relative, "namespace": key, "status": "error",
                             "reason": str(exc)[:500]})
+        finally:
+            if staging.exists():
+                shutil.rmtree(staging, ignore_errors=True)
     result = {
         "schema_version": 1,
         "source_root": str(source_root),
@@ -86,9 +95,9 @@ def extract_batch(source_root: Path, output_root: Path, max_files: int,
         "bitmap_count": sum(item.get("bitmap_count", 0) for item in records),
         "sprite_count": sum(item.get("sprite_count", 0) for item in records),
         "output_bytes": used,
+        "output_limit_bytes": output_limit,
         "sources": records,
     }
-    output_root.mkdir(parents=True, exist_ok=True)
     (output_root / "catalog.json").write_text(
         json.dumps(result, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     return result
