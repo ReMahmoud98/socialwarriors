@@ -25,6 +25,13 @@ typedef struct SWNativeScreenPoint {
 uint32_t sw_native_engine_protocol_version(void);
 int32_t sw_native_camera_project(const SWNativeCamera *camera, float world_x, float world_y, SWNativeScreenPoint *output);
 
+/* Validate extracted bitmap/timeline manifests before loading them in the native host.
+ * Returns 0 on success, -1 for invalid pointer/length, -2 for invalid JSON,
+ * and -3 for invalid schema/data.
+ */
+int32_t sw_native_asset_manifest_validate(const uint8_t *manifest, uintptr_t manifest_len);
+int32_t sw_native_timeline_manifest_validate(const uint8_t *manifest, uintptr_t manifest_len);
+
 /*
  * Produces a JSON atlas layout from an extracted bitmap manifest.
  * Returns required/output bytes on success, -1 for invalid pointers/length,
