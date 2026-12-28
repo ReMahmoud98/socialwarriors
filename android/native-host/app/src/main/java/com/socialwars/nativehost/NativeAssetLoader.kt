@@ -36,6 +36,7 @@ internal object NativeAssetLoader {
     private const val MAX_MANIFEST_BYTES = 32 * 1024 * 1024
     private const val MAX_ATLAS_DIMENSION = 2048
     private const val MAX_ATLAS_PIXELS = 16_000_000L
+    private const val MAX_TOTAL_ATLAS_PIXELS = 32_000_000L
 
     fun load(
         assets: AssetManager,
@@ -54,6 +55,8 @@ internal object NativeAssetLoader {
         if (NativeBridge.validateBitmapManifest(manifestBytes) != 0) return null
         val layoutBytes = NativeBridge.buildAtlasLayout(manifestBytes, MAX_ATLAS_DIMENSION, 2) ?: return null
 
+        val pages = ArrayList<Bitmap>()
+        var completed = false
         return try {
             val manifest = JSONObject(String(manifestBytes, Charsets.UTF_8))
             val records = manifest.getJSONArray("bitmaps")
@@ -65,8 +68,8 @@ internal object NativeAssetLoader {
 
             val layout = JSONObject(String(layoutBytes, Charsets.UTF_8))
             val pageJson = layout.getJSONArray("pages")
-            val pages = ArrayList<Bitmap>(pageJson.length())
             val regions = HashMap<Int, AtlasSpriteRegion>()
+            var totalAtlasPixels = 0L
 
             for (pageIndex in 0 until pageJson.length()) {
                 val page = pageJson.getJSONObject(pageIndex)
@@ -77,6 +80,9 @@ internal object NativeAssetLoader {
                     width.toLong() * height.toLong() > MAX_ATLAS_PIXELS
                 ) return null
 
+                val pagePixels = width.toLong() * height.toLong()
+                if (totalAtlasPixels + pagePixels > MAX_TOTAL_ATLAS_PIXELS) return null
+                totalAtlasPixels += pagePixels
                 val atlasBitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
                 val canvas = Canvas(atlasBitmap)
                 val paint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.DITHER_FLAG)
@@ -136,9 +142,15 @@ internal object NativeAssetLoader {
                 }
                 pages.add(atlasBitmap)
             }
+            completed = true
             LoadedTextureAtlas(pages, regions)
         } catch (_: Exception) {
             null
+        } finally {
+            // Early validation exits must not retain partially allocated native bitmaps.
+            if (!completed) pages.forEach { bitmap ->
+                if (!bitmap.isRecycled) bitmap.recycle()
+            }
         }
     }
 
