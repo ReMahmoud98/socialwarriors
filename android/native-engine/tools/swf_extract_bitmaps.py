@@ -1,0 +1,294 @@
+#!/usr/bin/env python3
+"""Safely extract raster bitmaps embedded in SWF files without executing scripts.
+
+JPEG tags are preserved as JPEG payloads. Lossless bitmap tags are converted to
+PNG using only the Python standard library. JPEG3/JPEG4 alpha planes are kept
+as separate, validated grayscale PNG files because compositing requires a JPEG
+decoder, which is intentionally not a dependency of this tool.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import struct
+import zlib
+from pathlib import Path
+from typing import Any
+
+MAX_SWF_BYTES = 128 * 1024 * 1024
+MAX_DECODED_SWF_BYTES = 256 * 1024 * 1024
+MAX_TAG_BYTES = 64 * 1024 * 1024
+MAX_PIXELS = 16_000_000
+MAX_BITMAP_BYTES = 96 * 1024 * 1024
+MAX_TAGS = 1_000_000
+MAX_DEPTH = 32
+
+
+class ExtractError(ValueError):
+    pass
+
+
+def _bounded_zlib(data: bytes, expected: int, limit: int) -> bytes:
+    if expected < 0 or expected > limit:
+        raise ExtractError("declared decompressed bitmap size exceeds safety limit")
+    dec = zlib.decompressobj()
+    try:
+        out = dec.decompress(data, expected + 1)
+        if len(out) > expected or dec.unconsumed_tail:
+            raise ExtractError("zlib output exceeds declared bitmap size")
+        out += dec.flush()
+    except zlib.error as exc:
+        raise ExtractError(f"invalid zlib bitmap stream: {exc}") from exc
+    if len(out) != expected or not dec.eof or dec.unused_data:
+        raise ExtractError("zlib bitmap stream length or termination is invalid")
+    return out
+
+
+def _swf_body(raw: bytes) -> tuple[bytes, str, int]:
+    if len(raw) > MAX_SWF_BYTES:
+        raise ExtractError("SWF file exceeds input size limit")
+    if len(raw) < 8:
+        raise ExtractError("truncated SWF header")
+    sig, version = raw[:3], raw[3]
+    declared = struct.unpack_from("<I", raw, 4)[0]
+    if declared < 8 or declared > MAX_DECODED_SWF_BYTES:
+        raise ExtractError("declared SWF size exceeds safety limit")
+    expected = declared - 8
+    if sig == b"FWS":
+        body, compression = raw[8:], "none"
+    elif sig == b"CWS":
+        dec = zlib.decompressobj()
+        try:
+            body = dec.decompress(raw[8:], expected + 1)
+            if len(body) > expected or dec.unconsumed_tail:
+                raise ExtractError("SWF decompression exceeds declared size")
+            body += dec.flush()
+        except zlib.error as exc:
+            raise ExtractError(f"invalid CWS stream: {exc}") from exc
+        if not dec.eof or dec.unused_data:
+            raise ExtractError("invalid CWS stream termination")
+        compression = "zlib"
+    else:
+        raise ExtractError("bitmap extraction currently supports FWS and CWS only")
+    if len(body) != expected:
+        raise ExtractError("SWF declared length does not match decoded body")
+    return body, compression, version
+
+
+def _rect_bytes(body: bytes) -> int:
+    if not body:
+        raise ExtractError("missing SWF frame RECT")
+    bits = body[0] >> 3
+    size = (5 + bits * 4 + 7) // 8
+    if size > len(body):
+        raise ExtractError("truncated SWF frame RECT")
+    return size
+
+
+def _tags(body: bytes, start: int):
+    count = 0
+
+    def walk(offset: int, end: int, depth: int):
+        nonlocal count
+        if depth > MAX_DEPTH:
+            raise ExtractError("nested sprite depth limit exceeded")
+        while offset < end:
+            if end - offset < 2:
+                raise ExtractError("truncated tag header")
+            head = struct.unpack_from("<H", body, offset)[0]
+            offset += 2
+            code, length = head >> 6, head & 63
+            if length == 63:
+                if end - offset < 4:
+                    raise ExtractError("truncated long tag length")
+                length = struct.unpack_from("<I", body, offset)[0]
+                offset += 4
+            if length > MAX_TAG_BYTES or offset + length > end:
+                raise ExtractError("tag length exceeds limit or containing stream")
+            count += 1
+            if count > MAX_TAGS:
+                raise ExtractError("SWF tag count limit exceeded")
+            payload = body[offset:offset + length]
+            yield code, payload, depth
+            if code == 39:
+                if length < 4:
+                    raise ExtractError("truncated DefineSprite header")
+                yield from walk(offset + 4, offset + length, depth + 1)
+            offset += length
+            if code == 0:
+                return
+    yield from walk(start, len(body), 0)
+
+
+def _png_chunk(kind: bytes, data: bytes) -> bytes:
+    return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data) & 0xffffffff)
+
+
+def _write_png(path: Path, width: int, height: int, rgba: bytes) -> None:
+    if width <= 0 or height <= 0 or width * height > MAX_PIXELS:
+        raise ExtractError("bitmap dimensions exceed safety limits")
+    if len(rgba) != width * height * 4 or len(rgba) > MAX_BITMAP_BYTES:
+        raise ExtractError("decoded RGBA buffer has an invalid size")
+    scanlines = b"".join(b"\x00" + rgba[y * width * 4:(y + 1) * width * 4] for y in range(height))
+    encoded = (b"\x89PNG\r\n\x1a\n"
+               + _png_chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0))
+               + _png_chunk(b"IDAT", zlib.compress(scanlines, 6))
+               + _png_chunk(b"IEND", b""))
+    path.write_bytes(encoded)
+
+
+def _lossless_png(payload: bytes, tag_code: int) -> tuple[int, int, bytes]:
+    if len(payload) < 7:
+        raise ExtractError("truncated DefineBitsLossless tag")
+    char_id, fmt, width, height = struct.unpack_from("<HBHH", payload, 0)
+    if width == 0 or height == 0 or width * height > MAX_PIXELS:
+        raise ExtractError("lossless bitmap dimensions exceed safety limits")
+    alpha = tag_code == 36
+    pos = 7
+    if fmt == 3:
+        if pos >= len(payload):
+            raise ExtractError("missing lossless color table size")
+        palette_count = payload[pos] + 1
+        pos += 1
+        entry_size = 4 if alpha else 3
+        palette_bytes = palette_count * entry_size
+        row_bytes = (width + 3) & ~3
+        expected = palette_bytes + row_bytes * height
+        packed = _bounded_zlib(payload[pos:], expected, MAX_BITMAP_BYTES)
+        palette_raw = packed[:palette_bytes]
+        indices = packed[palette_bytes:]
+        palette = []
+        for i in range(palette_count):
+            item = palette_raw[i * entry_size:(i + 1) * entry_size]
+            if alpha:
+                a, r, g, b = item
+            else:
+                r, g, b = item
+                a = 255
+            palette.append((r, g, b, a))
+        pixels = bytearray(width * height * 4)
+        for y in range(height):
+            for x in range(width):
+                idx = indices[y * row_bytes + x]
+                if idx >= palette_count:
+                    raise ExtractError("lossless bitmap references missing palette entry")
+                pixels[(y * width + x) * 4:(y * width + x + 1) * 4] = bytes(palette[idx])
+        return char_id, width, height, bytes(pixels)
+    if fmt == 4:
+        if alpha:
+            raise ExtractError("15-bit lossless alpha format is not valid")
+        row_bytes = ((width * 2 + 3) // 4) * 4
+        packed = _bounded_zlib(payload[pos:], row_bytes * height, MAX_BITMAP_BYTES)
+        pixels = bytearray(width * height * 4)
+        for y in range(height):
+            for x in range(width):
+                value = struct.unpack_from("<H", packed, y * row_bytes + x * 2)[0]
+                r = ((value >> 10) & 31) * 255 // 31
+                g = ((value >> 5) & 31) * 255 // 31
+                b = (value & 31) * 255 // 31
+                pixels[(y * width + x) * 4:(y * width + x + 1) * 4] = bytes((r, g, b, 255))
+        return char_id, width, height, bytes(pixels)
+    if fmt == 5:
+        packed = _bounded_zlib(payload[pos:], width * height * 4, MAX_BITMAP_BYTES)
+        pixels = bytearray(width * height * 4)
+        for i in range(width * height):
+            a, r, g, b = packed[i * 4:i * 4 + 4]
+            if not alpha:
+                a = 255
+            pixels[i * 4:i * 4 + 4] = bytes((r, g, b, a))
+        return char_id, width, height, bytes(pixels)
+    raise ExtractError(f"unsupported lossless bitmap format {fmt}")
+
+
+def _jpeg_tag(payload: bytes, code: int) -> tuple[int, bytes, bytes | None]:
+    if len(payload) < 2:
+        raise ExtractError("truncated JPEG bitmap tag")
+    char_id = struct.unpack_from("<H", payload, 0)[0]
+    if code == 21:
+        jpeg = payload[2:]
+        alpha = None
+    else:
+        if len(payload) < (8 if code == 35 else 10):
+            raise ExtractError("truncated JPEG-with-alpha tag")
+        alpha_offset = struct.unpack_from("<I", payload, 2)[0]
+        data_start = 6
+        if code == 90:
+            data_start += 2  # reserved/deblocking parameter
+        if alpha_offset > len(payload) - data_start:
+            raise ExtractError("JPEG alpha offset exceeds tag payload")
+        jpeg = payload[data_start:data_start + alpha_offset]
+        alpha = payload[data_start + alpha_offset:]
+        if not jpeg or not alpha:
+            raise ExtractError("JPEG or alpha payload is empty")
+    if not jpeg:
+        raise ExtractError("JPEG payload is empty")
+    return char_id, jpeg, alpha
+
+
+def _alpha_png(path: Path, compressed: bytes, width: int, height: int) -> None:
+    raw = _bounded_zlib(compressed, width * height, MAX_BITMAP_BYTES)
+    rows = b"".join(b"\x00" + raw[y * width:(y + 1) * width] for y in range(height))
+    data = (b"\x89PNG\r\n\x1a\n"
+            + _png_chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 0, 0, 0, 0))
+            + _png_chunk(b"IDAT", zlib.compress(rows, 6))
+            + _png_chunk(b"IEND", b""))
+    path.write_bytes(data)
+
+
+def extract_bytes(raw: bytes, output: Path, source_name: str = "input.swf") -> dict[str, Any]:
+    body, compression, version = _swf_body(raw)
+    rect = _rect_bytes(body)
+    if len(body) < rect + 4:
+        raise ExtractError("truncated SWF frame header")
+    output.mkdir(parents=True, exist_ok=True)
+    records: list[dict[str, Any]] = []
+    for code, payload, depth in _tags(body, rect + 4):
+        if code not in {21, 35, 36, 90}:
+            continue
+        if code == 36:
+            char_id, width, height, rgba = _lossless_png(payload, code)
+            name = f"character_{char_id:05d}.png"
+            _write_png(output / name, width, height, rgba)
+            record = {"character_id": char_id, "format": "png", "path": name,
+                      "width": width, "height": height, "alpha": True}
+        else:
+            char_id, jpeg, alpha = _jpeg_tag(payload, code)
+            name = f"character_{char_id:05d}.jpg"
+            (output / name).write_bytes(jpeg)
+            record = {"character_id": char_id, "format": "jpeg", "path": name,
+                      "width": None, "height": None, "alpha": alpha is not None}
+            if alpha is not None:
+                alpha_name = f"character_{char_id:05d}_alpha.z"
+                (output / alpha_name).write_bytes(alpha)
+                record["alpha_payload"] = alpha_name
+                record["alpha_encoding"] = "zlib"
+        record.update({"tag_code": code, "tag_depth": depth,
+                       "source": source_name,
+                       "source_sha256": hashlib.sha256(raw).hexdigest()})
+        records.append(record)
+    manifest = {"schema_version": 1, "source": source_name,
+                "source_sha256": hashlib.sha256(raw).hexdigest(),
+                "swf_version": version, "compression": compression,
+                "bitmap_count": len(records), "bitmaps": records}
+    (output / "manifest.json").write_text(
+        json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    return manifest
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("swf", type=Path)
+    parser.add_argument("--output", type=Path, required=True)
+    args = parser.parse_args()
+    try:
+        result = extract_bytes(args.swf.read_bytes(), args.output, args.swf.name)
+    except (OSError, ExtractError) as exc:
+        parser.error(str(exc))
+    print(f"Extracted {result['bitmap_count']} bitmap tags to {args.output}")
+    print(f"Manifest: {args.output / 'manifest.json'}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
