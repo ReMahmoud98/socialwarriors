@@ -1,0 +1,59 @@
+"""Tests for collision-free, bounded batch SWF extraction."""
+import json
+import struct
+import tempfile
+import unittest
+from pathlib import Path
+
+from swf_batch_extract import extract_batch, source_key
+
+
+def tag(code, payload=b""):
+    return struct.pack("<H", (code << 6) | len(payload)) + payload
+
+
+def minimal_movie():
+    body = b"\x00" + struct.pack("<HH", 24 * 256, 1) + tag(1) + tag(0)
+    return b"FWS" + bytes([10]) + struct.pack("<I", len(body) + 8) + body
+
+
+class BatchExtractionTests(unittest.TestCase):
+    def test_source_namespaces_are_stable_and_path_specific(self):
+        first = source_key("units/tank.swf")
+        self.assertEqual(first, source_key("units/tank.swf"))
+        self.assertNotEqual(first, source_key("buildings/tank.swf"))
+
+    def test_extracts_sources_into_separate_namespaces(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary) / "source"
+            output = Path(temporary) / "output"
+            (root / "units").mkdir(parents=True)
+            (root / "buildings").mkdir(parents=True)
+            (root / "units" / "tank.swf").write_bytes(minimal_movie())
+            (root / "buildings" / "tank.swf").write_bytes(minimal_movie())
+
+            catalog = extract_batch(root, output, 10, 1024 * 1024, 4 * 1024 * 1024)
+
+            self.assertEqual(catalog["extracted_count"], 2)
+            self.assertEqual(catalog["processed_count"], 2)
+            namespaces = [item["namespace"] for item in catalog["sources"]]
+            self.assertEqual(len(set(namespaces)), 2)
+            for namespace in namespaces:
+                self.assertTrue((output / namespace / "bitmaps" / "manifest.json").is_file())
+                self.assertTrue((output / namespace / "timeline" / "manifest.json").is_file())
+            saved = json.loads((output / "catalog.json").read_text(encoding="utf-8"))
+            self.assertEqual(saved["extracted_count"], 2)
+
+    def test_skips_sources_over_configured_size_limit(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary) / "source"
+            output = Path(temporary) / "output"
+            root.mkdir()
+            (root / "large.swf").write_bytes(minimal_movie() + b"x" * 100)
+            catalog = extract_batch(root, output, 10, 32, 1024)
+            self.assertEqual(catalog["extracted_count"], 0)
+            self.assertEqual(catalog["sources"][0]["reason"], "source-size-limit")
+
+
+if __name__ == "__main__":
+    unittest.main()
