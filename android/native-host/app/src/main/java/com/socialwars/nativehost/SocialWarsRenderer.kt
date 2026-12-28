@@ -126,11 +126,7 @@ internal class SocialWarsRenderer(private val context: Context) : GLSurfaceView.
         }
 
         // Prefer actual SWF-extracted bitmap sprites when the asset package is present.
-        if (atlasTextures.isNotEmpty() && atlasRegions.isNotEmpty()) {
-            atlasRegions.take(2).forEachIndexed { index, region ->
-                drawAtlasSprite(region, if (index == 0) 3f else 8f, if (index == 0) 3f else 5f)
-            }
-        } else {
+        if (atlasTextures.isEmpty() || atlasRegions.isEmpty()) {
             marker(vertices, 3f, 3f, 0.48f, 0.67f, 0.72f)
             marker(vertices, 8f, 5f, 0.78f, 0.48f, 0.24f)
         }
@@ -158,6 +154,11 @@ internal class SocialWarsRenderer(private val context: Context) : GLSurfaceView.
         GLES20.glVertexAttribPointer(colorHandle, 4, GLES20.GL_FLOAT, false, 0, colors)
         GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, positionData.size / 2)
         GLES20.glDisableVertexAttribArray(positionHandle)
+        if (atlasTextures.isNotEmpty() && atlasRegions.isNotEmpty()) {
+            atlasRegions.take(2).forEachIndexed { index, region ->
+                drawAtlasSprite(region, if (index == 0) 3f else 8f, if (index == 0) 3f else 5f)
+            }
+        }
         GLES20.glDisableVertexAttribArray(colorHandle)
     }
 
@@ -191,13 +192,17 @@ internal class SocialWarsRenderer(private val context: Context) : GLSurfaceView.
         val right = anchor[0] + spriteWidth / 2f
         val bottom = anchor[1]
         val top = bottom + spriteHeight
+        val u0 = region.x.toFloat() / region.pageWidth
+        val v0 = region.y.toFloat() / region.pageHeight
+        val u1 = (region.x + region.width).toFloat() / region.pageWidth
+        val v1 = (region.y + region.height).toFloat() / region.pageHeight
         val vertices = floatBuffer(floatArrayOf(
-            left, top, 0f, 0f,
-            left, bottom, 0f, 1f,
-            right, bottom, 1f, 1f,
-            left, top, 0f, 0f,
-            right, bottom, 1f, 1f,
-            right, top, 1f, 0f
+            left, top, u0, v0,
+            left, bottom, u0, v1,
+            right, bottom, u1, v1,
+            left, top, u0, v0,
+            right, bottom, u1, v1,
+            right, top, u1, v0
         ))
         GLES20.glUseProgram(textureProgram)
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
