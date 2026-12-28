@@ -15,6 +15,22 @@ impl NativeCatalog {
     pub fn from_json(input: &str) -> Result<Self, CatalogError> {
         let root: Value = serde_json::from_str(input)
             .map_err(|error| CatalogError::InvalidJson(error.to_string()))?;
+        Self::from_document(root)
+    }
+
+    pub fn from_json_with_patches(input: &str, patches: &[&str]) -> Result<Self, CatalogError> {
+        let mut root: Value = serde_json::from_str(input)
+            .map_err(|error| CatalogError::InvalidJson(error.to_string()))?;
+        for (index, patch_text) in patches.iter().enumerate() {
+            let patch: Value = serde_json::from_str(patch_text)
+                .map_err(|error| CatalogError::InvalidPatch(format!("patch {index}: {error}")))?;
+            apply_patch(&mut root, &patch)
+                .map_err(|error| CatalogError::InvalidPatch(format!("patch {index}: {error}")))?;
+        }
+        Self::from_document(root)
+    }
+
+    fn from_document(root: Value) -> Result<Self, CatalogError> {
         let items = root.get("items").and_then(Value::as_array)
             .ok_or(CatalogError::MissingItems)?;
         let mut catalog = Self::default();
@@ -116,6 +132,7 @@ fn parse_cost(value: Option<&Value>, index: usize) -> Result<ResourceBundle, Cat
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum CatalogError {
     InvalidJson(String),
+    InvalidPatch(String),
     MissingItems,
     MissingField { index: usize, field: &'static str },
     InvalidCost { index: usize, reason: String },
@@ -183,4 +200,92 @@ mod tests {
             Err(CatalogError::MissingField { field: "img_name", .. })
         ));
     }
+}
+
+
+fn apply_patch(document: &mut Value, patch: &Value) -> Result<(), String> {
+    let operations = patch.as_array().ok_or("JSON Patch must be an array")?;
+    for operation in operations {
+        let op = operation.get("op").and_then(Value::as_str).ok_or("missing patch op")?;
+        let path = operation.get("path").and_then(Value::as_str).ok_or("missing patch path")?;
+        let parts = parse_pointer(path)?;
+        let (parent, key) = pointer_parent_mut(document, &parts)?;
+        match op {
+            "add" => {
+                let value = operation.get("value").cloned().ok_or("missing patch value")?;
+                match parent {
+                    Value::Object(object) => { object.insert(key, value); }
+                    Value::Array(items) if key == "-" => items.push(value),
+                    Value::Array(items) => {
+                        let index = key.parse::<usize>().map_err(|_| "invalid array index")?;
+                        if index > items.len() { return Err("array insertion index out of range".to_owned()); }
+                        items.insert(index, value);
+                    }
+                    _ => return Err("patch parent is not a container".to_owned()),
+                }
+            }
+            "replace" => {
+                let value = operation.get("value").cloned().ok_or("missing patch value")?;
+                match parent {
+                    Value::Object(object) => {
+                        let target = object.get_mut(&key).ok_or("replace key not found")?;
+                        *target = value;
+                    }
+                    Value::Array(items) => {
+                        let index = key.parse::<usize>().map_err(|_| "invalid array index")?;
+                        let target = items.get_mut(index).ok_or("replace index out of range")?;
+                        *target = value;
+                    }
+                    _ => return Err("patch parent is not a container".to_owned()),
+                }
+            }
+            "remove" => match parent {
+                Value::Object(object) => { object.remove(&key).ok_or("remove key not found")?; }
+                Value::Array(items) => {
+                    let index = key.parse::<usize>().map_err(|_| "invalid array index")?;
+                    if index >= items.len() { return Err("remove index out of range".to_owned()); }
+                    items.remove(index);
+                }
+                _ => return Err("patch parent is not a container".to_owned()),
+            },
+            _ => return Err(format!("unsupported patch operation: {op}")),
+        }
+    }
+    Ok(())
+}
+
+fn parse_pointer(pointer: &str) -> Result<Vec<String>, String> {
+    if !pointer.starts_with('/') { return Err("JSON Pointer must begin with '/'".to_owned()); }
+    pointer.split('/').skip(1).map(|part| {
+        let mut decoded = String::new();
+        let mut chars = part.chars();
+        while let Some(ch) = chars.next() {
+            if ch == '~' {
+                match chars.next() {
+                    Some('0') => decoded.push('~'),
+                    Some('1') => decoded.push('/'),
+                    _ => return Err("invalid JSON Pointer escape".to_owned()),
+                }
+            } else {
+                decoded.push(ch);
+            }
+        }
+        Ok(decoded)
+    }).collect()
+}
+
+fn pointer_parent_mut<'a>(document: &'a mut Value, parts: &[String]) -> Result<(&'a mut Value, String), String> {
+    let (key, parents) = parts.split_last().ok_or("root patch is unsupported")?;
+    let mut current = document;
+    for part in parents {
+        current = match current {
+            Value::Object(object) => object.get_mut(part).ok_or("JSON Pointer object key not found")?,
+            Value::Array(items) => {
+                let index = part.parse::<usize>().map_err(|_| "invalid JSON Pointer array index")?;
+                items.get_mut(index).ok_or("JSON Pointer array index out of range")?
+            }
+            _ => return Err("JSON Pointer traversed a non-container".to_owned()),
+        };
+    }
+    Ok((current, key.clone()))
 }
