@@ -81,11 +81,11 @@ pub fn pack_atlas(
 
     let mut pages = Vec::new();
     let mut regions = Vec::new();
-    let mut x = padding;
-    let mut y = padding;
+    let mut x = 0u32;
+    let mut y = 0u32;
     let mut row_height = 0u32;
-    let mut used_right = padding;
-    let mut used_bottom = padding;
+    let mut used_right = 0u32;
+    let mut used_bottom = 0u32;
 
     let finish_page = |regions: &mut Vec<AtlasRegion>, pages: &mut Vec<AtlasPage>,
                        used_right: u32, used_bottom: u32| -> Result<(), AtlasError> {
@@ -110,17 +110,17 @@ pub fn pack_atlas(
         }
 
         if x.checked_add(outer_width).ok_or(AtlasError::ArithmeticOverflow)? > max_texture_size {
-            x = padding;
+            x = 0;
             y = y.checked_add(row_height).ok_or(AtlasError::ArithmeticOverflow)?;
             row_height = 0;
         }
         if y.checked_add(outer_height).ok_or(AtlasError::ArithmeticOverflow)? > max_texture_size {
             finish_page(&mut regions, &mut pages, used_right, used_bottom)?;
-            x = padding;
-            y = padding;
+            x = 0;
+            y = 0;
             row_height = 0;
-            used_right = padding;
-            used_bottom = padding;
+            used_right = 0;
+            used_bottom = 0;
         }
 
         regions.push(AtlasRegion {
