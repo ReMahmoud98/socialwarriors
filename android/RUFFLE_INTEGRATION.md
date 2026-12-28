@@ -22,6 +22,8 @@ git -C ruffle-android checkout 17284f045660b6a05470c62547534c35aeb5ae42
 git -C ruffle apply ../socialwarriors/android/ruffle-loader-first-frame-timing.patch
 git -C ruffle apply ../socialwarriors/android/ruffle-offline-network.patch
 git -C ruffle-android apply ../socialwarriors/android/ruffle-android-socialwars.patch
+# Optional diagnostic-only patch; apply after the timing and offline-network patches.
+git -C ruffle apply ../socialwarriors/android/ruffle-avm2-load-trace.patch
 ```
 
 The Android patch was checked against `ruffle-rs/ruffle-android` commit `17284f045660b6a05470c62547534c35aeb5ae42`; all existing-file hunk contexts matched that exact source revision. This is a static context check only, not proof that `git apply`, Cargo, or the Android app builds successfully. Pin this revision rather than following the moving default branch.
@@ -121,7 +123,9 @@ timing for AVM2 movies loaded through `Loader.load()`. The candidate patch
 PR #25376: it defers the loaded movie's first frame until the next frame's construction phase,
 then inserts it into the Loader. It also handles unload/reload while that first frame is pending.
 
-The patch's 13 hunks were statically matched in sequence against Ruffle master commit
+The optional AVM2 trace patch has also been realigned to the deferred `run_first_frame` and `insert_into_loader` functions introduced by the timing candidate; its 12 hunks match the corresponding upstream PR source context. Apply it only after the timing patch. This is static context validation, not a successful patch-application or build result.
+
+The timing patch's 13 hunks were statically matched in sequence against Ruffle master commit
 `7f5e5ae9a3e836332162c618a87abff5f8b6d1aa`. This verifies patch context only; it does not prove
 the Rust code compiles or that Social Wars passes `200-tut5`. The upstream PR is still a draft,
 and its test changes are not included in this port. Do not call the blocker resolved until an
