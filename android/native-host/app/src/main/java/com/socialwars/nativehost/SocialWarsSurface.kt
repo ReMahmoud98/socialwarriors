@@ -6,7 +6,7 @@ import android.view.MotionEvent
 import kotlin.math.abs
 
 internal class SocialWarsSurface(context: Context) : GLSurfaceView(context) {
-    private val gameRenderer = SocialWarsRenderer()
+    private val gameRenderer = SocialWarsRenderer(context)
 
     init {
         setEGLContextClientVersion(2)
