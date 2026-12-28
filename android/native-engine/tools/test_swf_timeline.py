@@ -70,6 +70,28 @@ class TimelineExtractionTests(unittest.TestCase):
         with self.assertRaises(TimelineError):
             extract_timeline(movie(result_tags))
 
+    def test_extracts_legacy_place_object(self):
+        placement = struct.pack("<HH", 55, 6) + b"\\x00"
+        result = extract_timeline(movie(tag(4, placement) + tag(1) + tag(0)))
+        event = result["root_timeline"]["frames"][0]["events"][0]
+        self.assertEqual(event["character_id"], 55)
+        self.assertEqual(event["depth"], 6)
+        self.assertEqual(event["place_object_version"], 1)
+
+    def test_extracts_legacy_remove_object(self):
+        removal = struct.pack("<HH", 55, 6)
+        result = extract_timeline(movie(tag(5, removal) + tag(1) + tag(0)))
+        event = result["root_timeline"]["frames"][0]["events"][0]
+        self.assertEqual(event["type"], "remove")
+        self.assertEqual(event["character_id"], 55)
+        self.assertEqual(event["depth"], 6)
+
+    def test_exports_fixed_point_frame_rate(self):
+        raw = movie(tag(1) + tag(0))
+        result = extract_timeline(raw)
+        self.assertEqual(result["frame_rate"], 24.0)
+        self.assertEqual(result["declared_frame_count"], 1)
+
     def test_extracts_remove_object_events(self):
         root = tag(28, struct.pack("<H", 7)) + tag(1) + tag(0)
         result = extract_timeline(movie(root))
