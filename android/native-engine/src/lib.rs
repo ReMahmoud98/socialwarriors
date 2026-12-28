@@ -56,6 +56,8 @@ pub struct BuildingInstance {
     pub definition_id: i64,
     pub position: GridPoint,
     pub rotation_quadrants: u8,
+    pub footprint_width: u16,
+    pub footprint_height: u16,
     pub health: u32,
     pub level: u16,
 }
@@ -118,12 +120,11 @@ impl World {
             || position.y as u32 + h as u32 > self.height as u32 {
             return Err(EngineError::OutOfBounds);
         }
-        if self.buildings.values().any(|b| {
-            let Some(other) = Some(b) else { return false; };
-            let (ow, oh) = if other.rotation_quadrants % 2 == 1 {
-                (definition.width, definition.height)
-            } else { (definition.width, definition.height) };
-            rectangles_overlap(position, w, h, other.position, ow, oh)
+        if self.buildings.values().any(|other| {
+            rectangles_overlap(
+                position, w, h, other.position,
+                other.footprint_width, other.footprint_height,
+            )
         }) {
             return Err(EngineError::Occupied);
         }
@@ -133,6 +134,8 @@ impl World {
         self.buildings.insert(id, BuildingInstance {
             instance_id: id, definition_id: definition.id, position,
             rotation_quadrants: rotation_quadrants % 4,
+            footprint_width: w,
+            footprint_height: h,
             health: definition.max_health, level: 1,
         });
         Ok(id)
@@ -252,3 +255,74 @@ impl std::fmt::Display for EngineError {
     }
 }
 impl std::error::Error for EngineError {}
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn building(id: i64, width: u16, height: u16, cost: ResourceBundle) -> BuildingDefinition {
+        BuildingDefinition {
+            id, name: format!("building-{id}"), width, height, max_health: 100,
+            cost, sprite_key: format!("building/{id}"),
+        }
+    }
+
+    fn unit(id: i64, damage: u32, range: u16) -> UnitDefinition {
+        UnitDefinition {
+            id, name: format!("unit-{id}"), max_health: 50, damage,
+            attack_range: range, move_per_tick: 1, sprite_key: format!("unit/{id}"),
+        }
+    }
+
+    #[test]
+    fn placement_checks_bounds_overlap_and_costs() {
+        let mut world = World::new(10, 10, ResourceBundle { gold: 100, wood: 50, ..Default::default() }).unwrap();
+        let house = building(1, 2, 3, ResourceBundle { gold: 20, wood: 10, ..Default::default() });
+        let id = world.place_building(&house, GridPoint { x: 1, y: 1 }, 0).unwrap();
+        assert_eq!(id, 1);
+        assert_eq!(world.resources.gold, 80);
+        assert_eq!(world.place_building(&house, GridPoint { x: 2, y: 2 }, 0), Err(EngineError::Occupied));
+        assert_eq!(world.place_building(&house, GridPoint { x: 9, y: 9 }, 0), Err(EngineError::OutOfBounds));
+    }
+
+    #[test]
+    fn rotated_footprint_is_used_for_collision() {
+        let mut world = World::new(10, 10, ResourceBundle::default()).unwrap();
+        let long = building(1, 2, 4, ResourceBundle::default());
+        world.place_building(&long, GridPoint { x: 1, y: 1 }, 1).unwrap();
+        let small = building(2, 1, 1, ResourceBundle::default());
+        assert_eq!(world.place_building(&small, GridPoint { x: 4, y: 2 }, 0), Err(EngineError::Occupied));
+    }
+
+    #[test]
+    fn combat_applies_damage_and_removes_destroyed_buildings() {
+        let mut world = World::new(8, 8, ResourceBundle::default()).unwrap();
+        let fort = building(1, 1, 1, ResourceBundle::default());
+        let fort_id = world.place_building(&fort, GridPoint { x: 2, y: 2 }, 0).unwrap();
+        let soldier = unit(2, 40, 4);
+        let soldier_id = world.spawn_unit(&soldier, GridPoint { x: 2, y: 3 }, 1).unwrap();
+        let attacker = world.units.get(&soldier_id).unwrap().clone();
+        let event = resolve_attack(&mut world, &attacker, &soldier, fort_id).unwrap();
+        assert_eq!(event.damage, 40);
+        assert!(!event.target_destroyed);
+        let event = resolve_attack(&mut world, &attacker, &soldier, fort_id).unwrap();
+        assert!(event.target_destroyed);
+        assert!(!world.buildings.contains_key(&fort_id));
+    }
+
+    #[test]
+    fn render_scene_has_stable_depth_order() {
+        let mut world = World::new(8, 8, ResourceBundle::default()).unwrap();
+        let house = building(1, 1, 1, ResourceBundle::default());
+        let soldier = unit(2, 5, 2);
+        world.place_building(&house, GridPoint { x: 1, y: 3 }, 0).unwrap();
+        world.spawn_unit(&soldier, GridPoint { x: 1, y: 1 }, 0).unwrap();
+        let buildings = [(1, house)].into_iter().collect();
+        let units = [(2, soldier)].into_iter().collect();
+        let scene = build_render_scene(&world, &buildings, &units);
+        assert_eq!(scene.len(), 2);
+        assert_eq!(scene[0].world_y, 1.0);
+        assert_eq!(scene[1].world_y, 3.0);
+    }
+}
