@@ -26,12 +26,18 @@ draws, then replace preview markers with the extracted source assets.
 - Rust stable with `armv7-linux-androideabi` and `aarch64-linux-android` targets
 - `cargo-ndk`
 
-From this directory, build the Rust shared libraries and compile the Android host:
+From this directory, compile the Android host:
 
 ```sh
 cargo install cargo-ndk --locked
 rustup target add armv7-linux-androideabi aarch64-linux-android
 gradle :app:compileDebugKotlin :app:externalNativeBuildDebug
+```
+
+For a manual Rust shared-library build, run from `android/native-engine/`:
+
+```sh
+cargo ndk -t armeabi-v7a -t arm64-v8a -o ../native-host/app/src/main/jniLibs build --release
 ```
 
 The Gradle `preBuild` task invokes `cargo ndk` to place the two Rust shared libraries in
