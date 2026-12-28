@@ -17,6 +17,7 @@ pub struct GridPoint {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ResourceBundle {
     pub gold: i64,
+    pub cash: i64,
     pub wood: i64,
     pub oil: i64,
     pub steel: i64,
@@ -24,7 +25,7 @@ pub struct ResourceBundle {
 
 impl ResourceBundle {
     pub fn can_afford(self, cost: Self) -> bool {
-        self.gold >= cost.gold && self.wood >= cost.wood
+        self.gold >= cost.gold && self.cash >= cost.cash && self.wood >= cost.wood
             && self.oil >= cost.oil && self.steel >= cost.steel
     }
 
@@ -32,6 +33,7 @@ impl ResourceBundle {
         if !self.can_afford(cost) { return None; }
         Some(Self {
             gold: self.gold - cost.gold,
+            cash: self.cash - cost.cash,
             wood: self.wood - cost.wood,
             oil: self.oil - cost.oil,
             steel: self.steel - cost.steel,
