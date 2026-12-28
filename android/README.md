@@ -76,8 +76,9 @@ proposed fix https://github.com/ruffle-rs/ruffle/pull/24444 remains open and is 
 the cause of the Social Wars sprite-loading issue.
 
 See `COMPATIBILITY.md`, `RUFFLE_INTEGRATION.md`, `RUFFLE_BLOCKER_ANALYSIS.md`,
-`ruffle-android-socialwars.patch`, and `ruffle-offline-network.patch` for integration constraints
-and the Android host changes. `ruffle-avm2-load-trace.patch` is an optional diagnostic-only patch
+`ruffle-loader-first-frame-timing.patch`, `ruffle-avm2-load-trace.patch`,
+`ruffle-android-socialwars.patch`, and `ruffle-offline-network.patch` for integration
+constraints, the candidate Loader timing fix, diagnostics, and Android host changes. `ruffle-avm2-load-trace.patch` is an optional diagnostic-only patch
 for Ruffle; it traces AVM2 Loader/URLLoader entry and dispatch plus SWF/data fetch outcomes without changing game behaviour.
 
 ## Build/test status
