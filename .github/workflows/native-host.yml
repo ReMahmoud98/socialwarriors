@@ -1,0 +1,58 @@
+name: Social Wars Android native host compile
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "android/native-host/**"
+      - "android/native-engine/**"
+      - ".github/workflows/native-host.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: socialwars-native-host-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  compile-host:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up JDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK, NDK, and CMake
+        run: |
+          sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_ROOT=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
+
+      - name: Install Rust targets and cargo-ndk
+        run: |
+          rustup target add armv7-linux-androideabi aarch64-linux-android
+          cargo install cargo-ndk --locked
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+
+      - name: Compile Kotlin and native libraries (no APK packaging)
+        working-directory: android/native-host
+        run: |
+          gradle --no-daemon :app:compileDebugKotlin :app:externalNativeBuildDebug
+          test -f app/src/main/jniLibs/armeabi-v7a/libsocial_wars_native_engine.so
+          test -f app/src/main/jniLibs/arm64-v8a/libsocial_wars_native_engine.so
+          echo "Android host source and native libraries compiled for both supported ABIs."
