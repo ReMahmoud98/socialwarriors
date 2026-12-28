@@ -8,6 +8,7 @@ use std::cmp::Reverse;
 use std::collections::{BTreeMap, BinaryHeap};
 
 pub mod assets;
+pub mod atlas;
 pub mod catalog;
 pub mod ffi;
 pub mod render;
