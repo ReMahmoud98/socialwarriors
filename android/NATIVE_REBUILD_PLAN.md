@@ -110,3 +110,9 @@ The timeline indexer now also reads PlaceObject3 class names, character IDs, tra
 blend/cache/visibility metadata where the optional layout is directly parseable, and records
 filter-list tails as opaque byte lengths rather than interpreting executable content. Clip-action
 payloads remain intentionally unexecuted.
+
+
+The Rust core now includes `assets.rs` and `timeline.rs`: validated import/indexing for bitmap
+manifests and animation timeline manifests. These validate source hashes, safe relative asset paths,
+unique character/sprite IDs, image dimensions, frame ordering, and typed placement/removal event
+structure before the renderer uses imported data.
