@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
-"""Apply a unified diff by exact context matching, with bounded line-offset recovery.
+"""Apply a unified diff using exact context matches and bounded line-offset recovery.
 
-This is used for the pinned Ruffle patch because the patch contains several hunks
-whose line offsets move as earlier hunks are applied. Every old hunk must still
-match exactly; no fuzzy or whitespace-discarding edits are made.
+This avoids partial/fuzzy edits: every source hunk must match the pinned checkout
+exactly before the hunk is written.
 """
 
 from __future__ import annotations
@@ -13,25 +12,32 @@ import re
 import sys
 from pathlib import Path
 
-
 HUNK_RE = re.compile(
     r"^@@ -(?P<old_start>\d+)(?:,(?P<old_count>\d+))? "
     r"\+(?P<new_start>\d+)(?:,(?P<new_count>\d+))? @@"
 )
 
 
-def parse_patch(patch_text: str) -> list[tuple[str, list[tuple[int, list[str], list[str]]]]]:
+def parse_patch(
+    patch_text: str,
+) -> list[tuple[str, list[tuple[int, list[str], list[str]]]]]:
     files: list[tuple[str, list[tuple[int, list[str], list[str]]]]] = []
     current_path: str | None = None
     current_hunks: list[tuple[int, list[str], list[str]]] = []
-    current_hunk: tuple[int, int, list[str], list[str]] | None = None
+    current_hunk: tuple[int, int, int, list[str], list[str]] | None = None
 
     def finish_hunk() -> None:
         nonlocal current_hunk
         if current_hunk is None:
             return
-        old_start, new_start, old_lines, new_lines = current_hunk
-        files[-1][1].append((old_start, old_lines, new_lines))
+        old_start, old_count, new_count, old_lines, new_lines = current_hunk
+        if len(old_lines) != old_count or len(new_lines) != new_count:
+            raise ValueError(
+                f"{current_path}: malformed hunk at old line {old_start}; "
+                f"expected {old_count}/{new_count} lines, "
+                f"found {len(old_lines)}/{len(new_lines)}"
+            )
+        current_hunks.append((old_start, old_lines, new_lines))
         current_hunk = None
 
     for line_number, line in enumerate(patch_text.splitlines(), 1):
@@ -48,11 +54,13 @@ def parse_patch(patch_text: str) -> list[tuple[str, list[tuple[int, list[str], l
             match = HUNK_RE.match(line)
             if not match:
                 raise ValueError(f"Malformed hunk header at patch line {line_number}: {line}")
-            old_start = int(match.group("old_start"))
-            old_count = int(match.group("old_count") or 1)
-            new_count = int(match.group("new_count") or 1)
-            current_hunk = (old_start, int(match.group("new_start")), [], [])
-            current_hunk_counts = (old_count, new_count)
+            current_hunk = (
+                int(match.group("old_start")),
+                int(match.group("old_count") or 1),
+                int(match.group("new_count") or 1),
+                [],
+                [],
+            )
             continue
 
         if current_hunk is None:
@@ -60,20 +68,14 @@ def parse_patch(patch_text: str) -> list[tuple[str, list[tuple[int, list[str], l
         if line.startswith("\\ No newline at end of file"):
             continue
         if line.startswith(" "):
-            current_hunk[2].append(line[1:])
             current_hunk[3].append(line[1:])
+            current_hunk[4].append(line[1:])
         elif line.startswith("-"):
-            current_hunk[2].append(line[1:])
-        elif line.startswith("+"):
             current_hunk[3].append(line[1:])
-        else:
-            # File metadata and blank separators are not part of a hunk.
-            if line:
-                raise ValueError(f"Unexpected patch content at line {line_number}: {line!r}")
-
-        old_count, new_count = current_hunk_counts
-        if len(current_hunk[2]) > old_count or len(current_hunk[3]) > new_count:
-            raise ValueError(f"Hunk exceeds declared line counts near patch line {line_number}")
+        elif line.startswith("+"):
+            current_hunk[4].append(line[1:])
+        elif line:
+            raise ValueError(f"Unexpected patch content at line {line_number}: {line!r}")
 
     finish_hunk()
     if current_path is not None:
@@ -127,7 +129,10 @@ def apply_patch(root: Path, patch_path: Path) -> int:
                 )
 
             matches.sort(key=lambda index: abs(index - expected))
-            if len(matches) > 1 and abs(matches[0] - expected) == abs(matches[1] - expected):
+            if (
+                len(matches) > 1
+                and abs(matches[0] - expected) == abs(matches[1] - expected)
+            ):
                 raise RuntimeError(
                     f"{relative_path}: hunk {hunk_number} has ambiguous exact matches "
                     f"near line {expected + 1}: {matches[:4]}"
