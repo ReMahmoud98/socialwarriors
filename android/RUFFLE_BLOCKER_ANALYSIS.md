@@ -183,3 +183,10 @@ fixed. The port still requires an authorised Ruffle build and a Social Wars runt
 The expected success signal is that the first loaded building SWF reaches its frame constructor,
 is attached to the Loader at the corrected phase, and subsequent `assets/sprites/*.swf` requests
 appear in the local-server/Ruffle trace.
+
+
+### Upstream PR validation limits
+
+The upstream PR currently contains seven commits and remains open as a draft. Its author reports that the Shumway AS3 LoaderTest passes and that the `loader_events_2` and `loader-events` expectations are closer to Flash Player. The same PR explicitly records three known failures: a SWF 9 nested-goto timing case, unloading and starting a second load before the pending first frame, and unloading from the final `progress` handler. Social Wars' main client is SWF 10, so the SWF 9-specific failure is not the same version path, but the two unload edge cases still need attention if the game uses those patterns. The PR's own claims are not an independent validation of this Android port.
+
+The port deliberately contains the two runtime source files only; it does not import the upstream test fixtures. Its 13 patch hunks were statically matched against the pinned Ruffle source, but there is still no compile or runtime result. Keep the candidate isolated until the authorised Social Wars reproduction shows whether the corrected first-frame order causes the first sprite request to appear.
