@@ -8,6 +8,13 @@ internal object NativeBridge {
 
     external fun protocolVersion(): Int
 
+    /** 0 means valid; negative values follow the Rust C ABI validation contract. */
+    external fun validateBitmapManifest(manifest: ByteArray): Int
+    external fun validateTimelineManifest(manifest: ByteArray): Int
+
+    /** Returns the deterministic atlas layout JSON, or null when validation/layout fails. */
+    external fun buildAtlasLayout(manifest: ByteArray, maxTextureSize: Int, padding: Int): ByteArray?
+
     external fun projectGrid(
         centerX: Float, centerY: Float, zoom: Float,
         viewportWidth: Int, viewportHeight: Int,
