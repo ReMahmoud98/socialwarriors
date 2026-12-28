@@ -4,16 +4,12 @@ This package adds the Rust offline core and the integration patches. It does not
 large original Social Wars asset archive; the original preservation repository remains the
 source of those assets.
 
-## Add the Rust source to Social Warriors
+## Source tree
 
-From the root of a clean clone of `ReMahmoud98/socialwarriors` on `main`:
-
-```sh
-git apply social-wars-offline-android-source.patch
-```
-
-The patch adds a new `android/` directory only. It does not create a branch or modify existing
-game files. Review the diff before committing it to `main`.
+The Rust offline core and Android integration package are already committed in this repository
+under `android/`. There is no separate `social-wars-offline-android-source.patch` file in this
+repository; use the checked-out source tree directly. The remaining steps below patch the two
+sibling Ruffle checkouts and package the preserved game assets.
 
 ## Prepare the Ruffle checkouts
 
