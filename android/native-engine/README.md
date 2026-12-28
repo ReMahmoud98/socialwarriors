@@ -16,7 +16,8 @@ native model can import/export the required data safely.
 - Unit spawning, deterministic building damage resolution, and bounded A* pathfinding around building footprints.
 - Renderer-neutral scene extraction with stable depth ordering and sprite keys.
 - Isometric camera projection, pan/zoom handling, conservative viewport culling, sprite-size validation, and stable draw-command ordering for the future OpenGL ES host.
-- A documented C ABI (`include/social_wars_native_engine.h`) for protocol negotiation and validated camera projection; it does not yet create an Android surface or issue OpenGL calls.
+- A documented C ABI (`include/social_wars_native_engine.h`) for protocol negotiation, validated camera projection, manifest validation, and atlas layout export.
+- An initial Android host in `../native-host/`: landscape Activity, OpenGL ES 2.0 isometric board preview, pan/pinch zoom, and a JNI bridge that uses the Rust camera projection. This is a host/rendering proof of integration; it does not yet decode original textures or play SWF-derived animation clips.
 - Native Rust manifest loaders that validate bitmap IDs, dimensions, provenance hashes, alpha references, safe relative paths, sprite IDs, frame sequences, and placement/removal event structure before the renderer consumes them.
 - A deterministic, padding-aware multi-page texture-atlas layout planner with power-of-two page sizing and per-character source/alpha metadata. Its JSON layout is exposed through the C ABI with a size-query/output-buffer contract. The C ABI also exposes bitmap and animation-manifest validation entry points. Pixel decoding and GPU uploads remain the Android host's responsibility.
 - Import of the original base catalogue and its five ordered preservation patches: 470 building definitions and 429 unit definitions.
@@ -76,7 +77,8 @@ This is a domain/simulation layer, not yet a playable renderer or Android applic
 - [x] Native validation and sprite-ID/frame indexing for extracted animation timelines.
 - [x] Deterministic texture-atlas region layout planning for ES2-compatible pages.
 - [ ] Complete asset inventory and SWF-to-native asset conversion pipeline (remaining: JPEG table repair, bitmap alpha compositing, clip-action execution/decoding, vector-shape conversion, fonts/audio, atlas packing).
-- [ ] Isometric/camera projection and OpenGL ES 2 renderer.
+- [x] Initial Android OpenGL ES 2.0 board-preview renderer and pan/pinch camera input.
+- [ ] Original sprite-texture upload, atlas-backed batching, and animation playback.
 - [ ] Animation timeline, sprite atlas, and audio mixer.
 - [ ] Native HUD and base editing interface.
 - [ ] Complete construction/economy/unit/combat rules.
