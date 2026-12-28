@@ -123,7 +123,7 @@ timing for AVM2 movies loaded through `Loader.load()`. The candidate patch
 PR #25376: it defers the loaded movie's first frame until the next frame's construction phase,
 then inserts it into the Loader. It also handles unload/reload while that first frame is pending.
 
-The optional AVM2 trace patch has also been realigned to the deferred `run_first_frame` and `insert_into_loader` functions introduced by the timing candidate; its 12 hunks match the corresponding upstream PR source context. Apply it only after the timing patch. This is static context validation, not a successful patch-application or build result.
+The optional AVM2 trace patch has also been realigned to the deferred `run_first_frame` and `insert_into_loader` functions introduced by the timing candidate; its 15 hunks match the corresponding upstream PR source context. Apply it only after the timing patch. This is static context validation, not a successful patch-application or build result.
 
 The timing patch's 13 hunks were statically matched in sequence against Ruffle master commit
 `7f5e5ae9a3e836332162c618a87abff5f8b6d1aa`. This verifies patch context only; it does not prove
