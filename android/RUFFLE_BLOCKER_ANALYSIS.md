@@ -157,3 +157,29 @@ request that reaches the local server but receives an error.
 
 No Ruffle checkout was patched or built in this turn. No tests, runtime reproduction,
 emulator, Gradle/Rust build, or APK build were run.
+
+
+## Candidate first-frame timing fix ported to current Ruffle master — 28 December 2026
+
+A matching upstream change was found in draft Ruffle PR #25376:
+https://github.com/ruffle-rs/ruffle/pull/25376
+
+The PR changes only two Ruffle runtime source files for this behavior:
+- `core/src/frame_lifecycle.rs`: mark pending loaded AVM2 movies ready at the start of the next
+  Enter phase, then run their first frame in Construct phase (including nested goto frames).
+- `core/src/loader.rs`: track pending first frames, defer the loaded AVM2 movie's first frame,
+  attach it to the Loader only after that frame is constructed, and handle unload/reload while
+  the first frame is pending.
+
+The PR is still a draft and its test suite changes are not included. The upstream branch is based
+on an older Ruffle commit; current master had refactored Loader handle ownership. Rather than
+cherry-pick the stale PR, the two source changes were ported into
+`ruffle-loader-first-frame-timing.patch` against current master
+`7f5e5ae9a3e836332162c618a87abff5f8b6d1aa`.
+
+A static patch-context application check matched all 13 hunks sequentially against those exact
+current-master source files. This is not a compile check and does not prove the game behavior is
+fixed. The port still requires an authorised Ruffle build and a Social Wars runtime reproduction.
+The expected success signal is that the first loaded building SWF reaches its frame constructor,
+is attached to the Loader at the corrected phase, and subsequent `assets/sprites/*.swf` requests
+appear in the local-server/Ruffle trace.
