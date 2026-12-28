@@ -1,6 +1,6 @@
 diff --git a/frontend-utils/src/backends/navigator.rs b/frontend-utils/src/backends/navigator.rs
-index 0000000..0000000 100644
 --- a/frontend-utils/src/backends/navigator.rs
++++ b/frontend-utils/src/backends/navigator.rs
 @@ -72,3 +72,5 @@ impl<F: FutureSpawner<Error>, I: NavigatorInterface> ExternalNavigatorBackend<F, I> {
                  env!("CARGO_PKG_VERSION"),
                  " (https://ruffle.rs)"
