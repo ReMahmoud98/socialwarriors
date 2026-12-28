@@ -4,14 +4,15 @@
 //! Platform rendering is supplied by a thin Android/OpenGL ES host in a later integration step.
 
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::cmp::Reverse;
+use std::collections::{BTreeMap, BinaryHeap};
 
 pub mod catalog;
 pub use catalog::{CatalogError, NativeCatalog};
 
 pub const ENGINE_PROTOCOL_VERSION: u32 = 1;
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct GridPoint {
     pub x: i32,
     pub y: i32,
@@ -171,6 +172,87 @@ impl World {
     }
 }
 
+/// Deterministic A* path search on the base grid. Building footprints are solid obstacles.
+pub fn find_path(
+    world: &World,
+    start: GridPoint,
+    goal: GridPoint,
+    max_expansions: usize,
+) -> Result<Vec<GridPoint>, EngineError> {
+    let in_bounds = |p: GridPoint| {
+        p.x >= 0 && p.y >= 0 && p.x < world.width as i32 && p.y < world.height as i32
+    };
+    if !in_bounds(start) || !in_bounds(goal) {
+        return Err(EngineError::OutOfBounds);
+    }
+    let blocked = |p: GridPoint| {
+        world.buildings.values().any(|building| {
+            p.x >= building.position.x
+                && p.y >= building.position.y
+                && p.x < building.position.x + building.footprint_width as i32
+                && p.y < building.position.y + building.footprint_height as i32
+        })
+    };
+    if blocked(start) || blocked(goal) {
+        return Err(EngineError::PathNotFound);
+    }
+
+    let heuristic = |p: GridPoint| (p.x - goal.x).abs() + (p.y - goal.y).abs();
+    let mut frontier = BinaryHeap::new();
+    let mut came_from = BTreeMap::<GridPoint, GridPoint>::new();
+    let mut cost_so_far = BTreeMap::<GridPoint, i32>::new();
+    cost_so_far.insert(start, 0);
+    frontier.push(Reverse((heuristic(start), 0, start.x, start.y)));
+    let mut expanded = 0usize;
+
+    while let Some(Reverse((_priority, cost, x, y))) = frontier.pop() {
+        let current = GridPoint { x, y };
+        if cost_so_far.get(&current).copied() != Some(cost) {
+            continue;
+        }
+        if current == goal {
+            let mut path = vec![goal];
+            let mut cursor = goal;
+            while cursor != start {
+                cursor = *came_from.get(&cursor).ok_or(EngineError::PathNotFound)?;
+                path.push(cursor);
+            }
+            path.reverse();
+            return Ok(path);
+        }
+        expanded += 1;
+        if expanded > max_expansions {
+            return Err(EngineError::PathSearchLimit);
+        }
+
+        // Fixed neighbour order makes equal-cost routes reproducible across devices.
+        let neighbours = [
+            GridPoint { x: x + 1, y },
+            GridPoint { x, y: y + 1 },
+            GridPoint { x: x - 1, y },
+            GridPoint { x, y: y - 1 },
+        ];
+        for next in neighbours {
+            if !in_bounds(next) || blocked(next) {
+                continue;
+            }
+            let next_cost = cost + 1;
+            if cost_so_far.get(&next).is_some_and(|known| *known <= next_cost) {
+                continue;
+            }
+            cost_so_far.insert(next, next_cost);
+            came_from.insert(next, current);
+            frontier.push(Reverse((
+                next_cost + heuristic(next),
+                next_cost,
+                next.x,
+                next.y,
+            )));
+        }
+    }
+    Err(EngineError::PathNotFound)
+}
+
 fn rectangles_overlap(a: GridPoint, aw: u16, ah: u16, b: GridPoint, bw: u16, bh: u16) -> bool {
     a.x < b.x + bw as i32 && a.x + aw as i32 > b.x
         && a.y < b.y + bh as i32 && a.y + ah as i32 > b.y
@@ -253,6 +335,8 @@ pub enum EngineError {
     IdExhausted,
     TargetMissing,
     OutOfRange,
+    PathNotFound,
+    PathSearchLimit,
 }
 
 impl std::fmt::Display for EngineError {
@@ -315,6 +399,34 @@ mod tests {
         let event = resolve_attack(&mut world, &attacker, &soldier, fort_id).unwrap();
         assert!(event.target_destroyed);
         assert!(!world.buildings.contains_key(&fort_id));
+    }
+
+
+    #[test]
+    fn pathfinder_routes_around_building_footprints() {
+        let mut world = World::new(5, 5, ResourceBundle::default()).unwrap();
+        let obstacle = building(1, 2, 2, ResourceBundle::default());
+        world.place_building(&obstacle, GridPoint { x: 1, y: 1 }, 0).unwrap();
+        let path = find_path(&world, GridPoint { x: 0, y: 2 }, GridPoint { x: 4, y: 2 }, 100).unwrap();
+        assert_eq!(path.first(), Some(&GridPoint { x: 0, y: 2 }));
+        assert_eq!(path.last(), Some(&GridPoint { x: 4, y: 2 }));
+        assert!(path.iter().all(|point| !(point.x >= 1 && point.x < 3 && point.y >= 1 && point.y < 3)));
+    }
+
+    #[test]
+    fn pathfinder_reports_blocked_route_and_search_limit() {
+        let mut world = World::new(3, 3, ResourceBundle::default()).unwrap();
+        let wall = building(1, 1, 3, ResourceBundle::default());
+        world.place_building(&wall, GridPoint { x: 1, y: 0 }, 0).unwrap();
+        assert_eq!(
+            find_path(&world, GridPoint { x: 0, y: 1 }, GridPoint { x: 2, y: 1 }, 100),
+            Err(EngineError::PathNotFound)
+        );
+        let open = World::new(8, 8, ResourceBundle::default()).unwrap();
+        assert_eq!(
+            find_path(&open, GridPoint { x: 0, y: 0 }, GridPoint { x: 7, y: 7 }, 1),
+            Err(EngineError::PathSearchLimit)
+        );
     }
 
     #[test]
