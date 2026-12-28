@@ -176,8 +176,8 @@ mod tests {
     #[test]
     fn rejects_mismatched_source_hash() {
         let mut json = String::from_utf8(valid_json()).unwrap();
-        json = json.replace("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-                            "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb");
+        json = json.replacen("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                              "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", 1);
         assert_eq!(AssetManifest::from_json(json.as_bytes()), Err(AssetManifestError::InvalidProvenance));
     }
 }
