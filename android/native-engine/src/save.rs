@@ -19,11 +19,16 @@ pub fn encode(world: &World) -> Result<String, SaveError> {
 }
 
 pub fn decode(input: &str) -> Result<World, SaveError> {
-    let envelope: SaveEnvelope = serde_json::from_str(input)
+    let header: serde_json::Value = serde_json::from_str(input)
         .map_err(|error| SaveError::InvalidJson(error.to_string()))?;
-    if envelope.schema_version != ENGINE_PROTOCOL_VERSION {
-        return Err(SaveError::UnsupportedVersion(envelope.schema_version));
+    let version = header.get("schema_version").and_then(serde_json::Value::as_u64)
+        .and_then(|value| u32::try_from(value).ok())
+        .ok_or_else(|| SaveError::InvalidJson("missing or invalid schema_version".to_owned()))?;
+    if version != ENGINE_PROTOCOL_VERSION {
+        return Err(SaveError::UnsupportedVersion(version));
     }
+    let envelope: SaveEnvelope = serde_json::from_value(header)
+        .map_err(|error| SaveError::InvalidJson(error.to_string()))?;
     validate_world(&envelope.world)?;
     Ok(envelope.world)
 }
