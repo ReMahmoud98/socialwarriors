@@ -70,10 +70,17 @@ Ruffle has an open report for Social Wars 1.5.4 that describes the game stopping
 "Loading empire buildings" before requesting building sprite SWFs:
 https://github.com/ruffle-rs/ruffle/issues/24594
 
-This must be resolved in Ruffle or worked around before this can be called playable. A separate
-AVM2 paused-video issue is tracked at https://github.com/ruffle-rs/ruffle/issues/22710. Its
-proposed fix https://github.com/ruffle-rs/ruffle/pull/24444 remains open and is not confirmed as
-the cause of the Social Wars sprite-loading issue.
+The strongest current lead is AVM2 first-frame timing for SWFs loaded through
+`Loader.load()`. Draft Ruffle PR #25376 addresses this timing and removes the
+`addChild at the correct time` stub. Its two core-file changes have been ported to
+`ruffle-loader-first-frame-timing.patch` against Ruffle master commit
+`7f5e5ae9a3e836332162c618a87abff5f8b6d1aa`. The patch context matches that source revision,
+but it has not been compiled or run; the upstream PR remains a draft and its test changes are
+not included. The Social Wars blocker is therefore still open pending a runtime reproduction.
+
+A separate AVM2 paused-video issue is tracked at https://github.com/ruffle-rs/ruffle/issues/22710;
+its proposed fix https://github.com/ruffle-rs/ruffle/pull/24444 is not confirmed as the cause
+of the missing sprite requests.
 
 See `COMPATIBILITY.md`, `RUFFLE_INTEGRATION.md`, `RUFFLE_BLOCKER_ANALYSIS.md`,
 `ruffle-loader-first-frame-timing.patch`, `ruffle-avm2-load-trace.patch`,
@@ -83,10 +90,10 @@ for Ruffle; it traces AVM2 Loader/URLLoader entry and dispatch plus SWF/data fet
 
 ## Build/test status
 
-No tests, CI, emulator runs, Gradle builds, Rust builds, or APK builds were run in preparing this
-source package. The GitHub integration currently allows repository reads but rejected source
-writes with HTTP 403, so the existing `main` branch was not modified. The ZIP/PATCH deliverables
-are source changes prepared for addition to `main`; no new branch was created.
+The source changes and candidate Ruffle patches are committed directly to `main`. No tests,
+CI, emulator runs, Gradle builds, Rust builds, or APK builds were run. The Loader timing patch
+was statically checked against the pinned Ruffle source revision, but has not been compiled or
+exercised in Social Wars. No new branch was created.
 
 ## Licensing
 
