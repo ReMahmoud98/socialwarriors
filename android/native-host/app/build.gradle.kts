@@ -8,6 +8,15 @@ android {
     compileSdk = 35
     ndkVersion = "27.2.12479018"
 
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    kotlinOptions {
+        jvmTarget = "17"
+    }
+
     defaultConfig {
         applicationId = "com.socialwars.nativehost"
         minSdk = 23
@@ -46,7 +55,30 @@ val buildRustNative by tasks.registering(Exec::class) {
     outputs.dir("src/main/jniLibs")
 }
 
-tasks.named("preBuild").configure { dependsOn(buildRustNative) }
+
+val extractMechBitmaps by tasks.registering(Exec::class) {
+    val extractor = rootProject.file("../native-engine/tools/swf_extract_bitmaps.py")
+    val source = rootProject.file("../../assets/sprites/1287_avenger_mech.swf")
+    val outputDir = layout.projectDirectory.dir("src/main/assets/socialwars/bitmaps").asFile
+    commandLine("python3", extractor.absolutePath, source.absolutePath, "--output", outputDir.absolutePath)
+    inputs.file(extractor)
+    inputs.file(source)
+    outputs.dir(outputDir)
+}
+
+val extractMechTimeline by tasks.registering(Exec::class) {
+    val extractor = rootProject.file("../native-engine/tools/swf_timeline.py")
+    val source = rootProject.file("../../assets/sprites/1287_avenger_mech.swf")
+    val outputFile = layout.projectDirectory.file("src/main/assets/socialwars/timelines/avenger_mech.json").asFile
+    commandLine("python3", extractor.absolutePath, source.absolutePath, "--output", outputFile.absolutePath)
+    inputs.file(extractor)
+    inputs.file(source)
+    outputs.file(outputFile)
+}
+
+tasks.named("preBuild").configure {
+    dependsOn(buildRustNative, extractMechBitmaps, extractMechTimeline)
+}
 tasks.configureEach {
     if (name.startsWith("configureCMake")) dependsOn(buildRustNative)
 }
