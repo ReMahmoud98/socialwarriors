@@ -138,7 +138,7 @@ def _write_png(path: Path, width: int, height: int, rgba: bytes) -> None:
     path.write_bytes(encoded)
 
 
-def _lossless_png(payload: bytes, tag_code: int) -> tuple[int, int, bytes]:
+def _lossless_png(payload: bytes, tag_code: int) -> tuple[int, int, int, bytes]:
     if len(payload) < 7:
         raise ExtractError("truncated DefineBitsLossless tag")
     char_id, fmt, width, height = struct.unpack_from("<HBHH", payload, 0)
@@ -201,6 +201,41 @@ def _lossless_png(payload: bytes, tag_code: int) -> tuple[int, int, bytes]:
     raise ExtractError(f"unsupported lossless bitmap format {fmt}")
 
 
+def _jpeg_dimensions(data: bytes) -> tuple[int, int]:
+    if len(data) < 4 or data[:2] != b"\\xff\\xd8":
+        raise ExtractError("invalid JPEG start marker")
+    pos = 2
+    sof = {0xC0, 0xC1, 0xC2, 0xC3, 0xC5, 0xC6, 0xC7, 0xC9, 0xCA, 0xCB, 0xCD, 0xCE, 0xCF}
+    while pos + 4 <= len(data):
+        if data[pos] != 0xFF:
+            pos += 1
+            continue
+        while pos < len(data) and data[pos] == 0xFF:
+            pos += 1
+        if pos >= len(data):
+            break
+        marker = data[pos]
+        pos += 1
+        if marker in {0xD8, 0xD9} or 0xD0 <= marker <= 0xD7 or marker == 0x01:
+            continue
+        if pos + 2 > len(data):
+            break
+        seglen = struct.unpack_from(">H", data, pos)[0]
+        if seglen < 2 or pos + seglen > len(data):
+            raise ExtractError("invalid JPEG segment length")
+        if marker in sof:
+            if seglen < 7:
+                raise ExtractError("truncated JPEG frame header")
+            height, width = struct.unpack_from(">HH", data, pos + 3)
+            if width == 0 or height == 0 or width * height > MAX_PIXELS:
+                raise ExtractError("JPEG dimensions exceed safety limits")
+            return width, height
+        pos += seglen
+        if marker == 0xDA:
+            break
+    raise ExtractError("JPEG dimensions could not be determined")
+
+
 def _jpeg_tag(payload: bytes, code: int) -> tuple[int, bytes, bytes | None]:
     if len(payload) < 2:
         raise ExtractError("truncated JPEG bitmap tag")
@@ -209,7 +244,7 @@ def _jpeg_tag(payload: bytes, code: int) -> tuple[int, bytes, bytes | None]:
         jpeg = payload[2:]
         alpha = None
     else:
-        if len(payload) < (8 if code == 35 else 10):
+        if len(payload) < (6 if code == 35 else 8):
             raise ExtractError("truncated JPEG-with-alpha tag")
         alpha_offset = struct.unpack_from("<I", payload, 2)[0]
         data_start = 6
@@ -223,6 +258,7 @@ def _jpeg_tag(payload: bytes, code: int) -> tuple[int, bytes, bytes | None]:
             raise ExtractError("JPEG or alpha payload is empty")
     if not jpeg:
         raise ExtractError("JPEG payload is empty")
+    _jpeg_dimensions(jpeg)
     return char_id, jpeg, alpha
 
 
@@ -244,7 +280,7 @@ def extract_bytes(raw: bytes, output: Path, source_name: str = "input.swf") -> d
     output.mkdir(parents=True, exist_ok=True)
     records: list[dict[str, Any]] = []
     for code, payload, depth in _tags(body, rect + 4):
-        if code not in {21, 35, 36, 90}:
+        if code not in {20, 21, 35, 36, 90}:
             continue
         if code == 36:
             char_id, width, height, rgba = _lossless_png(payload, code)
@@ -256,13 +292,14 @@ def extract_bytes(raw: bytes, output: Path, source_name: str = "input.swf") -> d
             char_id, jpeg, alpha = _jpeg_tag(payload, code)
             name = f"character_{char_id:05d}.jpg"
             (output / name).write_bytes(jpeg)
+            width, height = _jpeg_dimensions(jpeg)
             record = {"character_id": char_id, "format": "jpeg", "path": name,
-                      "width": None, "height": None, "alpha": alpha is not None}
+                      "width": width, "height": height, "alpha": alpha is not None}
             if alpha is not None:
-                alpha_name = f"character_{char_id:05d}_alpha.z"
-                (output / alpha_name).write_bytes(alpha)
+                alpha_name = f"character_{char_id:05d}_alpha.png"
+                _alpha_png(output / alpha_name, alpha, width, height)
                 record["alpha_payload"] = alpha_name
-                record["alpha_encoding"] = "zlib"
+                record["alpha_encoding"] = "grayscale-png"
         record.update({"tag_code": code, "tag_depth": depth,
                        "source": source_name,
                        "source_sha256": hashlib.sha256(raw).hexdigest()})
