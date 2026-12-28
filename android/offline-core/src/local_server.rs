@@ -280,7 +280,16 @@ fn serve_connection(mut stream: TcpStream, api: &OfflineApi) {
     }
 
     let head_only = method.eq_ignore_ascii_case("HEAD");
+    let route = path.split(['?', '#']).next().unwrap_or(path);
     let response = api.dispatch(method, path, &body, unix_time_now());
+    // Do not log query parameters: FlashVars include the private per-session key.
+    log::info!(
+        "SocialWars local API: {} {} -> {} ({} bytes)",
+        method,
+        route,
+        response.status,
+        response.body.len()
+    );
     write_response(stream, response, head_only);
 }
 
