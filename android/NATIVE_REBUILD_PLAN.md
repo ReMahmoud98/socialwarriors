@@ -116,3 +116,10 @@ The Rust core now includes `assets.rs` and `timeline.rs`: validated import/index
 manifests and animation timeline manifests. These validate source hashes, safe relative asset paths,
 unique character/sprite IDs, image dimensions, frame ordering, and typed placement/removal event
 structure before the renderer uses imported data.
+
+
+The renderer preparation layer now includes `atlas.rs`, a deterministic shelf-based multi-page
+atlas layout planner. It groups extracted bitmap dimensions into power-of-two pages within a
+configurable ES2 texture limit, reserves sampling padding, and retains character IDs, source paths,
+formats, and separate alpha references. This is a layout plan only; Android still needs to decode
+source pixels, composite JPEG alpha, upload textures, and issue draw calls.
