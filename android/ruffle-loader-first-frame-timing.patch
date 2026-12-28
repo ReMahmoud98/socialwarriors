@@ -140,7 +140,7 @@ diff --git a/core/src/loader.rs b/core/src/loader.rs
 +
 +    #[collect(require_static)]
 +    first_frame: FirstFrame,
-+}
+ }
 +
 +/// Flash Player runs the first frame of a loaded AS3 movie in the first frame
 +/// construction after the next frame has started: that frame's own, or the
@@ -151,7 +151,7 @@ diff --git a/core/src/loader.rs b/core/src/loader.rs
 +    NotPending,
 +    WaitingForNextFrame,
 +    Ready,
- }
++}
  
  impl<'gc> MovieLoader<'gc> {
 @@ -1827,20 +1906,24 @@ impl<'gc> MovieLoader<'gc> {
