@@ -83,3 +83,69 @@ Java_com_socialwars_nativehost_NativeBridge_projectGrid(
     if (!valid || env->ExceptionCheck()) return nullptr;
     return result;
 }
+
+
+static jint validateManifest(JNIEnv *env, jbyteArray manifest, bool timeline) {
+    if (manifest == nullptr) return -1;
+    const jsize length = env->GetArrayLength(manifest);
+    if (length <= 0 || length > 32 * 1024 * 1024) return -1;
+    jbyte *bytes = env->GetByteArrayElements(manifest, nullptr);
+    if (bytes == nullptr) return -1;
+    const auto *data = reinterpret_cast<const uint8_t *>(bytes);
+    const int32_t status = timeline
+        ? sw_native_timeline_manifest_validate(data, static_cast<uintptr_t>(length))
+        : sw_native_asset_manifest_validate(data, static_cast<uintptr_t>(length));
+    env->ReleaseByteArrayElements(manifest, bytes, JNI_ABORT);
+    return static_cast<jint>(status);
+}
+
+extern "C" JNIEXPORT jint JNICALL
+Java_com_socialwars_nativehost_NativeBridge_validateBitmapManifest(
+    JNIEnv *env, jclass, jbyteArray manifest) {
+    return validateManifest(env, manifest, false);
+}
+
+extern "C" JNIEXPORT jint JNICALL
+Java_com_socialwars_nativehost_NativeBridge_validateTimelineManifest(
+    JNIEnv *env, jclass, jbyteArray manifest) {
+    return validateManifest(env, manifest, true);
+}
+
+extern "C" JNIEXPORT jbyteArray JNICALL
+Java_com_socialwars_nativehost_NativeBridge_buildAtlasLayout(
+    JNIEnv *env, jclass, jbyteArray manifest, jint max_texture_size, jint padding) {
+    if (manifest == nullptr || max_texture_size <= 0 || padding < 0) return nullptr;
+    const jsize length = env->GetArrayLength(manifest);
+    if (length <= 0 || length > 32 * 1024 * 1024) return nullptr;
+    jbyte *bytes = env->GetByteArrayElements(manifest, nullptr);
+    if (bytes == nullptr) return nullptr;
+    const auto *data = reinterpret_cast<const uint8_t *>(bytes);
+    const intptr_t required = sw_native_atlas_layout_json(
+        data, static_cast<uintptr_t>(length),
+        static_cast<uint32_t>(max_texture_size), static_cast<uint32_t>(padding),
+        nullptr, 0
+    );
+    if (required <= 0 || required > 8 * 1024 * 1024) {
+        env->ReleaseByteArrayElements(manifest, bytes, JNI_ABORT);
+        return nullptr;
+    }
+    jbyteArray result = env->NewByteArray(static_cast<jsize>(required));
+    if (result == nullptr) {
+        env->ReleaseByteArrayElements(manifest, bytes, JNI_ABORT);
+        return nullptr;
+    }
+    jbyte *output = env->GetByteArrayElements(result, nullptr);
+    if (output == nullptr) {
+        env->ReleaseByteArrayElements(manifest, bytes, JNI_ABORT);
+        return nullptr;
+    }
+    const intptr_t written = sw_native_atlas_layout_json(
+        data, static_cast<uintptr_t>(length),
+        static_cast<uint32_t>(max_texture_size), static_cast<uint32_t>(padding),
+        reinterpret_cast<uint8_t *>(output), static_cast<uintptr_t>(required)
+    );
+    env->ReleaseByteArrayElements(result, output, 0);
+    env->ReleaseByteArrayElements(manifest, bytes, JNI_ABORT);
+    if (written != required || env->ExceptionCheck()) return nullptr;
+    return result;
+}
