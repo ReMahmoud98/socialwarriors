@@ -1,0 +1,57 @@
+"""Synthetic tests for SWF timeline extraction."""
+import struct
+import unittest
+
+from swf_timeline import TimelineError, extract_timeline
+
+
+def tag(code, payload=b""):
+    length = len(payload)
+    if length < 63:
+        return struct.pack("<H", (code << 6) | length) + payload
+    return struct.pack("<HI", (code << 6) | 63, length) + payload
+
+
+def movie(tags):
+    body = b"\x00" + struct.pack("<HH", 24 * 256, 1) + tags
+    return b"FWS" + bytes([10]) + struct.pack("<I", len(body) + 8) + body
+
+
+class TimelineExtractionTests(unittest.TestCase):
+    def test_extracts_root_and_nested_sprite_placements(self):
+        nested = (
+            tag(26, bytes([0x02]) + struct.pack("<HH", 4, 123))
+            + tag(43, b"walk\x00")
+            + tag(1)
+            + tag(0)
+        )
+        sprite = struct.pack("<HH", 99, 1) + nested
+        root = (
+            tag(39, sprite)
+            + tag(26, bytes([0x02]) + struct.pack("<HH", 1, 77))
+            + tag(1)
+            + tag(0)
+        )
+        result = extract_timeline(movie(root), "timeline.swf")
+        self.assertEqual(result["root_timeline"]["frame_count"], 1)
+        self.assertEqual(result["root_timeline"]["frames"][0]["events"][0]["character_id"], 77)
+        self.assertEqual(result["sprite_count"], 1)
+        frame = result["sprites"][0]["frames"][0]
+        self.assertEqual(frame["label"], "walk")
+        self.assertEqual(frame["events"][0]["character_id"], 123)
+        self.assertEqual(frame["events"][0]["depth"], 4)
+
+    def test_extracts_remove_object_events(self):
+        root = tag(28, struct.pack("<H", 7)) + tag(1) + tag(0)
+        result = extract_timeline(movie(root))
+        self.assertEqual(result["root_timeline"]["frames"][0]["events"],
+                         [{"type": "remove", "depth": 7}])
+
+    def test_rejects_truncated_place_object_matrix(self):
+        root = tag(26, bytes([0x04]) + struct.pack("<H", 1)) + tag(1) + tag(0)
+        with self.assertRaises(TimelineError):
+            extract_timeline(movie(root))
+
+
+if __name__ == "__main__":
+    unittest.main()
