@@ -1,0 +1,121 @@
+#!/usr/bin/env python3
+"""Batch-extract SWF bitmaps and timelines into collision-free source namespaces.
+
+The tool never executes ActionScript. Each source SWF gets its own directory because
+character IDs are only unique within a SWF file. Extraction is bounded by file count,
+input size, and aggregate output size; failures are recorded without aborting the batch.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import re
+import sys
+from pathlib import Path
+from typing import Any
+
+from swf_extract_bitmaps import ExtractError, extract_bytes
+from swf_timeline import TimelineError, extract_timeline
+
+MAX_SOURCE_BYTES = 128 * 1024 * 1024
+MAX_TOTAL_OUTPUT_BYTES = 512 * 1024 * 1024
+
+
+def source_key(relative: str) -> str:
+    stem = re.sub(r"[^a-zA-Z0-9_-]+", "_", Path(relative).with_suffix("").as_posix()).strip("_")
+    digest = hashlib.sha256(relative.encode("utf-8")).hexdigest()[:10]
+    return f"{stem[:72] or 'asset'}_{digest}"
+
+
+def directory_size(root: Path) -> int:
+    return sum(p.stat().st_size for p in root.rglob("*") if p.is_file())
+
+
+def extract_batch(source_root: Path, output_root: Path, max_files: int,
+                  max_source_bytes: int, max_output_bytes: int) -> dict[str, Any]:
+    candidates = sorted(p for p in source_root.rglob("*.swf") if p.is_file())
+    records: list[dict[str, Any]] = []
+    used = 0
+    for source in candidates:
+        if len(records) >= max_files:
+            break
+        size = source.stat().st_size
+        if size > min(max_source_bytes, MAX_SOURCE_BYTES):
+            records.append({"source": source.relative_to(source_root).as_posix(),
+                            "status": "skipped", "reason": "source-size-limit", "bytes": size})
+            continue
+        relative = source.relative_to(source_root).as_posix()
+        key = source_key(relative)
+        destination = output_root / key
+        try:
+            raw = source.read_bytes()
+            bitmap_manifest = extract_bytes(raw, destination / "bitmaps", relative)
+            timeline = extract_timeline(raw, relative)
+            timeline_dir = destination / "timeline"
+            timeline_dir.mkdir(parents=True, exist_ok=True)
+            timeline_path = timeline_dir / "manifest.json"
+            timeline_path.write_text(json.dumps(timeline, indent=2, ensure_ascii=False) + "\n",
+                                     encoding="utf-8")
+            produced = directory_size(destination)
+            if used + produced > min(max_output_bytes, MAX_TOTAL_OUTPUT_BYTES):
+                import shutil
+                shutil.rmtree(destination, ignore_errors=True)
+                records.append({"source": relative, "namespace": key, "status": "skipped",
+                                "reason": "aggregate-output-limit", "bytes": size})
+                continue
+            used += produced
+            records.append({
+                "source": relative, "namespace": key, "status": "extracted",
+                "source_sha256": hashlib.sha256(raw).hexdigest(),
+                "bitmap_count": bitmap_manifest["bitmap_count"],
+                "sprite_count": timeline["sprite_count"],
+                "root_frame_count": timeline["root_timeline"]["frame_count"],
+                "output_bytes": produced,
+            })
+        except (OSError, ExtractError, TimelineError, ValueError) as exc:
+            import shutil
+            shutil.rmtree(destination, ignore_errors=True)
+            records.append({"source": relative, "namespace": key, "status": "error",
+                            "reason": str(exc)[:500]})
+    result = {
+        "schema_version": 1,
+        "source_root": str(source_root),
+        "namespace_rule": "relative-source-path plus SHA-256 prefix; character IDs remain source-local",
+        "processed_count": len(records),
+        "extracted_count": sum(item["status"] == "extracted" for item in records),
+        "bitmap_count": sum(item.get("bitmap_count", 0) for item in records),
+        "sprite_count": sum(item.get("sprite_count", 0) for item in records),
+        "output_bytes": used,
+        "sources": records,
+    }
+    output_root.mkdir(parents=True, exist_ok=True)
+    (output_root / "catalog.json").write_text(
+        json.dumps(result, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    return result
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--source", type=Path, required=True, help="Root directory containing SWF files")
+    parser.add_argument("--output", type=Path, required=True, help="Output directory")
+    parser.add_argument("--max-files", type=int, default=24)
+    parser.add_argument("--max-source-bytes", type=int, default=32 * 1024 * 1024)
+    parser.add_argument("--max-output-bytes", type=int, default=MAX_TOTAL_OUTPUT_BYTES)
+    args = parser.parse_args()
+    if not args.source.is_dir():
+        parser.error(f"source directory does not exist: {args.source}")
+    if args.max_files < 1 or args.max_files > 500:
+        parser.error("--max-files must be between 1 and 500")
+    if args.max_source_bytes < 1 or args.max_output_bytes < 1:
+        parser.error("byte limits must be positive")
+    result = extract_batch(args.source.resolve(), args.output.resolve(), args.max_files,
+                           args.max_source_bytes, args.max_output_bytes)
+    print(f"Processed {result['processed_count']} SWFs; extracted {result['extracted_count']}; "
+          f"{result['bitmap_count']} bitmaps; {result['sprite_count']} nested sprites.")
+    print(f"Catalog: {args.output.resolve() / 'catalog.json'}")
+    return 0 if all(item["status"] != "error" for item in result["sources"]) else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
