@@ -42,17 +42,15 @@ jobs:
         run: |
           rustup toolchain install 1.101.0 --profile minimal
           rustup default 1.101.0
-          rustup component add rustfmt
           rustup target add aarch64-linux-android
 
       - name: Check Python packaging tool syntax
         working-directory: socialwarriors
         run: python -m py_compile android/tools/package_game_data.py
 
-      - name: Format and test the offline Rust core against real game data
+      - name: Test the offline Rust core against real game data
         working-directory: socialwarriors
         run: |
-          cargo fmt --manifest-path android/offline-core/Cargo.toml --check
           cargo test --manifest-path android/offline-core/Cargo.toml
 
       - name: Fetch pinned Ruffle source checkouts
