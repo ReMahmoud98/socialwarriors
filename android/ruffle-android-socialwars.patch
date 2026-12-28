@@ -122,7 +122,7 @@ diff --git a/src/navigator.rs b/src/navigator.rs
 +    fn navigate_to_website(&self, _url: Url) {
 +        // The offline game must never launch an external browser.
      }
-@@ -25,5 +24,5 @@ impl NavigatorInterface for AndroidNavigatorInterface {
+@@ -25,4 +24,4 @@ impl NavigatorInterface for AndroidNavigatorInterface {
      async fn confirm_socket(&self, _host: &str, _port: u16) -> bool {
 -        true
 +        false
@@ -167,7 +167,7 @@ new file mode 100644
 +
 diff --git a/app/src/main/java/rs/ruffle/MainActivity.kt b/app/src/main/java/rs/ruffle/MainActivity.kt
 --- a/app/src/main/java/rs/ruffle/MainActivity.kt
-@@ -1,33 +1,32 @@
+@@ -1,32 +1,31 @@
  package rs.ruffle
  
  import android.content.Intent
