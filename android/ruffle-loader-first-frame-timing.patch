@@ -58,21 +58,21 @@ diff --git a/core/src/loader.rs b/core/src/loader.rs
 +
          self.0.insert(loader)
      }
-@@ -325,6 +335,7 @@ impl<'gc> LoadManager<'gc> {
+@@ -325,5 +335,6 @@ impl<'gc> LoadManager<'gc> {
              target_clip,
              vm_data,
              loader_status: LoaderStatus::Pending,
              movie: None,
 +            first_frame: FirstFrame::NotPending,
          };
-@@ -417,6 +428,7 @@ impl<'gc> LoadManager<'gc> {
+@@ -417,5 +428,6 @@ impl<'gc> LoadManager<'gc> {
              target_clip,
              vm_data,
              loader_status: LoaderStatus::Pending,
              movie: None,
 +            first_frame: FirstFrame::NotPending,
          };
-@@ -479,4 +491,57 @@ impl<'gc> LoadManager<'gc> {
+@@ -479,7 +491,60 @@ impl<'gc> LoadManager<'gc> {
  
          did_finish
      }
@@ -133,7 +133,7 @@ diff --git a/core/src/loader.rs b/core/src/loader.rs
      pub fn run_exit_frame(context: &mut UpdateContext<'gc>) {
          // The root movie might not have come from a loader, so check it separately.
          // `fire_init_and_complete_events` is idempotent, so we unconditionally call it here
-@@ -597,7 +662,21 @@ pub struct MovieLoader<'gc> {
+@@ -597,6 +662,20 @@ pub struct MovieLoader<'gc> {
      /// completed and we expect the Player to periodically tick preload
      /// until loading completes.
      movie: Option<SwfMovie<'gc>>,
@@ -154,7 +154,7 @@ diff --git a/core/src/loader.rs b/core/src/loader.rs
  }
  
  impl<'gc> MovieLoader<'gc> {
-@@ -1827,19 +1906,23 @@ impl<'gc> MovieLoader<'gc> {
+@@ -1827,20 +1906,24 @@ impl<'gc> MovieLoader<'gc> {
                      if from_bytes {
                          mc.preload(uc, &mut ExecutionLimit::none());
                          MovieLoader::movie_loader_progress(
@@ -189,7 +189,7 @@ diff --git a/core/src/loader.rs b/core/src/loader.rs
 +                        }
                      }
                  }
-@@ -2106,22 +2189,29 @@ impl<'gc> MovieLoader<'gc> {
+@@ -2106,21 +2189,28 @@ impl<'gc> MovieLoader<'gc> {
          }
  
 +        let defer_first_frame = matches!(vm_data, MovieLoaderVMData::Avm2 { .. })
@@ -227,7 +227,7 @@ diff --git a/core/src/loader.rs b/core/src/loader.rs
  
              let movie = movie.unwrap();
              let flashvars = movie.parameters();
-@@ -2138,45 +2228,5 @@ impl<'gc> MovieLoader<'gc> {
+@@ -2138,48 +2228,8 @@ impl<'gc> MovieLoader<'gc> {
          }
  
          if let MovieLoaderVMData::Avm2 { loader_info, .. } = vm_data {
@@ -294,7 +294,7 @@ diff --git a/core/src/loader.rs b/core/src/loader.rs
                  if let Some(dobj) = dobj
                      && dobj.as_movie_clip().is_none()
                  {
-@@ -2230,10 +2274,64 @@ impl<'gc> MovieLoader<'gc> {
+@@ -2230,8 +2274,61 @@ impl<'gc> MovieLoader<'gc> {
  
          let loader = uc.load_manager.get_loader_mut(handle).unwrap();
          loader.loader_status = LoaderStatus::Succeeded;
@@ -344,7 +344,7 @@ diff --git a/core/src/loader.rs b/core/src/loader.rs
 +            // an 'unsupported' error. Also, the AVM2 side of our movie
 +            // clip does not yet exist. Any children added inside the movie
 +            // frame constructor will see an 'added' event immediately, and
-+            // an 'addedToStage' event *after' the constructor finishes
++            // an 'addedToStage' event *after* the constructor finishes
 +            // when we add the movie as a child of the loader.
 +            loader.insert_at_index(uc, dobj, 0);
 +
@@ -355,3 +355,4 @@ diff --git a/core/src/loader.rs b/core/src/loader.rs
 +
 +        loader_info.set_loader_stream(LoaderStream::Swf(movie, dobj), uc.gc());
 +    }
+ 
