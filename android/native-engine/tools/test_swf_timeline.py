@@ -50,7 +50,7 @@ class TimelineExtractionTests(unittest.TestCase):
         self.assertEqual(event["matrix"]["translate_x_twips"], 0)
 
     def test_extracts_place_object3_class_and_transform(self):
-        placement = bytes([0x06, 0x08]) + struct.pack("<H", 2) + b"Enemy\\x00" + struct.pack("<H", 99) + b"\\x00"
+        placement = bytes([0x06, 0x08]) + struct.pack("<H", 2) + b"Enemy\x00" + struct.pack("<H", 99) + b"\x00"
         result = extract_timeline(movie(tag(70, placement) + tag(1) + tag(0)))
         event = result["root_timeline"]["frames"][0]["events"][0]
         self.assertEqual(event["place_object_version"], 3)
