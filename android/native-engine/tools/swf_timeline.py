@@ -145,6 +145,74 @@ def _parse_place_object2(data: bytes, start: int, end: int) -> dict[str, Any]:
     return event
 
 
+def _parse_place_object3(data: bytes, start: int, end: int) -> dict[str, Any]:
+    if end - start < 4:
+        raise TimelineError("truncated PlaceObject3 tag")
+    flags = data[start]
+    flags2 = data[start + 1]
+    depth = struct.unpack_from("<H", data, start + 2)[0]
+    offset = start + 4
+    event: dict[str, Any] = {
+        "type": "place", "depth": depth, "flags": flags, "flags2": flags2,
+        "place_object_version": 3,
+    }
+    has_character = bool(flags & 0x02)
+    if (flags2 & 0x08) or ((flags2 & 0x10) and has_character):
+        event["class_name"], offset = _cstring(data, offset, end)
+    if has_character:
+        if offset + 2 > end:
+            raise TimelineError("truncated PlaceObject3 character ID")
+        event["character_id"] = struct.unpack_from("<H", data, offset)[0]
+        offset += 2
+    if flags & 0x04:
+        event["matrix"], offset = _matrix(data, offset)
+    if flags & 0x08:
+        event["color_transform"], offset = _cxform_alpha(data, offset)
+    if flags & 0x10:
+        if offset + 2 > end:
+            raise TimelineError("truncated PlaceObject3 ratio")
+        event["ratio"] = struct.unpack_from("<H", data, offset)[0]
+        offset += 2
+    if flags & 0x20:
+        event["name"], offset = _cstring(data, offset, end)
+    if flags & 0x40:
+        if offset + 2 > end:
+            raise TimelineError("truncated PlaceObject3 clip depth")
+        event["clip_depth"] = struct.unpack_from("<H", data, offset)[0]
+        offset += 2
+    if flags2 & 0x01:
+        event["filter_list_omitted"] = True
+        event["remaining_optional_data_bytes"] = end - offset
+        return event
+    if flags2 & 0x02:
+        if offset >= end:
+            raise TimelineError("truncated PlaceObject3 blend mode")
+        event["blend_mode"] = data[offset]
+        offset += 1
+    if flags2 & 0x04:
+        if offset >= end:
+            raise TimelineError("truncated PlaceObject3 bitmap cache flag")
+        event["bitmap_cache"] = data[offset]
+        offset += 1
+    if flags2 & 0x20:
+        if offset >= end:
+            raise TimelineError("truncated PlaceObject3 visibility flag")
+        event["visible"] = data[offset] != 0
+        offset += 1
+    if flags2 & 0x40:
+        if offset + 4 > end:
+            raise TimelineError("truncated PlaceObject3 opaque background")
+        event["opaque_background_rgba"] = list(data[offset:offset + 4])
+        offset += 4
+    if flags & 0x80:
+        event["clip_actions_omitted"] = True
+        event["remaining_optional_data_bytes"] = end - offset
+        return event
+    if offset > end:
+        raise TimelineError("PlaceObject3 fields exceed tag payload")
+    return event
+
+
 def _parse_stream(data: bytes, start: int, end: int, sprite_id: int | None,
                   depth: int, sprites: list[dict[str, Any]], counter: list[int]) -> dict[str, Any]:
     if depth > MAX_DEPTH:
@@ -168,6 +236,8 @@ def _parse_stream(data: bytes, start: int, end: int, sprite_id: int | None,
             sprites.append(timeline)
         elif code == 26:
             events.append(_parse_place_object2(data, payload_start, payload_end))
+        elif code == 70:
+            events.append(_parse_place_object3(data, payload_start, payload_end))
         elif code == 28:
             if payload_end - payload_start != 2:
                 raise TimelineError("invalid RemoveObject2 tag length")
