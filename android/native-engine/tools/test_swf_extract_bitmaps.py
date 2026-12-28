@@ -1,0 +1,83 @@
+"""Synthetic tests for bounded SWF bitmap extraction."""
+import json
+import struct
+import tempfile
+import unittest
+import zlib
+from pathlib import Path
+
+from swf_extract_bitmaps import ExtractError, extract_bytes
+
+
+def tag(code, payload=b""):
+    n = len(payload)
+    if n < 63:
+        return struct.pack("<H", (code << 6) | n) + payload
+    return struct.pack("<HI", (code << 6) | 63, n) + payload
+
+
+def movie(tags, compression=b"FWS"):
+    body = b"\\x00" + struct.pack("<HH", 24 * 256, 1) + tags
+    header = compression + bytes([10]) + struct.pack("<I", len(body) + 8)
+    return header + (zlib.compress(body) if compression == b"CWS" else body)
+
+
+def tiny_jpeg():
+    # A minimal SOF-bearing JPEG header sufficient for dimension parsing.
+    return (b"\\xff\\xd8\\xff\\xc0\\x00\\x0b\\x08"
+            b"\\x00\\x01\\x00\\x01\\x01\\x01\\x11\\x00"
+            b"\\xff\\xd9")
+
+
+class BitmapExtractionTests(unittest.TestCase):
+    def test_extracts_jpeg2_and_records_dimensions(self):
+        payload = struct.pack("<H", 41) + tiny_jpeg()
+        with tempfile.TemporaryDirectory() as tmp:
+            result = extract_bytes(movie(tag(21, payload) + tag(0)), Path(tmp), "a.swf")
+            item = result["bitmaps"][0]
+            self.assertEqual((item["character_id"], item["width"], item["height"]), (41, 1, 1))
+            self.assertEqual((Path(tmp) / item["path"]).read_bytes(), tiny_jpeg())
+
+    def test_extracts_jpeg3_alpha_as_validated_png(self):
+        jpeg = tiny_jpeg()
+        alpha = zlib.compress(b"\\x80")
+        payload = struct.pack("<HI", 42, len(jpeg)) + jpeg + alpha
+        with tempfile.TemporaryDirectory() as tmp:
+            result = extract_bytes(movie(tag(35, payload) + tag(0)), Path(tmp), "b.swf")
+            item = result["bitmaps"][0]
+            self.assertTrue(item["alpha"])
+            self.assertTrue((Path(tmp) / item["alpha_payload"]).read_bytes().startswith(b"\\x89PNG"))
+
+    def test_extracts_lossless5_to_png(self):
+        # Lossless1 format 5 is XRGB; the reserved first byte is ignored.
+        payload = struct.pack("<HBHH", 43, 5, 1, 1) + zlib.compress(bytes((0, 12, 34, 56)))
+        with tempfile.TemporaryDirectory() as tmp:
+            result = extract_bytes(movie(tag(20, payload) + tag(0)), Path(tmp), "c.swf")
+            item = result["bitmaps"][0]
+            self.assertEqual((item["width"], item["height"], item["format"]), (1, 1, "png"))
+            self.assertTrue((Path(tmp) / item["path"]).read_bytes().startswith(b"\\x89PNG"))
+
+    def test_rejects_oversized_declared_bitmap_dimensions(self):
+        payload = struct.pack("<HBHH", 44, 5, 5000, 5000) + zlib.compress(b"x")
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaises(ExtractError):
+                extract_bytes(movie(tag(20, payload) + tag(0)), Path(tmp))
+
+    def test_rejects_invalid_jpeg_dimensions(self):
+        payload = struct.pack("<H", 45) + b"not-jpeg"
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaises(ExtractError):
+                extract_bytes(movie(tag(21, payload) + tag(0)), Path(tmp))
+
+    def test_writes_source_hash_manifest(self):
+        payload = struct.pack("<H", 46) + tiny_jpeg()
+        raw = movie(tag(21, payload) + tag(0))
+        with tempfile.TemporaryDirectory() as tmp:
+            result = extract_bytes(raw, Path(tmp), "source.swf")
+            manifest = json.loads((Path(tmp) / "manifest.json").read_text())
+            self.assertEqual(result["source_sha256"], manifest["source_sha256"])
+            self.assertEqual(manifest["source"], "source.swf")
+
+
+if __name__ == "__main__":
+    unittest.main()
