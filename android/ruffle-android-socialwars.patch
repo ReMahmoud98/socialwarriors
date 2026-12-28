@@ -221,7 +221,7 @@ diff --git a/app/src/main/java/rs/ruffle/MainActivity.kt b/app/src/main/java/rs/
      }
  }
 
-diff --git a/app/src/main/java/rs/ruffle/GameDataInstaller.kt
+diff --git a/app/src/main/java/rs/ruffle/GameDataInstaller.kt b/app/src/main/java/rs/ruffle/GameDataInstaller.kt
 new file mode 100644
 --- /dev/null
 @@ -0,0 +1,253 @@
