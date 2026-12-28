@@ -1,0 +1,254 @@
+//! Independent Social Wars simulation core.
+//!
+//! This crate deliberately does not embed Flash, Ruffle, Unity, Godot, or another game engine.
+//! Platform rendering is supplied by a thin Android/OpenGL ES host in a later integration step.
+
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+
+pub const ENGINE_PROTOCOL_VERSION: u32 = 1;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GridPoint {
+    pub x: i32,
+    pub y: i32,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ResourceBundle {
+    pub gold: i64,
+    pub wood: i64,
+    pub oil: i64,
+    pub steel: i64,
+}
+
+impl ResourceBundle {
+    pub fn can_afford(self, cost: Self) -> bool {
+        self.gold >= cost.gold && self.wood >= cost.wood
+            && self.oil >= cost.oil && self.steel >= cost.steel
+    }
+
+    pub fn checked_sub(self, cost: Self) -> Option<Self> {
+        if !self.can_afford(cost) { return None; }
+        Some(Self {
+            gold: self.gold - cost.gold,
+            wood: self.wood - cost.wood,
+            oil: self.oil - cost.oil,
+            steel: self.steel - cost.steel,
+        })
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BuildingDefinition {
+    pub id: i64,
+    pub name: String,
+    pub width: u16,
+    pub height: u16,
+    pub max_health: u32,
+    pub cost: ResourceBundle,
+    pub sprite_key: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BuildingInstance {
+    pub instance_id: u64,
+    pub definition_id: i64,
+    pub position: GridPoint,
+    pub rotation_quadrants: u8,
+    pub health: u32,
+    pub level: u16,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UnitDefinition {
+    pub id: i64,
+    pub name: String,
+    pub max_health: u32,
+    pub damage: u32,
+    pub attack_range: u16,
+    pub move_per_tick: u16,
+    pub sprite_key: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UnitInstance {
+    pub instance_id: u64,
+    pub definition_id: i64,
+    pub position: GridPoint,
+    pub health: u32,
+    pub target_building: Option<u64>,
+    pub owner: u8,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct World {
+    pub width: u16,
+    pub height: u16,
+    pub resources: ResourceBundle,
+    pub buildings: BTreeMap<u64, BuildingInstance>,
+    pub units: BTreeMap<u64, UnitInstance>,
+    pub next_instance_id: u64,
+    pub tick: u64,
+}
+
+impl World {
+    pub fn new(width: u16, height: u16, resources: ResourceBundle) -> Result<Self, EngineError> {
+        if width == 0 || height == 0 { return Err(EngineError::InvalidWorldSize); }
+        Ok(Self {
+            width, height, resources,
+            buildings: BTreeMap::new(),
+            units: BTreeMap::new(),
+            next_instance_id: 1,
+            tick: 0,
+        })
+    }
+
+    pub fn place_building(
+        &mut self,
+        definition: &BuildingDefinition,
+        position: GridPoint,
+        rotation_quadrants: u8,
+    ) -> Result<u64, EngineError> {
+        let rotation = rotation_quadrants % 2 == 1;
+        let (w, h) = if rotation { (definition.height, definition.width) }
+            else { (definition.width, definition.height) };
+        if w == 0 || h == 0 || position.x < 0 || position.y < 0
+            || position.x as u32 + w as u32 > self.width as u32
+            || position.y as u32 + h as u32 > self.height as u32 {
+            return Err(EngineError::OutOfBounds);
+        }
+        if self.buildings.values().any(|b| {
+            let Some(other) = Some(b) else { return false; };
+            let (ow, oh) = if other.rotation_quadrants % 2 == 1 {
+                (definition.width, definition.height)
+            } else { (definition.width, definition.height) };
+            rectangles_overlap(position, w, h, other.position, ow, oh)
+        }) {
+            return Err(EngineError::Occupied);
+        }
+        let remaining = self.resources.checked_sub(definition.cost).ok_or(EngineError::InsufficientResources)?;
+        let id = self.allocate_id()?;
+        self.resources = remaining;
+        self.buildings.insert(id, BuildingInstance {
+            instance_id: id, definition_id: definition.id, position,
+            rotation_quadrants: rotation_quadrants % 4,
+            health: definition.max_health, level: 1,
+        });
+        Ok(id)
+    }
+
+    pub fn spawn_unit(&mut self, definition: &UnitDefinition, position: GridPoint, owner: u8) -> Result<u64, EngineError> {
+        if position.x < 0 || position.y < 0 || position.x >= self.width as i32 || position.y >= self.height as i32 {
+            return Err(EngineError::OutOfBounds);
+        }
+        let id = self.allocate_id()?;
+        self.units.insert(id, UnitInstance {
+            instance_id: id, definition_id: definition.id, position,
+            health: definition.max_health, target_building: None, owner,
+        });
+        Ok(id)
+    }
+
+    pub fn advance_tick(&mut self) -> Result<(), EngineError> {
+        self.tick = self.tick.checked_add(1).ok_or(EngineError::IdExhausted)?;
+        Ok(())
+    }
+
+    fn allocate_id(&mut self) -> Result<u64, EngineError> {
+        let id = self.next_instance_id;
+        self.next_instance_id = id.checked_add(1).ok_or(EngineError::IdExhausted)?;
+        Ok(id)
+    }
+}
+
+fn rectangles_overlap(a: GridPoint, aw: u16, ah: u16, b: GridPoint, bw: u16, bh: u16) -> bool {
+    a.x < b.x + bw as i32 && a.x + aw as i32 > b.x
+        && a.y < b.y + bh as i32 && a.y + ah as i32 > b.y
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CombatEvent {
+    pub tick: u64,
+    pub attacker_id: u64,
+    pub target_id: u64,
+    pub damage: u32,
+    pub target_destroyed: bool,
+}
+
+/// Resolves one deterministic attack. Visual effects are emitted separately by the renderer.
+pub fn resolve_attack(
+    world: &mut World,
+    attacker: &UnitInstance,
+    definition: &UnitDefinition,
+    target_id: u64,
+) -> Result<CombatEvent, EngineError> {
+    let target = world.buildings.get_mut(&target_id).ok_or(EngineError::TargetMissing)?;
+    let distance = (attacker.position.x - target.position.x).abs()
+        + (attacker.position.y - target.position.y).abs();
+    if distance > definition.attack_range as i32 { return Err(EngineError::OutOfRange); }
+    target.health = target.health.saturating_sub(definition.damage);
+    let destroyed = target.health == 0;
+    if destroyed { world.buildings.remove(&target_id); }
+    Ok(CombatEvent {
+        tick: world.tick, attacker_id: attacker.instance_id, target_id,
+        damage: definition.damage, target_destroyed: destroyed,
+    })
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct RenderItem {
+    pub instance_id: u64,
+    pub sprite_key: String,
+    pub world_x: f32,
+    pub world_y: f32,
+    pub layer: i16,
+    pub animation: String,
+}
+
+/// A renderer-neutral scene packet. Android's native host can draw this with OpenGL ES.
+pub fn build_render_scene(
+    world: &World,
+    building_definitions: &BTreeMap<i64, BuildingDefinition>,
+    unit_definitions: &BTreeMap<i64, UnitDefinition>,
+) -> Vec<RenderItem> {
+    let mut scene = Vec::with_capacity(world.buildings.len() + world.units.len());
+    for building in world.buildings.values() {
+        if let Some(def) = building_definitions.get(&building.definition_id) {
+            scene.push(RenderItem {
+                instance_id: building.instance_id, sprite_key: def.sprite_key.clone(),
+                world_x: building.position.x as f32, world_y: building.position.y as f32,
+                layer: 0, animation: "idle".to_owned(),
+            });
+        }
+    }
+    for unit in world.units.values() {
+        if let Some(def) = unit_definitions.get(&unit.definition_id) {
+            scene.push(RenderItem {
+                instance_id: unit.instance_id, sprite_key: def.sprite_key.clone(),
+                world_x: unit.position.x as f32, world_y: unit.position.y as f32,
+                layer: 1, animation: "idle".to_owned(),
+            });
+        }
+    }
+    scene.sort_by(|a, b| a.world_y.total_cmp(&b.world_y).then(a.layer.cmp(&b.layer)).then(a.instance_id.cmp(&b.instance_id)));
+    scene
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum EngineError {
+    InvalidWorldSize,
+    OutOfBounds,
+    Occupied,
+    InsufficientResources,
+    IdExhausted,
+    TargetMissing,
+    OutOfRange,
+}
+
+impl std::fmt::Display for EngineError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{:?}", self)
+    }
+}
+impl std::error::Error for EngineError {}
