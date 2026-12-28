@@ -161,12 +161,12 @@ mod tests {
 
     #[test]
     fn rejects_duplicate_ids_and_invalid_dimensions() {
-        let mut json = String::from_utf8(valid_json()).unwrap();
-        json = json.replace("\"bitmap_count\": 1", "\"bitmap_count\": 2");
-        let second = json.replace("\"bitmap_count\": 2", "\"bitmap_count\": 2");
-        let record = second.split("\"bitmaps\": [").nth(1).unwrap().split("}]").next().unwrap().to_owned();
-        let duplicate = second.replace(&format!("{record}}}]"), &format!("{record}}}, {{{record}}}]"));
-        assert!(AssetManifest::from_json(duplicate.as_bytes()).is_err());
+        let mut value: serde_json::Value = serde_json::from_slice(&valid_json()).unwrap();
+        let duplicate = value["bitmaps"][0].clone();
+        value["bitmaps"].as_array_mut().unwrap().push(duplicate);
+        value["bitmap_count"] = serde_json::Value::from(2);
+        let encoded = serde_json::to_vec(&value).unwrap();
+        assert_eq!(AssetManifest::from_json(&encoded), Err(AssetManifestError::DuplicateCharacterId));
 
         let mut invalid = String::from_utf8(valid_json()).unwrap();
         invalid = invalid.replace("\"width\": 32", "\"width\": 0");
