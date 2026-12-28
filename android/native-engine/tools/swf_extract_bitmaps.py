@@ -202,7 +202,7 @@ def _lossless_png(payload: bytes, tag_code: int) -> tuple[int, int, int, bytes]:
 
 
 def _jpeg_dimensions(data: bytes) -> tuple[int, int]:
-    if len(data) < 4 or data[:2] != b"\\xff\\xd8":
+    if len(data) < 4 or data[:2] != b"\xff\xd8":
         raise ExtractError("invalid JPEG start marker")
     pos = 2
     sof = {0xC0, 0xC1, 0xC2, 0xC3, 0xC5, 0xC6, 0xC7, 0xC9, 0xCA, 0xCB, 0xCD, 0xCE, 0xCF}
