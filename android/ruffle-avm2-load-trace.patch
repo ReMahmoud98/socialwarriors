@@ -7,7 +7,7 @@ diff --git a/core/src/avm2/globals/flash/display/loader.rs b/core/src/avm2/globa
      let url_request = args.get_object(activation, 0, "request")?;
 +    tracing::info!(target: "ruffle", "AVM2 Loader.load entered");
      let context = args.try_get_object(1);
-@@ -126,3 +127,12 @@
+@@ -126,3 +127,13 @@
 -    let request = request_from_url_request(activation, url_request)?;
 +    let request = match request_from_url_request(activation, url_request) {
 +        Ok(request) => request,
@@ -32,7 +32,7 @@ diff --git a/core/src/avm2/globals/flash/net/url_loader.rs b/core/src/avm2/globa
 +    tracing::info!(target: "ruffle", "AVM2 URLLoader.load entered");
  
      // In Flash URLLoader seems to be implemented with URLStream, in Ruffle
-@@ -36,3 +37,12 @@
+@@ -36,3 +37,13 @@
 -    let request = request_from_url_request(activation, url_request)?;
 +    let request = match request_from_url_request(activation, url_request) {
 +        Ok(request) => request,
@@ -114,11 +114,11 @@ diff --git a/core/src/loader.rs b/core/src/loader.rs
          if !constructor_errored {
              loader_info.set_expose_content();
  
-@@ -2339,4 +2344,6 @@
+@@ -2338,2 +2343,4 @@
+             // when we add the movie as a child of the loader.
++            tracing::info!(target: "ruffle", "AVM2 Loader inserting deferred child");
              loader.insert_at_index(uc, dobj, 0);
- 
-             if !movie.is_action_script_3() {
-                 loader.insert_child_into_depth_list(uc, LOADER_INSERTED_AVM1_DEPTH, dobj);
++            tracing::info!(target: "ruffle", "AVM2 Loader deferred child inserted");
 @@ -2360,2 +2367,5 @@
      ) -> Result<(), Error> {
 +        tracing::error!(target: "ruffle", swf_url = %swf_url, status, redirected,
