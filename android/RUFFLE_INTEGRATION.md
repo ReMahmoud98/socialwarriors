@@ -17,14 +17,19 @@ From `workspace/`, clone the two Ruffle repositories, then apply the source patc
 ```sh
 git clone https://github.com/ruffle-rs/ruffle.git ruffle
 git clone https://github.com/ruffle-rs/ruffle-android.git ruffle-android
+git -C ruffle checkout 7f5e5ae9a3e836332162c618a87abff5f8b6d1aa
+git -C ruffle apply ../socialwarriors/android/ruffle-loader-first-frame-timing.patch
 git -C ruffle apply ../socialwarriors/android/ruffle-offline-network.patch
 git -C ruffle-android apply ../socialwarriors/android/ruffle-android-socialwars.patch
 ```
 
 The Android patch adds a Cargo `[patch]` section for the local Ruffle checkout, plus the
 `socialwarriors/android/offline-core` dependency. Keep these three directories as siblings when
-building. The Ruffle source patch is mandatory: without it, the Ruffle frontend can still fetch
-arbitrary HTTP(S) URLs even when raw sockets and browser navigation are disabled.
+building. The loader-timing patch is the candidate compatibility fix for the Social Wars startup stall.
+It is a two-file port of the core changes from draft Ruffle PR #25376, adjusted to the pinned
+Ruffle commit above. The offline-network patch is also mandatory: without it, the Ruffle
+frontend can still fetch arbitrary HTTP(S) URLs even when raw sockets and browser navigation
+are disabled.
 
 
 The offline game core is independent of Android UI code. The remaining host work belongs in a
@@ -107,9 +112,17 @@ loopback HTTP transport. The Android network-security config allows cleartext on
 ## 5. Fix the Social Wars Ruffle blocker
 
 The known report in Ruffle issue #24594 is still a release blocker. The game reaches its HUD but
-stops before requesting building sprite SWFs. The local API already serves the dynamic sprite
-paths, but it cannot fix a Ruffle-side failure to issue those requests. That must be corrected in
-Ruffle itself or replaced with a compatible runtime before shipping.
+stops before requesting building sprite SWFs. The strongest current lead is incorrect first-frame
+timing for AVM2 movies loaded through `Loader.load()`. The candidate patch
+`ruffle-loader-first-frame-timing.patch` ports the relevant two core-file changes from draft
+PR #25376: it defers the loaded movie's first frame until the next frame's construction phase,
+then inserts it into the Loader. It also handles unload/reload while that first frame is pending.
+
+The patch's 13 hunks were statically matched in sequence against Ruffle master commit
+`7f5e5ae9a3e836332162c618a87abff5f8b6d1aa`. This verifies patch context only; it does not prove
+the Rust code compiles or that Social Wars passes `200-tut5`. The upstream PR is still a draft,
+and its test changes are not included in this port. Do not call the blocker resolved until an
+authorised runtime test confirms that sprite SWFs are requested and loaded.
 
 ## 6. Keep the listener alive
 
