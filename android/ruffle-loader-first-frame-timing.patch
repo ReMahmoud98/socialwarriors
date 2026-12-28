@@ -1,7 +1,7 @@
 diff --git a/core/src/frame_lifecycle.rs b/core/src/frame_lifecycle.rs
 --- a/core/src/frame_lifecycle.rs
 +++ b/core/src/frame_lifecycle.rs
-@@ -80,11 +80,13 @@ pub fn run_all_phases_avm2(context: &mut UpdateContext<'_>) {
+@@ -79,11 +79,13 @@ pub fn run_all_phases_avm2(context: &mut UpdateContext<'_>) {
  
      *context.frame_phase = FramePhase::Enter;
 +    context.load_manager.mark_first_frames_ready();
@@ -15,7 +15,7 @@ diff --git a/core/src/frame_lifecycle.rs b/core/src/frame_lifecycle.rs
      OrphanManager::each_orphan_obj(context, |orphan, context| {
          orphan.construct_frame(context);
      });
-@@ -150,6 +152,7 @@ pub fn run_inner_goto_frame<'gc>(
+@@ -148,6 +150,7 @@ pub fn run_inner_goto_frame<'gc>(
      // Note - we do *not* call `enter_frame` or dispatch an `enterFrame` event
  
      *context.frame_phase = FramePhase::Construct;
@@ -26,7 +26,7 @@ diff --git a/core/src/frame_lifecycle.rs b/core/src/frame_lifecycle.rs
 diff --git a/core/src/loader.rs b/core/src/loader.rs
 --- a/core/src/loader.rs
 +++ b/core/src/loader.rs
-@@ -17,7 +17,6 @@ use crate::avm2::{
+@@ -18,7 +18,6 @@ use crate::avm2::{
      Activation as Avm2Activation, Avm2, BitmapDataObject, Domain as Avm2Domain,
      Object as Avm2Object, Value as Avm2Value,
  };
@@ -58,21 +58,21 @@ diff --git a/core/src/loader.rs b/core/src/loader.rs
 +
          self.0.insert(loader)
      }
-@@ -325,5 +335,6 @@ impl<'gc> LoadManager<'gc> {
+@@ -326,5 +336,6 @@ impl<'gc> LoadManager<'gc> {
              target_clip,
              vm_data,
              loader_status: LoaderStatus::Pending,
              movie: None,
 +            first_frame: FirstFrame::NotPending,
          };
-@@ -417,5 +428,6 @@ impl<'gc> LoadManager<'gc> {
+@@ -418,5 +429,6 @@ impl<'gc> LoadManager<'gc> {
              target_clip,
              vm_data,
              loader_status: LoaderStatus::Pending,
              movie: None,
 +            first_frame: FirstFrame::NotPending,
          };
-@@ -479,7 +491,60 @@ impl<'gc> LoadManager<'gc> {
+@@ -478,7 +490,60 @@ impl<'gc> LoadManager<'gc> {
  
          did_finish
      }
@@ -133,14 +133,14 @@ diff --git a/core/src/loader.rs b/core/src/loader.rs
      pub fn run_exit_frame(context: &mut UpdateContext<'gc>) {
          // The root movie might not have come from a loader, so check it separately.
          // `fire_init_and_complete_events` is idempotent, so we unconditionally call it here
-@@ -597,6 +662,20 @@ pub struct MovieLoader<'gc> {
+@@ -600,7 +665,21 @@ pub struct MovieLoader<'gc> {
      /// completed and we expect the Player to periodically tick preload
      /// until loading completes.
      movie: Option<SwfMovie<'gc>>,
 +
 +    #[collect(require_static)]
 +    first_frame: FirstFrame,
-+}
+ }
 +
 +/// Flash Player runs the first frame of a loaded AS3 movie in the first frame
 +/// construction after the next frame has started: that frame's own, or the
@@ -189,7 +189,7 @@ diff --git a/core/src/loader.rs b/core/src/loader.rs
 +                        }
                      }
                  }
-@@ -2106,21 +2189,28 @@ impl<'gc> MovieLoader<'gc> {
+@@ -2104,21 +2187,28 @@ impl<'gc> MovieLoader<'gc> {
          }
  
 +        let defer_first_frame = matches!(vm_data, MovieLoaderVMData::Avm2 { .. })
@@ -227,7 +227,7 @@ diff --git a/core/src/loader.rs b/core/src/loader.rs
  
              let movie = movie.unwrap();
              let flashvars = movie.parameters();
-@@ -2138,48 +2228,8 @@ impl<'gc> MovieLoader<'gc> {
+@@ -2136,48 +2226,8 @@ impl<'gc> MovieLoader<'gc> {
          }
  
          if let MovieLoaderVMData::Avm2 { loader_info, .. } = vm_data {
@@ -278,7 +278,7 @@ diff --git a/core/src/loader.rs b/core/src/loader.rs
              }
          } else if let Some(dobj) = dobj {
              // This is a load of an image into AVM1 - add it as a child of the target clip.
-@@ -2214,14 +2264,8 @@ impl<'gc> MovieLoader<'gc> {
+@@ -2211,14 +2261,8 @@ impl<'gc> MovieLoader<'gc> {
                      );
                  }
              }
@@ -294,7 +294,7 @@ diff --git a/core/src/loader.rs b/core/src/loader.rs
                  if let Some(dobj) = dobj
                      && dobj.as_movie_clip().is_none()
                  {
-@@ -2230,8 +2274,61 @@ impl<'gc> MovieLoader<'gc> {
+@@ -2229,7 +2273,60 @@ impl<'gc> MovieLoader<'gc> {
  
          let loader = uc.load_manager.get_loader_mut(handle).unwrap();
          loader.loader_status = LoaderStatus::Succeeded;
@@ -355,4 +355,3 @@ diff --git a/core/src/loader.rs b/core/src/loader.rs
 +
 +        loader_info.set_loader_stream(LoaderStream::Swf(movie, dobj), uc.gc());
 +    }
- 
