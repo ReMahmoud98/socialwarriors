@@ -16,6 +16,7 @@ native model can import/export the required data safely.
 - Unit spawning, deterministic building damage resolution, and bounded A* pathfinding around building footprints.
 - Renderer-neutral scene extraction with stable depth ordering and sprite keys.
 - Isometric camera projection, pan/zoom handling, conservative viewport culling, sprite-size validation, and stable draw-command ordering for the future OpenGL ES host.
+- A documented C ABI (`include/social_wars_native_engine.h`) for protocol negotiation and validated camera projection; it does not yet create an Android surface or issue OpenGL calls.
 - Import of the original base catalogue and its five ordered preservation patches: 470 building definitions and 429 unit definitions.
 - Versioned native world saves with structural, overlap, bounds, and resource validation.
 - A standard-library asset inventory tool that records hashes and SWF compression/version/frame metadata.
@@ -24,7 +25,7 @@ native model can import/export the required data safely.
 - Synthetic SWF parser tests covering uncompressed and zlib files, nested sprites, malformed lengths, and invalid signatures.
 - Synthetic bitmap-extraction tests for JPEG2/JPEG3 alpha, lossless RGB, dimension limits, invalid JPEGs, and provenance manifests.
 
-This is a domain/simulation layer, not yet a playable renderer or Android application.
+This is a domain/simulation layer, not yet a playable renderer or Android application. A small C ABI exposes the protocol version and validated isometric camera projection for a future JNI/OpenGL ES host.
 
 ## Target architecture
 
@@ -60,6 +61,7 @@ This is a domain/simulation layer, not yet a playable renderer or Android applic
 - [x] Building placement validation and resource accounting.
 - [x] First deterministic combat primitive and render-scene extraction.
 - [x] Isometric camera projection and culled draw-list preparation.
+- [x] Initial C ABI bridge for the future Android/JNI renderer.
 - [x] Original catalogue and ordered patch import.
 - [x] Deterministic A* pathfinding and versioned native saves.
 - [x] Initial source asset inventory tool.
