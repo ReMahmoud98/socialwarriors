@@ -26,8 +26,13 @@ internal class SocialWarsRenderer(private val context: Context) : GLSurfaceView.
         uniform vec4 uColorMultiply;
         uniform vec4 uColorAdd;
         void main() {
+            // Android Bitmap uploads are premultiplied-alpha. Apply SWF color
+            // transforms in straight-alpha space, then premultiply for blending.
             vec4 sampled = texture2D(uTexture, vTexCoord);
-            gl_FragColor = clamp(sampled * uColorMultiply + uColorAdd, 0.0, 1.0);
+            vec3 straightRgb = sampled.a > 0.0001 ? sampled.rgb / sampled.a : vec3(0.0);
+            vec4 straightColor = vec4(straightRgb, sampled.a);
+            vec4 transformed = clamp(straightColor * uColorMultiply + uColorAdd, 0.0, 1.0);
+            gl_FragColor = vec4(transformed.rgb * transformed.a, transformed.a);
         }
     """.trimIndent()
     private var textureProgram = 0
@@ -241,7 +246,7 @@ internal class SocialWarsRenderer(private val context: Context) : GLSurfaceView.
         GLES20.glUniform4fv(textureColorMultiplyHandle, 1, instance.colorTransform.multiply, 0)
         GLES20.glUniform4fv(textureColorAddHandle, 1, instance.colorTransform.add, 0)
         GLES20.glEnable(GLES20.GL_BLEND)
-        GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
+        GLES20.glBlendFunc(GLES20.GL_ONE, GLES20.GL_ONE_MINUS_SRC_ALPHA)
         GLES20.glEnableVertexAttribArray(texturePositionHandle)
         GLES20.glEnableVertexAttribArray(textureCoordHandle)
         vertices.position(0)
@@ -282,7 +287,7 @@ internal class SocialWarsRenderer(private val context: Context) : GLSurfaceView.
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, atlasTextures[region.pageIndex])
         GLES20.glUniform1i(textureSamplerHandle, 0)
         GLES20.glEnable(GLES20.GL_BLEND)
-        GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
+        GLES20.glBlendFunc(GLES20.GL_ONE, GLES20.GL_ONE_MINUS_SRC_ALPHA)
         GLES20.glEnableVertexAttribArray(texturePositionHandle)
         GLES20.glEnableVertexAttribArray(textureCoordHandle)
         vertices.position(0)
