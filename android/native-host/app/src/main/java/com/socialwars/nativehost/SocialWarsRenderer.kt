@@ -23,12 +23,19 @@ internal class SocialWarsRenderer(private val context: Context) : GLSurfaceView.
         precision mediump float;
         varying vec2 vTexCoord;
         uniform sampler2D uTexture;
-        void main() { gl_FragColor = texture2D(uTexture, vTexCoord); }
+        uniform vec4 uColorMultiply;
+        uniform vec4 uColorAdd;
+        void main() {
+            vec4 sampled = texture2D(uTexture, vTexCoord);
+            gl_FragColor = clamp(sampled * uColorMultiply + uColorAdd, 0.0, 1.0);
+        }
     """.trimIndent()
     private var textureProgram = 0
     private var texturePositionHandle = 0
     private var textureCoordHandle = 0
     private var textureSamplerHandle = 0
+    private var textureColorMultiplyHandle = 0
+    private var textureColorAddHandle = 0
     private var atlasTextures = IntArray(0)
     private var atlasRegions: List<AtlasSpriteRegion> = emptyList()
     private var atlasRegionsById: Map<Int, AtlasSpriteRegion> = emptyMap()
@@ -88,6 +95,8 @@ internal class SocialWarsRenderer(private val context: Context) : GLSurfaceView.
         texturePositionHandle = GLES20.glGetAttribLocation(textureProgram, "aPosition")
         textureCoordHandle = GLES20.glGetAttribLocation(textureProgram, "aTexCoord")
         textureSamplerHandle = GLES20.glGetUniformLocation(textureProgram, "uTexture")
+        textureColorMultiplyHandle = GLES20.glGetUniformLocation(textureProgram, "uColorMultiply")
+        textureColorAddHandle = GLES20.glGetUniformLocation(textureProgram, "uColorAdd")
         loadTextureAtlas()
         timelinePlayer = NativeTimelinePlayer.load(context.assets)
         timelineStartNanos = System.nanoTime()
@@ -229,6 +238,8 @@ internal class SocialWarsRenderer(private val context: Context) : GLSurfaceView.
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, atlasTextures[region.pageIndex])
         GLES20.glUniform1i(textureSamplerHandle, 0)
+        GLES20.glUniform4fv(textureColorMultiplyHandle, 1, instance.colorTransform.multiply, 0)
+        GLES20.glUniform4fv(textureColorAddHandle, 1, instance.colorTransform.add, 0)
         GLES20.glEnable(GLES20.GL_BLEND)
         GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
         GLES20.glEnableVertexAttribArray(texturePositionHandle)
