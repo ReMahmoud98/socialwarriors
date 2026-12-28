@@ -36,9 +36,13 @@ git -C ruffle-android checkout 17284f045660b6a05470c62547534c35aeb5ae42
 git -C ruffle apply ../socialwarriors/android/ruffle-loader-first-frame-timing.patch
 git -C ruffle apply ../socialwarriors/android/ruffle-offline-network.patch
 git -C ruffle-android apply ../socialwarriors/android/ruffle-android-socialwars.patch
+# Optional: apply after the first-frame timing patch for startup diagnostics only.
+git -C ruffle apply ../socialwarriors/android/ruffle-avm2-load-trace.patch
 ```
 
 The Android integration patch is pinned to `ruffle-rs/ruffle-android` commit `17284f045660b6a05470c62547534c35aeb5ae42`; its existing-file hunk contexts were statically matched against that revision. This is not a substitute for an authorised patch application/build check.
+
+The optional AVM2 trace patch is designed for the source *after* the first-frame timing patch: its Loader-completion probes now follow the deferred `run_first_frame` and `insert_into_loader` path. Its hunks were statically matched against the corresponding upstream PR source; this is not an application or build test.
 
 The Loader timing patch is a candidate port of the two core source changes in draft Ruffle PR
 #25376. It must be applied to the pinned Ruffle commit shown above; it is not yet compile- or
