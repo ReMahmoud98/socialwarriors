@@ -159,6 +159,17 @@ mod tests {
         assert_eq!(tank.cost.oil, 600);
     }
 
+
+    #[test]
+    fn imports_the_preserved_base_catalogue() {
+        let source = include_str!("../../../config/main.json");
+        let catalog = NativeCatalog::from_json(source).expect("base Social Wars catalogue imports");
+        assert_eq!(catalog.buildings.len(), 469);
+        assert_eq!(catalog.units.len(), 308);
+        assert_eq!(catalog.buildings.get(&1).unwrap().sprite_key, "sprites/0001_house_1_m.swf");
+        assert_eq!(catalog.units.get(&1002).unwrap().name, "Red Tank");
+    }
+
     #[test]
     fn rejects_unsafe_sprite_paths() {
         let source = r#"{"items":[
