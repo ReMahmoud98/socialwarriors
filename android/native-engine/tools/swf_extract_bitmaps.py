@@ -163,6 +163,10 @@ def _lossless_png(payload: bytes, tag_code: int) -> tuple[int, int, int, bytes]:
             item = palette_raw[i * entry_size:(i + 1) * entry_size]
             if alpha:
                 a, r, g, b = item
+                if a:
+                    r, g, b = (min(255, channel * 255 // a) for channel in (r, g, b))
+                else:
+                    r = g = b = 0
             else:
                 r, g, b = item
                 a = 255
@@ -196,6 +200,10 @@ def _lossless_png(payload: bytes, tag_code: int) -> tuple[int, int, int, bytes]:
             a, r, g, b = packed[i * 4:i * 4 + 4]
             if not alpha:
                 a = 255
+            elif a:
+                r, g, b = (min(255, channel * 255 // a) for channel in (r, g, b))
+            else:
+                r = g = b = 0
             pixels[i * 4:i * 4 + 4] = bytes((r, g, b, a))
         return char_id, width, height, bytes(pixels)
     raise ExtractError(f"unsupported lossless bitmap format {fmt}")
