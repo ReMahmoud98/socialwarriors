@@ -127,7 +127,7 @@ impl LoopbackServer {
         }
         let base = self.base_url();
         Ok(format!(
-            "{base}/static/socialwars/flash/SWLoader.swf?swftoload={base}/static/socialwars/flash/Basesec_1.5.4.swf&spdebug=notnull&staticUrl={base}/static/socialwars/&dynamicUrl={base}/dynamic/menvswomen/srvsexwars/&skiphash12341=notnull&fb_sig_user={local_profile_id}&user_key={}&language=en&sex=m&lastLoggedIn=0&dailyBonus=0&friendsInfo=%5B%5D&serverTime={}&forceSyncError=1&forceAttackReload=0&forceQuestReload=0",
+            "{base}/static/socialwars/flash/SWLoader.swf?swftoload={base}/static/socialwars/flash/Basesec_1.5.4.swf&spdebug=notnull&staticUrl={base}/static/socialwars/&dynamicUrl={base}/dynamic/menvswomen/srvsexwars/&skiphash12341=notnull&fb_sig_user={local_profile_id}&user_key={}&language=en&sex=m&lastLoggedIn=0&dailyBonus=0&friendsInfo=%5B%5D&serverTime={}&forceSyncError=0&forceAttackReload=0&forceQuestReload=0",
             self.session_key,
             unix_time_now()
         ))
