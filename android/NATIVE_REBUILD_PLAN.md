@@ -104,3 +104,9 @@ PlaceObject2 character IDs/depths/matrices/color transforms, and RemoveObject2 e
 twip-based translation values and fixed-point scale/skew values in JSON. PlaceObject3, clip-action
 execution, and advanced filter payloads remain outside this first pass. Synthetic tests cover nested
 sprite placement, removal events, labels, and malformed matrix data.
+
+
+The timeline indexer now also reads PlaceObject3 class names, character IDs, transforms,
+blend/cache/visibility metadata where the optional layout is directly parseable, and records
+filter-list tails as opaque byte lengths rather than interpreting executable content. Clip-action
+payloads remain intentionally unexecuted.
