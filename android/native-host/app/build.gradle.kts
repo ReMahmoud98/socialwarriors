@@ -76,6 +76,28 @@ val extractMechTimeline by tasks.registering(Exec::class) {
     outputs.file(outputFile)
 }
 
+
+/**
+ * Optional broad source-asset pass. Kept separate from preBuild so normal host
+ * compilation stays small and does not silently package hundreds of SWF assets.
+ */
+val extractSwfCatalog by tasks.registering(Exec::class) {
+    val extractor = rootProject.file("../native-engine/tools/swf_batch_extract.py")
+    val sourceDir = rootProject.file("../../assets/sprites")
+    val outputDir = layout.buildDirectory.dir("generated/socialwars-swf-catalog").get().asFile
+    commandLine(
+        "python3", extractor.absolutePath,
+        "--source", sourceDir.absolutePath,
+        "--output", outputDir.absolutePath,
+        "--max-files", "24",
+        "--max-source-bytes", (32 * 1024 * 1024).toString(),
+        "--max-output-bytes", (512 * 1024 * 1024).toString()
+    )
+    inputs.file(extractor)
+    inputs.dir(sourceDir)
+    outputs.dir(outputDir)
+}
+
 tasks.named("preBuild").configure {
     dependsOn(buildRustNative, extractMechBitmaps, extractMechTimeline)
 }
