@@ -43,8 +43,8 @@ val buildRustNative by tasks.registering(Exec::class) {
         "--manifest-path", "../native-engine/Cargo.toml",
         "--release"
     )
-    inputs.files(fileTree("../native-engine/src"), file("../native-engine/Cargo.toml"))
-    outputs.dir("app/src/main/jniLibs")
+    inputs.files(rootProject.file("../native-engine/src"), rootProject.file("../native-engine/Cargo.toml"))
+    outputs.dir("src/main/jniLibs")
 }
 
 tasks.named("preBuild").configure { dependsOn(buildRustNative) }
