@@ -80,3 +80,15 @@ inflated into APK assets.
 5. The same save can be reopened after process death and app restart.
 6. ARMv7 and ARM64 builds run on physical devices with stable frame pacing and bounded memory.
 7. Ruffle can be removed only after feature and asset parity is demonstrated.
+
+
+## Bitmap extraction milestone
+
+The native asset pipeline now includes `android/native-engine/tools/swf_extract_bitmaps.py`.
+It extracts JPEG2/JPEG3/JPEG4 image payloads and SWF lossless bitmap formats 3, 4, and 5,
+writes lossless pixels as PNG, converts validated JPEG alpha planes to grayscale PNG, and
+writes a manifest containing character IDs, dimensions, source names, and SHA-256 provenance.
+The first pass deliberately supports FWS/CWS only; ZWS extraction remains disabled until a
+bounded LZMA decoder is implemented. JPEG dimensions are parsed from frame headers, not guessed.
+The output retains JPEG and alpha as separate assets; compositing and JPEG table repair remain
+follow-up work. The extractor never executes ActionScript.
