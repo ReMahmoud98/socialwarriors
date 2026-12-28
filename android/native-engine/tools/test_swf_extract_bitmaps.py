@@ -22,6 +22,17 @@ def movie(tags, compression=b"FWS"):
     return header + (zlib.compress(body) if compression == b"CWS" else body)
 
 
+def zws_movie(tags):
+    body = b"\\x00" + struct.pack("<HH", 24 * 256, 1) + tags
+    filters = [{"id": __import__("lzma").FILTER_LZMA1, "dict_size": 1 << 16,
+                "lc": 3, "lp": 0, "pb": 2}]
+    compressor = __import__("lzma").LZMACompressor(format=__import__("lzma").FORMAT_RAW, filters=filters)
+    compressed = compressor.compress(body) + compressor.flush()
+    prop = (2 * 5 + 0) * 9 + 3
+    header = b"ZWS" + bytes([10]) + struct.pack("<I", len(body) + 8)
+    return header + struct.pack("<I", len(compressed)) + bytes([prop]) + struct.pack("<I", 1 << 16) + compressed
+
+
 def tiny_jpeg():
     # A minimal SOF-bearing JPEG header sufficient for dimension parsing.
     return (b"\xff\xd8\xff\xc0\x00\x0b\x08"
@@ -30,6 +41,21 @@ def tiny_jpeg():
 
 
 class BitmapExtractionTests(unittest.TestCase):
+    def test_extracts_bitmap_from_zws_lzma_movie(self):
+        payload = struct.pack("<HBHH", 49, 5, 1, 1) + zlib.compress(bytes((0, 1, 2, 3)))
+        with tempfile.TemporaryDirectory() as tmp:
+            result = extract_bytes(zws_movie(tag(20, payload) + tag(0)), Path(tmp), "zws.swf")
+            self.assertEqual(result["compression"], "lzma")
+            self.assertEqual(result["bitmap_count"], 1)
+
+    def test_rejects_zws_dictionary_above_limit(self):
+        payload = struct.pack("<HBHH", 50, 5, 1, 1) + zlib.compress(bytes((0, 1, 2, 3)))
+        raw = bytearray(zws_movie(tag(20, payload) + tag(0)))
+        struct.pack_into("<I", raw, 13, 1 << 30)
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaises(ExtractError):
+                extract_bytes(bytes(raw), Path(tmp), "oversized-dict.swf")
+
     def test_extracts_jpeg2_and_records_dimensions(self):
         payload = struct.pack("<H", 41) + tiny_jpeg()
         with tempfile.TemporaryDirectory() as tmp:
