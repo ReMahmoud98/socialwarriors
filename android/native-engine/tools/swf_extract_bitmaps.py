@@ -11,6 +11,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import lzma
 import struct
 import zlib
 from pathlib import Path
@@ -69,8 +70,36 @@ def _swf_body(raw: bytes) -> tuple[bytes, str, int]:
         if not dec.eof or dec.unused_data:
             raise ExtractError("invalid CWS stream termination")
         compression = "zlib"
+    elif sig == b"ZWS":
+        if len(raw) < 17:
+            raise ExtractError("truncated ZWS LZMA header")
+        compressed_length = struct.unpack_from("<I", raw, 8)[0]
+        if compressed_length > MAX_SWF_BYTES or len(raw) != 17 + compressed_length:
+            raise ExtractError("ZWS compressed length is invalid")
+        prop = raw[12]
+        if prop >= 9 * 5 * 5:
+            raise ExtractError("invalid ZWS LZMA properties")
+        lc = prop % 9
+        remainder = prop // 9
+        lp = remainder % 5
+        pb = remainder // 5
+        dictionary_size = struct.unpack_from("<I", raw, 13)[0]
+        if dictionary_size < 4096 or dictionary_size > MAX_DECODED_SWF_BYTES:
+            raise ExtractError("ZWS LZMA dictionary exceeds safety limit")
+        dec = lzma.LZMADecompressor(
+            format=lzma.FORMAT_RAW,
+            filters=[{"id": lzma.FILTER_LZMA1, "dict_size": dictionary_size,
+                      "lc": lc, "lp": lp, "pb": pb}],
+        )
+        try:
+            body = dec.decompress(raw[17:], max_length=expected + 1)
+        except lzma.LZMAError as exc:
+            raise ExtractError(f"invalid ZWS LZMA stream: {exc}") from exc
+        if len(body) > expected or not dec.eof or dec.unused_data:
+            raise ExtractError("ZWS decompression exceeds declared size or has invalid termination")
+        compression = "lzma"
     else:
-        raise ExtractError("bitmap extraction currently supports FWS and CWS only")
+        raise ExtractError("unknown SWF signature")
     if len(body) != expected:
         raise ExtractError("SWF declared length does not match decoded body")
     return body, compression, version
