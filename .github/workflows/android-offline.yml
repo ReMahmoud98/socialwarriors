@@ -221,7 +221,7 @@ jobs:
                           header = stream.read(20)
                       if (
                           len(header) < 20
-                          or header[:4] != b"\\x7fELF"
+                          or header[:4] != bytes((127, 69, 76, 70))
                           or header[4] != expected_class
                           or int.from_bytes(header[18:20], "little") != expected_machine
                       ):
