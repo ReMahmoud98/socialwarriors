@@ -46,7 +46,7 @@ jobs:
 
       - name: Check Python packaging tool syntax
         working-directory: socialwarriors
-        run: python -m py_compile android/tools/package_game_data.py
+        run: python -m py_compile android/tools/package_game_data.py android/tools/apply_unified_patch.py
 
       - name: Test the offline Rust core against real game data
         working-directory: socialwarriors
@@ -68,8 +68,12 @@ jobs:
           python socialwarriors/android/tools/apply_unified_patch.py \
             --root ruffle \
             --patch socialwarriors/android/ruffle-loader-first-frame-timing.patch
-          git -C ruffle apply ../socialwarriors/android/ruffle-offline-network.patch
-          git -C ruffle-android apply ../socialwarriors/android/ruffle-android-socialwars.patch
+          python socialwarriors/android/tools/apply_unified_patch.py \
+            --root ruffle \
+            --patch socialwarriors/android/ruffle-offline-network.patch
+          python socialwarriors/android/tools/apply_unified_patch.py \
+            --root ruffle-android \
+            --patch socialwarriors/android/ruffle-android-socialwars.patch
 
       - name: Package preserved Social Wars data
         working-directory: socialwarriors

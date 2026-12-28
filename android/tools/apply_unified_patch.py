@@ -99,12 +99,19 @@ def apply_patch(root: Path, patch_path: Path) -> int:
 
     for relative_path, hunks in parsed:
         target = safe_target(root, relative_path)
-        if not target.is_file():
+        is_new_file = not target.exists()
+        if is_new_file and any(old_lines for _, old_lines, _ in hunks):
             raise FileNotFoundError(f"Patch target does not exist: {relative_path}")
+        if not is_new_file and not target.is_file():
+            raise ValueError(f"Patch target is not a regular file: {relative_path}")
 
-        raw = target.read_text(encoding="utf-8")
-        had_final_newline = raw.endswith("\n")
-        lines = raw.splitlines()
+        if is_new_file:
+            lines = []
+            had_final_newline = True
+        else:
+            raw = target.read_text(encoding="utf-8")
+            had_final_newline = raw.endswith("\n")
+            lines = raw.splitlines()
         offset = 0
 
         for hunk_number, (old_start, old_lines, new_lines) in enumerate(hunks, 1):
@@ -150,6 +157,7 @@ def apply_patch(root: Path, patch_path: Path) -> int:
         output = "\n".join(lines)
         if had_final_newline:
             output += "\n"
+        target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(output, encoding="utf-8", newline="\n")
 
     return applied
