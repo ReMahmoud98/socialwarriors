@@ -119,7 +119,7 @@ diff --git a/core/src/loader.rs b/core/src/loader.rs
  
              if !movie.is_action_script_3() {
                  loader.insert_child_into_depth_list(uc, LOADER_INSERTED_AVM1_DEPTH, dobj);
-@@ -2353,2 +2359,5 @@
+@@ -2353,2 +2360,5 @@
      ) -> Result<(), Error> {
 +        tracing::error!(target: "ruffle", swf_url = %swf_url, status, redirected,
 +            message = %msg, "MovieLoader reported an error");
