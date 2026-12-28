@@ -103,3 +103,26 @@ the earlier narrower trace, which did not record fetch outcomes.
 The patch is a diagnostic aid only. It has not been applied to an upstream checkout, compiled,
 or run against the SWF. The current source package still does not include the original game data
 archive.
+
+## Newly identified launch-configuration suspect — 28 December 2026
+
+A source comparison found that both launch paths explicitly passed `forceSyncError=1`:
+`templates/play.html` (the browser reproduction page) and
+`offline-core/src/local_server.rs::bootstrap_url` (the Android loopback launcher).
+
+The local API's `/null` compatibility route returns an empty HTTP 200 response, while the
+original Python server's `/null` route redirects back to `/play.html` for
+`sp_ref_cat=flash_sync_error`. Therefore, enabling a forced sync-error path while replacing
+the original redirect with an empty response creates a concrete behavioural mismatch. This
+could interrupt the Flash client's startup/recovery flow before it requests map sprites.
+
+The normal-play launchers now pass `forceSyncError=0`. This removes an unnecessary forced
+error condition and aligns the offline launcher with normal gameplay rather than the
+preservation server's forced-sync diagnostic setting. It is a high-priority candidate, not
+a confirmed root-cause fix: the SWF is obfuscated and no runtime reproduction has yet
+confirmed whether this flag is the exact transition that stops at `200-tut5`.
+
+If the game still stops after this configuration change, the next required evidence is a
+runtime request/event trace around `200-tut5`; the existing AVM2 Loader/URLLoader trace
+will determine whether the SWF reaches a loader call at all. No tests, compilation, Ruffle
+run, or APK build were performed.
