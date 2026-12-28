@@ -295,7 +295,7 @@ def extract_bytes(raw: bytes, output: Path, source_name: str = "input.swf") -> d
             name = f"character_{char_id:05d}.png"
             _write_png(output / name, width, height, rgba)
             record = {"character_id": char_id, "format": "png", "path": name,
-                      "width": width, "height": height, "alpha": True}
+                      "width": width, "height": height, "alpha": code == 36}
         else:
             char_id, jpeg, alpha = _jpeg_tag(payload, code)
             name = f"character_{char_id:05d}.jpg"
