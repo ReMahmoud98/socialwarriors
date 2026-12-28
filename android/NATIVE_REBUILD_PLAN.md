@@ -92,7 +92,6 @@ The native asset pipeline now includes `android/native-engine/tools/swf_extract_
 It extracts JPEG2/JPEG3/JPEG4 image payloads and SWF lossless bitmap formats 3, 4, and 5,
 writes lossless pixels as PNG, converts validated JPEG alpha planes to grayscale PNG, and
 writes a manifest containing character IDs, dimensions, source names, and SHA-256 provenance.
-The first pass deliberately supports FWS/CWS only; ZWS extraction remains disabled until a
-bounded LZMA decoder is implemented. A real building SWF has now passed through the extractor. JPEG dimensions are parsed from frame headers, not guessed.
+The extractor supports FWS/CWS/ZWS, including bounded raw-LZMA decompression with a capped dictionary size. A real building SWF has passed through the extractor. JPEG dimensions are parsed from frame headers, not guessed.
 The output retains JPEG and alpha as separate assets; compositing and JPEG table repair remain
 follow-up work. The extractor never executes ActionScript.
