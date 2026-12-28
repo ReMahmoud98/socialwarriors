@@ -96,6 +96,32 @@ diff --git a/core/src/loader.rs b/core/src/loader.rs
          //TODO: Inspect the fetch error.
          //This requires cooperation from the backend to send abstract
          //error types we can actually inspect.
+@@ -2152,6 +2163,11 @@
+             let constructor_errored = dobj
+                 .as_movie_clip()
+                 .is_some_and(|m| m.avm2_constructor_failed());
++            tracing::info!(target: "ruffle", status, redirected, constructor_errored,
++                "AVM2 Loader movie completion reached");
+ 
+             if !constructor_errored {
+@@ -2173,6 +2189,8 @@
+                 loader_info.set_expose_content();
+ 
++                tracing::info!(target: "ruffle", "AVM2 Loader inserting loaded child");
+                 loader.insert_at_index(uc, dobj, 0);
++                tracing::info!(target: "ruffle", "AVM2 Loader loaded child inserted");
+ 
+                 if !movie.unwrap().is_action_script_3() {
+                     loader.insert_child_into_depth_list(uc, LOADER_INSERTED_AVM1_DEPTH, dobj);
+@@ -2240,6 +2258,9 @@
+         swf_url: String,
+     ) -> Result<(), Error> {
++        tracing::error!(target: "ruffle", swf_url = %swf_url, status, redirected,
++            message = %msg, "MovieLoader reported an error");
++
+         //TODO: Inspect the fetch error.
+         //This requires cooperation from the backend to send abstract
+         //error types we can actually inspect.
 @@ -1216,6 +1234,9 @@
      let target = Avm2ScriptObjectHandle::stash(uc, target);
  
