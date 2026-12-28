@@ -65,7 +65,7 @@ jobs:
 
       - name: Apply Social Wars Ruffle integration patches
         run: |
-          git -C ruffle apply ../socialwarriors/android/ruffle-loader-first-frame-timing.patch
+          git -C ruffle apply --ignore-whitespace ../socialwarriors/android/ruffle-loader-first-frame-timing.patch
           git -C ruffle apply ../socialwarriors/android/ruffle-offline-network.patch
           git -C ruffle-android apply ../socialwarriors/android/ruffle-android-socialwars.patch
 
