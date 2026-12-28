@@ -44,6 +44,8 @@ The Android integration patch is pinned to `ruffle-rs/ruffle-android` commit `17
 
 The optional AVM2 trace patch is designed for the source *after* the first-frame timing patch: its Loader-completion probes now follow the deferred `run_first_frame` and `insert_into_loader` path. Its hunks were statically matched against the corresponding upstream PR source; this is not an application or build test.
 
+The three Ruffle patches (13 first-frame hunks, 3 offline-network hunks, and 15 diagnostic hunks) were also applied sequentially to an in-memory copy of the exact pinned Ruffle source; all 31 hunks matched in order. This is a static patch-context simulation only: it does not run Git's patch engine, compile Rust, launch the game, or prove the startup fix.
+
 The Loader timing patch is a candidate port of the two core source changes in draft Ruffle PR
 #25376. It must be applied to the pinned Ruffle commit shown above; it is not yet compile- or
 runtime-validated. The Android patch points Cargo at the sibling Ruffle checkout and this
