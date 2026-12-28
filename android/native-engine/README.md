@@ -22,8 +22,10 @@ native model can import/export the required data safely.
 - A standard-library asset inventory tool that records hashes and SWF compression/version/frame metadata.
 - A non-executing SWF structural inspector for FWS/CWS/ZWS headers, nested sprite timelines, tag counts, and bitmap/shape/font/sound references. It indexes ActionScript tags but never runs them.
 - A bounded SWF bitmap extractor for FWS/CWS/ZWS: JPEG2/JPEG3/JPEG4 payloads, lossless format 3/4/5 images, validated JPEG dimensions, grayscale alpha PNGs, and source-hash manifests. ActionScript is never executed.
+- A non-executing timeline extractor for root movies and nested sprites, including frame labels, PlaceObject2 transforms, color transforms, and RemoveObject2 events.
 - Synthetic SWF parser tests covering uncompressed and zlib files, nested sprites, malformed lengths, and invalid signatures.
-- Synthetic bitmap-extraction tests for JPEG2/JPEG3 alpha, lossless RGB, dimension limits, invalid JPEGs, and provenance manifests.
+- Synthetic bitmap-extraction tests for JPEG2/JPEG3 alpha, lossless RGB, dimension limits, invalid JPEGs, provenance manifests, and bounded ZWS LZMA.
+- Synthetic timeline tests for nested sprite frames, placements, removals, labels, and malformed transforms.
 
 This is a domain/simulation layer, not yet a playable renderer or Android application. A small C ABI exposes the protocol version and validated isometric camera projection for a future JNI/OpenGL ES host.
 
@@ -66,8 +68,9 @@ This is a domain/simulation layer, not yet a playable renderer or Android applic
 - [x] Deterministic A* pathfinding and versioned native saves.
 - [x] Initial source asset inventory tool.
 - [x] SWF timeline/tag structural inspection and synthetic parser tests.
-- [x] Initial bounded SWF bitmap extraction for JPEG and lossless formats with provenance manifests.
-- [ ] Complete asset inventory and SWF-to-native asset conversion pipeline (remaining: JPEG table repair, bitmap alpha compositing, vector-shape conversion, fonts/audio, atlas packing).
+- [x] Bounded SWF bitmap extraction for FWS/CWS/ZWS, JPEG and lossless formats, with provenance manifests.
+- [x] Initial non-executing animation timeline and placement extraction.
+- [ ] Complete asset inventory and SWF-to-native asset conversion pipeline (remaining: JPEG table repair, bitmap alpha compositing, PlaceObject3/clip-action coverage, vector-shape conversion, fonts/audio, atlas packing).
 - [ ] Isometric/camera projection and OpenGL ES 2 renderer.
 - [ ] Animation timeline, sprite atlas, and audio mixer.
 - [ ] Native HUD and base editing interface.
