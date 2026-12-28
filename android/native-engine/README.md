@@ -20,7 +20,9 @@ native model can import/export the required data safely.
 - Versioned native world saves with structural, overlap, bounds, and resource validation.
 - A standard-library asset inventory tool that records hashes and SWF compression/version/frame metadata.
 - A non-executing SWF structural inspector for FWS/CWS/ZWS headers, nested sprite timelines, tag counts, and bitmap/shape/font/sound references. It indexes ActionScript tags but never runs them.
+- A bounded SWF bitmap extractor for FWS/CWS: JPEG2/JPEG3/JPEG4 payloads, lossless format 3/4/5 images, validated JPEG dimensions, grayscale alpha PNGs, and source-hash manifests. ActionScript is never executed.
 - Synthetic SWF parser tests covering uncompressed and zlib files, nested sprites, malformed lengths, and invalid signatures.
+- Synthetic bitmap-extraction tests for JPEG2/JPEG3 alpha, lossless RGB, dimension limits, invalid JPEGs, and provenance manifests.
 
 This is a domain/simulation layer, not yet a playable renderer or Android application.
 
@@ -62,7 +64,8 @@ This is a domain/simulation layer, not yet a playable renderer or Android applic
 - [x] Deterministic A* pathfinding and versioned native saves.
 - [x] Initial source asset inventory tool.
 - [x] SWF timeline/tag structural inspection and synthetic parser tests.
-- [ ] Asset inventory and SWF-to-native asset conversion pipeline.
+- [x] Initial bounded SWF bitmap extraction for JPEG and lossless formats with provenance manifests.
+- [ ] Complete asset inventory and SWF-to-native asset conversion pipeline (remaining: JPEG table repair, bitmap alpha compositing, vector-shape conversion, fonts/audio, atlas packing).
 - [ ] Isometric/camera projection and OpenGL ES 2 renderer.
 - [ ] Animation timeline, sprite atlas, and audio mixer.
 - [ ] Native HUD and base editing interface.
