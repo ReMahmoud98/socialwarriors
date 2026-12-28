@@ -18,7 +18,7 @@ native model can import/export the required data safely.
 - Isometric camera projection, pan/zoom handling, conservative viewport culling, sprite-size validation, and stable draw-command ordering for the future OpenGL ES host.
 - A documented C ABI (`include/social_wars_native_engine.h`) for protocol negotiation and validated camera projection; it does not yet create an Android surface or issue OpenGL calls.
 - Native Rust manifest loaders that validate bitmap IDs, dimensions, provenance hashes, alpha references, safe relative paths, sprite IDs, frame sequences, and placement/removal event structure before the renderer consumes them.
-- A deterministic, padding-aware multi-page texture-atlas layout planner with power-of-two page sizing and per-character source/alpha metadata. Its JSON layout is exposed through the C ABI with a size-query/output-buffer contract. Pixel decoding and GPU uploads remain the Android host's responsibility.
+- A deterministic, padding-aware multi-page texture-atlas layout planner with power-of-two page sizing and per-character source/alpha metadata. Its JSON layout is exposed through the C ABI with a size-query/output-buffer contract. The C ABI also exposes bitmap and animation-manifest validation entry points. Pixel decoding and GPU uploads remain the Android host's responsibility.
 - Import of the original base catalogue and its five ordered preservation patches: 470 building definitions and 429 unit definitions.
 - Versioned native world saves with structural, overlap, bounds, and resource validation.
 - A standard-library asset inventory tool that records hashes and SWF compression/version/frame metadata.
