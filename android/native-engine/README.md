@@ -17,6 +17,7 @@ native model can import/export the required data safely.
 - Renderer-neutral scene extraction with stable depth ordering and sprite keys.
 - Isometric camera projection, pan/zoom handling, conservative viewport culling, sprite-size validation, and stable draw-command ordering for the future OpenGL ES host.
 - A documented C ABI (`include/social_wars_native_engine.h`) for protocol negotiation and validated camera projection; it does not yet create an Android surface or issue OpenGL calls.
+- A native Rust manifest loader that validates bitmap IDs, dimensions, provenance hashes, alpha references, and safe relative asset paths before the renderer consumes them.
 - Import of the original base catalogue and its five ordered preservation patches: 470 building definitions and 429 unit definitions.
 - Versioned native world saves with structural, overlap, bounds, and resource validation.
 - A standard-library asset inventory tool that records hashes and SWF compression/version/frame metadata.
@@ -70,6 +71,7 @@ This is a domain/simulation layer, not yet a playable renderer or Android applic
 - [x] SWF timeline/tag structural inspection and synthetic parser tests.
 - [x] Bounded SWF bitmap extraction for FWS/CWS/ZWS, JPEG and lossless formats, with provenance manifests.
 - [x] Initial non-executing animation timeline and placement extraction.
+- [x] Native validation and character-ID indexing for extracted bitmap manifests.
 - [ ] Complete asset inventory and SWF-to-native asset conversion pipeline (remaining: JPEG table repair, bitmap alpha compositing, PlaceObject3/clip-action coverage, vector-shape conversion, fonts/audio, atlas packing).
 - [ ] Isometric/camera projection and OpenGL ES 2 renderer.
 - [ ] Animation timeline, sprite atlas, and audio mixer.
