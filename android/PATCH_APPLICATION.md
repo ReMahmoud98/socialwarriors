@@ -31,13 +31,17 @@ From `workspace/`:
 ```sh
 git clone https://github.com/ruffle-rs/ruffle.git ruffle
 git clone https://github.com/ruffle-rs/ruffle-android.git ruffle-android
+git -C ruffle checkout 7f5e5ae9a3e836332162c618a87abff5f8b6d1aa
+git -C ruffle apply ../socialwarriors/android/ruffle-loader-first-frame-timing.patch
 git -C ruffle apply ../socialwarriors/android/ruffle-offline-network.patch
 git -C ruffle-android apply ../socialwarriors/android/ruffle-android-socialwars.patch
 ```
 
-The Android patch points Cargo at the sibling Ruffle checkout and this repository's
-`android/offline-core` crate. Do not remove or rename any of the three sibling directories
-without updating the Cargo paths.
+The Loader timing patch is a candidate port of the two core source changes in draft Ruffle PR
+#25376. It must be applied to the pinned Ruffle commit shown above; it is not yet compile- or
+runtime-validated. The Android patch points Cargo at the sibling Ruffle checkout and this
+repository's `android/offline-core` crate. Do not remove or rename any of the three sibling
+directories without updating the Cargo paths.
 
 ## Package the game data
 
