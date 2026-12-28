@@ -1,5 +1,7 @@
 #include <jni.h>
 #include <cstdint>
+#include <cstddef>
+#include <new>
 #include "social_wars_native_engine.h"
 
 extern "C" JNIEXPORT jint JNICALL
