@@ -11,6 +11,7 @@ import argparse
 import hashlib
 import json
 import re
+import shutil
 from pathlib import Path
 from typing import Any
 
@@ -40,11 +41,11 @@ def extract_batch(source_root: Path, output_root: Path, max_files: int,
         if len(records) >= max_files:
             break
         size = source.stat().st_size
-        if size > min(max_source_bytes, MAX_SOURCE_BYTES):
-            records.append({"source": source.relative_to(source_root).as_posix(),
-                            "status": "skipped", "reason": "source-size-limit", "bytes": size})
-            continue
         relative = source.relative_to(source_root).as_posix()
+        if size > min(max_source_bytes, MAX_SOURCE_BYTES):
+            records.append({"source": relative, "status": "skipped",
+                            "reason": "source-size-limit", "bytes": size})
+            continue
         key = source_key(relative)
         destination = output_root / key
         try:
@@ -73,7 +74,6 @@ def extract_batch(source_root: Path, output_root: Path, max_files: int,
                 "output_bytes": produced,
             })
         except (OSError, ExtractError, TimelineError, ValueError) as exc:
-            import shutil
             shutil.rmtree(destination, ignore_errors=True)
             records.append({"source": relative, "namespace": key, "status": "error",
                             "reason": str(exc)[:500]})
