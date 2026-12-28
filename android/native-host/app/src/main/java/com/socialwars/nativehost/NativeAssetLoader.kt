@@ -84,6 +84,7 @@ internal object NativeAssetLoader {
                 if (totalAtlasPixels + pagePixels > MAX_TOTAL_ATLAS_PIXELS) return null
                 totalAtlasPixels += pagePixels
                 val atlasBitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+                pages.add(atlasBitmap)
                 val canvas = Canvas(atlasBitmap)
                 val paint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.DITHER_FLAG)
                 val entries = page.getJSONArray("regions")
@@ -140,7 +141,6 @@ internal object NativeAssetLoader {
                     decoded.recycle()
                     regions[id] = AtlasSpriteRegion(id, pageIndex, x, y, regionWidth, regionHeight, width, height)
                 }
-                pages.add(atlasBitmap)
             }
             completed = true
             LoadedTextureAtlas(pages, regions)
