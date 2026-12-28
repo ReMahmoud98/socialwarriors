@@ -12,6 +12,7 @@ pub mod catalog;
 pub mod ffi;
 pub mod render;
 pub mod save;
+pub mod timeline;
 pub use catalog::{CatalogError, NativeCatalog};
 pub use save::{decode as decode_save, encode as encode_save, SaveError};
 
