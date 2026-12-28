@@ -1,0 +1,150 @@
+package com.socialwars.nativehost
+
+import org.json.JSONArray
+import org.json.JSONObject
+import kotlin.math.max
+
+internal data class TimelineAffine(
+    val a: Double = 1.0,
+    val b: Double = 0.0,
+    val c: Double = 0.0,
+    val d: Double = 1.0,
+    val tx: Double = 0.0,
+    val ty: Double = 0.0
+) {
+    fun then(child: TimelineAffine): TimelineAffine = TimelineAffine(
+        a = a * child.a + c * child.b,
+        b = b * child.a + d * child.b,
+        c = a * child.c + c * child.d,
+        d = b * child.c + d * child.d,
+        tx = a * child.tx + c * child.ty + tx,
+        ty = b * child.tx + d * child.ty + ty
+    )
+
+    fun point(x: Double, y: Double): Pair<Double, Double> =
+        Pair(a * x + c * y + tx, b * x + d * y + ty)
+}
+
+internal data class TimelineBitmapInstance(
+    val characterId: Int,
+    val transform: TimelineAffine
+)
+
+/**
+ * Plays the imported, non-ActionScript SWF display list.
+ * Sprite timelines are evaluated independently and loop at their declared frame count.
+ */
+internal class NativeTimelinePlayer private constructor(
+    private val root: JSONObject,
+    private val sprites: Map<Int, JSONObject>,
+    private val frameRate: Double
+) {
+    private val rootFrameCount = root.optInt("frame_count", 0)
+
+    fun frameAt(elapsedNanos: Long): List<TimelineBitmapInstance> {
+        if (rootFrameCount <= 0) return emptyList()
+        val seconds = max(0L, elapsedNanos) / 1_000_000_000.0
+        val frame = ((seconds * frameRate).toLong() % rootFrameCount).toInt() + 1
+        val output = ArrayList<TimelineBitmapInstance>()
+        collect(root, frame, TimelineAffine(), output, 0)
+        return output
+    }
+
+    private data class DisplayEntry(val characterId: Int?, val transform: TimelineAffine)
+
+    private fun collect(
+        timeline: JSONObject,
+        targetFrame: Int,
+        parent: TimelineAffine,
+        output: MutableList<TimelineBitmapInstance>,
+        recursionDepth: Int
+    ) {
+        if (recursionDepth >= MAX_RECURSION) return
+        val frames = timeline.optJSONArray("frames") ?: return
+        if (frames.length() == 0) return
+        val frameLimit = targetFrame.coerceIn(1, frames.length())
+        val display = sortedMapOf<Int, DisplayEntry>()
+
+        for (frameIndex in 0 until frameLimit) {
+            val events = frames.optJSONObject(frameIndex)?.optJSONArray("events") ?: continue
+            for (eventIndex in 0 until events.length()) {
+                val event = events.optJSONObject(eventIndex) ?: continue
+                val depth = event.optInt("depth", -1)
+                if (depth < 0) continue
+                when (event.optString("type")) {
+                    "remove" -> display.remove(depth)
+                    "place" -> {
+                        val previous = display[depth]
+                        val characterId = if (event.has("character_id") && !event.isNull("character_id")) {
+                            event.optInt("character_id", -1).takeIf { it >= 0 }
+                        } else previous?.characterId
+                        val local = if (event.has("matrix")) {
+                            parseMatrix(event.optJSONObject("matrix"))
+                        } else previous?.transform ?: TimelineAffine()
+                        display[depth] = DisplayEntry(characterId, local)
+                    }
+                }
+            }
+        }
+
+        for (entry in display.values) {
+            val id = entry.characterId ?: continue
+            val combined = parent.then(entry.transform)
+            val child = sprites[id]
+            if (child != null) {
+                val count = child.optInt("frame_count", 0)
+                if (count > 0) {
+                    val childFrame = ((targetFrame - 1) % count) + 1
+                    collect(child, childFrame, combined, output, recursionDepth + 1)
+                }
+            } else {
+                output.add(TimelineBitmapInstance(id, combined))
+            }
+        }
+    }
+
+    private fun parseMatrix(matrix: JSONObject?): TimelineAffine {
+        if (matrix == null) return TimelineAffine()
+        return TimelineAffine(
+            a = matrix.optDouble("scale_x", 1.0),
+            b = matrix.optDouble("rotate_skew_1", 0.0),
+            c = matrix.optDouble("rotate_skew_0", 0.0),
+            d = matrix.optDouble("scale_y", 1.0),
+            tx = matrix.optDouble("translate_x_twips", 0.0),
+            ty = matrix.optDouble("translate_y_twips", 0.0)
+        )
+    }
+
+    companion object {
+        private const val MAX_RECURSION = 32
+        private const val MAX_TIMELINE_BYTES = 32 * 1024 * 1024
+
+        fun load(assets: android.content.res.AssetManager): NativeTimelinePlayer? {
+            val bytes = try {
+                assets.open("socialwars/timelines/avenger_mech.json").use { input ->
+                    val data = input.readBytes()
+                    if (data.isEmpty() || data.size > MAX_TIMELINE_BYTES) return null
+                    data
+                }
+            } catch (_: Exception) {
+                return null
+            }
+            if (NativeBridge.validateTimelineManifest(bytes) != 0) return null
+            return try {
+                val manifest = JSONObject(String(bytes, Charsets.UTF_8))
+                val root = manifest.getJSONObject("root_timeline")
+                val spriteArray = manifest.getJSONArray("sprites")
+                val sprites = HashMap<Int, JSONObject>(spriteArray.length())
+                for (index in 0 until spriteArray.length()) {
+                    val sprite = spriteArray.getJSONObject(index)
+                    val id = sprite.getInt("sprite_id")
+                    if (sprites.put(id, sprite) != null) return null
+                }
+                val rate = manifest.optDouble("frame_rate", 24.0).coerceIn(1.0, 120.0)
+                NativeTimelinePlayer(root, sprites, rate)
+            } catch (_: Exception) {
+                null
+            }
+        }
+    }
+}
