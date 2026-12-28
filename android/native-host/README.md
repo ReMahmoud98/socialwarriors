@@ -47,3 +47,22 @@ approval.
 
 No original game data is copied into this host module yet. The historical asset collection remains
 outside the APK until the native asset package and texture pipeline are ready.
+
+## Expanded SWF source catalog
+
+The optional `extractSwfCatalog` Gradle task indexes a bounded batch of sprite SWFs
+without executing ActionScript. Each source is written to a distinct namespace derived
+from its relative path and a SHA-256 prefix; this is required because SWF character IDs
+are local to each file and commonly collide. The task writes under
+`app/build/generated/socialwars-swf-catalog` and is intentionally not a dependency
+of `preBuild`, so it does not inflate the Android host build or package unreviewed assets.
+
+Run it from this directory when a source-asset extraction pass is desired:
+
+```sh
+gradle :app:extractSwfCatalog
+```
+
+The default pass is capped at 24 source files, 32 MiB per input, and 512 MiB of
+aggregate extracted output. The generated `catalog.json` records successful,
+skipped, and failed sources, source hashes, bitmap counts, and nested-sprite counts.
