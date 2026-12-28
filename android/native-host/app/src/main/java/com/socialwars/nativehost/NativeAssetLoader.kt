@@ -13,7 +13,9 @@ internal data class AtlasSpriteRegion(
     val x: Int,
     val y: Int,
     val width: Int,
-    val height: Int
+    val height: Int,
+    val pageWidth: Int,
+    val pageHeight: Int
 )
 
 internal data class LoadedTextureAtlas(
@@ -130,7 +132,7 @@ internal object NativeAssetLoader {
                     }
                     canvas.drawBitmap(decoded, x.toFloat(), y.toFloat(), paint)
                     decoded.recycle()
-                    regions[id] = AtlasSpriteRegion(id, pageIndex, x, y, regionWidth, regionHeight)
+                    regions[id] = AtlasSpriteRegion(id, pageIndex, x, y, regionWidth, regionHeight, width, height)
                 }
                 pages.add(atlasBitmap)
             }
