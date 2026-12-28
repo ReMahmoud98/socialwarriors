@@ -65,7 +65,9 @@ jobs:
 
       - name: Apply Social Wars Ruffle integration patches
         run: |
-          (cd ruffle && patch --batch --forward -p1 --fuzz=5 < ../socialwarriors/android/ruffle-loader-first-frame-timing.patch)
+          python socialwarriors/android/tools/apply_unified_patch.py \
+            --root ruffle \
+            --patch socialwarriors/android/ruffle-loader-first-frame-timing.patch
           git -C ruffle apply ../socialwarriors/android/ruffle-offline-network.patch
           git -C ruffle-android apply ../socialwarriors/android/ruffle-android-socialwars.patch
 
