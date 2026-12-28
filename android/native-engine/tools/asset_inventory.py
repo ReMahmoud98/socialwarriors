@@ -7,37 +7,47 @@ import argparse
 import hashlib
 import json
 import struct
+import zlib
 from pathlib import Path
 from typing import Any
 
 
 def swf_header(path: Path) -> dict[str, Any]:
     with path.open("rb") as stream:
-        header = stream.read(16)
-    if len(header) < 8:
+        raw = stream.read(64 * 1024)
+    if len(raw) < 8:
         return {"valid_header": False}
-    signature = header[:3].decode("ascii", errors="replace")
+    signature = raw[:3].decode("ascii", errors="replace")
     if signature not in {"FWS", "CWS", "ZWS"}:
         return {"valid_header": False}
-    declared_length = struct.unpack("<I", header[4:8])[0]
+    declared_length = struct.unpack("<I", raw[4:8])[0]
     details: dict[str, Any] = {
         "valid_header": True,
         "compression": {"FWS": "none", "CWS": "zlib", "ZWS": "lzma"}[signature],
-        "version": header[3],
+        "version": raw[3],
         "declared_uncompressed_bytes": declared_length,
     }
-    # RECT begins at byte 8. Its first five bits specify the width of each signed
-    # coordinate; the complete RECT length is ceil((5 + 4*N*2) / 8).
-    if len(header) >= 9:
-        nbits = header[8] >> 3
-        rect_bytes = (5 + 4 * nbits * 2 + 7) // 8
-        frame_offset = 8 + rect_bytes
-        if len(header) >= frame_offset + 4:
-            frame_rate_raw, frame_count = struct.unpack_from("<HH", header, frame_offset)
-            details["frame_rate"] = round(frame_rate_raw / 256.0, 3)
-            details["frame_count"] = frame_count
+    if signature == "FWS":
+        body = raw[8:]
+    elif signature == "CWS":
+        try:
+            body = zlib.decompressobj().decompress(raw[8:])
+        except zlib.error:
+            return details
+    else:
+        # ZWS has an LZMA-specific length/properties header. Leave its timeline
+        # metadata unset until the dedicated LZMA asset decoder is implemented.
+        return details
+    if not body:
+        return details
+    nbits = body[0] >> 3
+    rect_bytes = (5 + 4 * nbits * 2 + 7) // 8
+    frame_offset = rect_bytes
+    if len(body) >= frame_offset + 4:
+        frame_rate_raw, frame_count = struct.unpack_from("<HH", body, frame_offset)
+        details["frame_rate"] = round(frame_rate_raw / 256.0, 3)
+        details["frame_count"] = frame_count
     return details
-
 
 def digest(path: Path) -> str:
     value = hashlib.sha256()
