@@ -16,7 +16,8 @@ profiles and saves, bundled campaign/NPC villages, and no Facebook or remote gam
   inventory, collections, rewards, training queues, magic, campaign progress, and battle/quest
   losses.
 - A local legacy-API router for game config, player info, command batches, status/sync stubs,
-  local quest/NPC data, and original asset URLs.
+  local quest/NPC data, and original asset URLs. Every own-profile lookup path strips hosted
+  avatar/profile URLs so legacy Flash screens cannot trigger external profile-image requests.
 - An optional HTTP listener that binds only to `127.0.0.1`, uses a per-session key, caps request
   sizes/concurrency, and never acts as a proxy to another server.
 - A source data loader (`GamePackage`) that wires the original catalogue, local saves, local

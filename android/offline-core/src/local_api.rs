@@ -280,7 +280,13 @@ impl OfflineApi {
                 Err(_) => return ApiResponse::text(500, "Game state lock is unavailable"),
             };
             let root = game.save().as_value();
-            let player_info = root.get("playerInfo").cloned().unwrap_or(Value::Null);
+            // Keep every own-profile response offline-safe, including the legacy
+            // user=USERID lookup path used by some Flash screens. The default
+            // player-info path and NPC path already strip hosted avatar URLs.
+            let player_info = root
+                .get("playerInfo")
+                .map(local_player_info)
+                .unwrap_or(Value::Null);
             let private_state = root.get("privateState").cloned().unwrap_or(Value::Null);
             let map = root
                 .get("maps")
@@ -486,5 +492,31 @@ fn hex_value(value: u8) -> Result<u8, String> {
         b'a'..=b'f' => Ok(value - b'a' + 10),
         b'A'..=b'F' => Ok(value - b'A' + 10),
         _ => Err("Malformed percent-escape in form body".to_owned()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::local_player_info;
+    use serde_json::json;
+
+    #[test]
+    fn local_player_info_removes_hosted_profile_urls_on_every_lookup_path() {
+        let player = json!({
+            "name": "Offline Empire",
+            "pic": "https://example.invalid/pic.jpg",
+            "pic_square": "https://example.invalid/square.jpg",
+            "picture": "https://example.invalid/picture.jpg",
+            "avatar": "https://example.invalid/avatar.png",
+            "profile_url": "https://example.invalid/profile",
+            "level": 12
+        });
+
+        let sanitized = local_player_info(&player);
+        assert_eq!(sanitized["name"], "Offline Empire");
+        assert_eq!(sanitized["level"], 12);
+        for field in ["pic", "pic_square", "picture", "avatar", "profile_url"] {
+            assert_eq!(sanitized[field], "");
+        }
     }
 }
