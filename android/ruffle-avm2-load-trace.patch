@@ -94,23 +94,35 @@ diff --git a/core/src/loader.rs b/core/src/loader.rs
 +        }
  
          player.lock().unwrap().update(|uc| {
-@@ -2152,6 +2175,11 @@
-             let constructor_errored = dobj
-                 .as_movie_clip()
-                 .is_some_and(|m| m.avm2_constructor_failed());
-+            tracing::info!(target: "ruffle", status, redirected, constructor_errored,
-+                "AVM2 Loader movie completion reached");
+@@ -2298,6 +2298,11 @@
+     ) {
++        tracing::info!(target: "ruffle", "AVM2 Loader deferred first frame started");
+         mc.enter_frame(uc);
++        tracing::info!(target: "ruffle", "AVM2 Loader deferred enterFrame completed");
+         mc.construct_frame(uc);
++        tracing::info!(target: "ruffle", "AVM2 Loader deferred constructFrame completed");
+         Self::insert_into_loader(uc, loader_info, mc.into(), mc.movie());
+     }
  
-             if !constructor_errored {
-@@ -2173,6 +2201,8 @@
-                 loader_info.set_expose_content();
+@@ -2325,6 +2330,8 @@
+         let constructor_errored = dobj
+             .as_movie_clip()
+             .is_some_and(|m| m.avm2_constructor_failed());
++        tracing::info!(target: "ruffle", constructor_errored,
++            "AVM2 Loader deferred movie insertion reached");
  
-+                tracing::info!(target: "ruffle", "AVM2 Loader inserting loaded child");
-                 loader.insert_at_index(uc, dobj, 0);
-+                tracing::info!(target: "ruffle", "AVM2 Loader loaded child inserted");
+         if !constructor_errored {
+             loader_info.set_expose_content();
  
-                 if !movie.unwrap().is_action_script_3() {
-                     loader.insert_child_into_depth_list(uc, LOADER_INSERTED_AVM1_DEPTH, dobj);
+@@ -2339,7 +2346,9 @@
+             // frame constructor will see 'this.parent == null' and 'this.stage == null'
+             // when we add the movie as a child of the loader.
++            tracing::info!(target: "ruffle", "AVM2 Loader inserting deferred child");
+             loader.insert_at_index(uc, dobj, 0);
++            tracing::info!(target: "ruffle", "AVM2 Loader deferred child inserted");
+ 
+             if !movie.is_action_script_3() {
+                 loader.insert_child_into_depth_list(uc, LOADER_INSERTED_AVM1_DEPTH, dobj);
 @@ -2240,6 +2270,9 @@
          swf_url: String,
      ) -> Result<(), Error> {
