@@ -282,7 +282,7 @@ def extract_bytes(raw: bytes, output: Path, source_name: str = "input.swf") -> d
     for code, payload, depth in _tags(body, rect + 4):
         if code not in {20, 21, 35, 36, 90}:
             continue
-        if code == 36:
+        if code in {20, 36}:
             char_id, width, height, rgba = _lossless_png(payload, code)
             name = f"character_{char_id:05d}.png"
             _write_png(output / name, width, height, rgba)
