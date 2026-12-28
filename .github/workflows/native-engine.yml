@@ -45,6 +45,7 @@ jobs:
       - name: Extract a real original building sprite
         run: |
           python3 android/native-engine/tools/swf_extract_bitmaps.py assets/sprites/0001_house_1_m.swf --output "$RUNNER_TEMP/social-wars-house"
+          python3 android/native-engine/tools/swf_timeline.py assets/sprites/0001_house_1_m.swf --output "$RUNNER_TEMP/social-wars-house/timeline.json"
           python3 -c 'import json, pathlib; p=pathlib.Path("'"$RUNNER_TEMP"'/social-wars-house/manifest.json"); m=json.loads(p.read_text()); print("Original SWF bitmap records:", m["bitmap_count"]); print("Source SHA-256:", m["source_sha256"])'
           python3 android/native-engine/tools/swf_inspect.py assets/sprites/0001_house_1_m.swf --summary-only
       - name: Run native simulation tests
