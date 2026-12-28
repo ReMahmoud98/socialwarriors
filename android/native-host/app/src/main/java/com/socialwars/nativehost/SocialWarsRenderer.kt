@@ -1,5 +1,6 @@
 package com.socialwars.nativehost
 
+import android.content.Context
 import android.opengl.GLES20
 import android.opengl.GLSurfaceView
 import java.nio.ByteBuffer
@@ -10,7 +11,25 @@ import javax.microedition.khronos.opengles.GL10
 import kotlin.math.max
 import kotlin.math.min
 
-internal class SocialWarsRenderer : GLSurfaceView.Renderer {
+internal class SocialWarsRenderer(private val context: Context) : GLSurfaceView.Renderer {
+    private val textureVertexShader = """
+        attribute vec2 aPosition;
+        attribute vec2 aTexCoord;
+        varying vec2 vTexCoord;
+        void main() { gl_Position = vec4(aPosition, 0.0, 1.0); vTexCoord = aTexCoord; }
+    """.trimIndent()
+    private val textureFragmentShader = """
+        precision mediump float;
+        varying vec2 vTexCoord;
+        uniform sampler2D uTexture;
+        void main() { gl_FragColor = texture2D(uTexture, vTexCoord); }
+    """.trimIndent()
+    private var textureProgram = 0
+    private var texturePositionHandle = 0
+    private var textureCoordHandle = 0
+    private var textureSamplerHandle = 0
+    private var atlasTextures = IntArray(0)
+    private var atlasRegions: List<AtlasSpriteRegion> = emptyList()
     private val vertexShader = """
         attribute vec2 aPosition;
         attribute vec4 aColor;
@@ -50,6 +69,22 @@ internal class SocialWarsRenderer : GLSurfaceView.Renderer {
         }
         positionHandle = GLES20.glGetAttribLocation(program, "aPosition")
         colorHandle = GLES20.glGetAttribLocation(program, "aColor")
+        textureProgram = GLES20.glCreateProgram().also {
+            val vertex = compile(GLES20.GL_VERTEX_SHADER, textureVertexShader)
+            val fragment = compile(GLES20.GL_FRAGMENT_SHADER, textureFragmentShader)
+            GLES20.glAttachShader(it, vertex)
+            GLES20.glAttachShader(it, fragment)
+            GLES20.glLinkProgram(it)
+            val status = IntArray(1)
+            GLES20.glGetProgramiv(it, GLES20.GL_LINK_STATUS, status, 0)
+            check(status[0] == GLES20.GL_TRUE) { GLES20.glGetProgramInfoLog(it) }
+            GLES20.glDeleteShader(vertex)
+            GLES20.glDeleteShader(fragment)
+        }
+        texturePositionHandle = GLES20.glGetAttribLocation(textureProgram, "aPosition")
+        textureCoordHandle = GLES20.glGetAttribLocation(textureProgram, "aTexCoord")
+        textureSamplerHandle = GLES20.glGetUniformLocation(textureProgram, "uTexture")
+        loadTextureAtlas()
     }
 
     override fun onSurfaceChanged(gl: GL10?, w: Int, h: Int) {
@@ -90,9 +125,15 @@ internal class SocialWarsRenderer : GLSurfaceView.Renderer {
             line(vertices, p2, p3, edge); line(vertices, p3, p0, edge)
         }
 
-        // Temporary native-preview markers; real extracted sprites replace these in the asset pass.
-        marker(vertices, 3f, 3f, 0.48f, 0.67f, 0.72f)
-        marker(vertices, 8f, 5f, 0.78f, 0.48f, 0.24f)
+        // Prefer actual SWF-extracted bitmap sprites when the asset package is present.
+        if (atlasTextures.isNotEmpty() && atlasRegions.isNotEmpty()) {
+            atlasRegions.take(2).forEachIndexed { index, region ->
+                drawAtlasSprite(region, if (index == 0) 3f else 8f, if (index == 0) 3f else 5f)
+            }
+        } else {
+            marker(vertices, 3f, 3f, 0.48f, 0.67f, 0.72f)
+            marker(vertices, 8f, 5f, 0.78f, 0.48f, 0.24f)
+        }
 
         val packed = vertices.toFloatArray()
         val positionData = FloatArray(packed.size / 6 * 2)
@@ -118,6 +159,63 @@ internal class SocialWarsRenderer : GLSurfaceView.Renderer {
         GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, positionData.size / 2)
         GLES20.glDisableVertexAttribArray(positionHandle)
         GLES20.glDisableVertexAttribArray(colorHandle)
+    }
+
+
+    private fun loadTextureAtlas() {
+        val loaded = NativeAssetLoader.load(context.assets) ?: return
+        val generated = IntArray(loaded.pages.size)
+        GLES20.glGenTextures(generated.size, generated, 0)
+        for (i in loaded.pages.indices) {
+            val bitmap = loaded.pages[i]
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, generated[i])
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
+            android.opengl.GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, bitmap, 0)
+            bitmap.recycle()
+        }
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
+        atlasTextures = generated
+        atlasRegions = loaded.regions.values.sortedBy { it.characterId }
+    }
+
+    private fun drawAtlasSprite(region: AtlasSpriteRegion, worldX: Float, worldY: Float) {
+        if (region.pageIndex !in atlasTextures.indices) return
+        val anchor = project(worldX, worldY) ?: return
+        val scale = zoom.coerceIn(0.55f, 2.5f) * 0.42f
+        val spriteWidth = (region.width * scale / width * 2f).coerceAtMost(1.5f)
+        val spriteHeight = (region.height * scale / height * 2f).coerceAtMost(1.5f)
+        val left = anchor[0] - spriteWidth / 2f
+        val right = anchor[0] + spriteWidth / 2f
+        val bottom = anchor[1]
+        val top = bottom + spriteHeight
+        val vertices = floatBuffer(floatArrayOf(
+            left, top, 0f, 0f,
+            left, bottom, 0f, 1f,
+            right, bottom, 1f, 1f,
+            left, top, 0f, 0f,
+            right, bottom, 1f, 1f,
+            right, top, 1f, 0f
+        ))
+        GLES20.glUseProgram(textureProgram)
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, atlasTextures[region.pageIndex])
+        GLES20.glUniform1i(textureSamplerHandle, 0)
+        GLES20.glEnable(GLES20.GL_BLEND)
+        GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
+        GLES20.glEnableVertexAttribArray(texturePositionHandle)
+        GLES20.glEnableVertexAttribArray(textureCoordHandle)
+        vertices.position(0)
+        GLES20.glVertexAttribPointer(texturePositionHandle, 2, GLES20.GL_FLOAT, false, 16, vertices)
+        vertices.position(2)
+        GLES20.glVertexAttribPointer(textureCoordHandle, 2, GLES20.GL_FLOAT, false, 16, vertices)
+        GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, 6)
+        GLES20.glDisableVertexAttribArray(texturePositionHandle)
+        GLES20.glDisableVertexAttribArray(textureCoordHandle)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
+        GLES20.glDisable(GLES20.GL_BLEND)
     }
 
     fun panBy(dx: Float, dy: Float) {
