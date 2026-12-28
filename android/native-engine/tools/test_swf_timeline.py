@@ -42,7 +42,7 @@ class TimelineExtractionTests(unittest.TestCase):
         self.assertEqual(frame["events"][0]["depth"], 4)
 
     def test_extracts_place_object_matrix(self):
-        placement = bytes([0x06]) + struct.pack("<HH", 3, 88) + b"\\x00"
+        placement = bytes([0x06]) + struct.pack("<HH", 3, 88) + b"\x00"
         result = extract_timeline(movie(tag(26, placement) + tag(1) + tag(0)))
         event = result["root_timeline"]["frames"][0]["events"][0]
         self.assertEqual(event["character_id"], 88)
