@@ -73,7 +73,8 @@ internal class NativeTimelinePlayer private constructor(
         val characterId: Int?,
         val transform: TimelineAffine,
         val colorTransform: TimelineColorTransform,
-        val visible: Boolean
+        val visible: Boolean,
+        val startFrame: Int
     )
 
     private fun collect(
@@ -114,7 +115,8 @@ internal class NativeTimelinePlayer private constructor(
                         val visible = if (event.has("visible")) {
                             event.optBoolean("visible", true)
                         } else retained?.visible ?: true
-                        display[depth] = DisplayEntry(characterId, local, color, visible)
+                        val startFrame = retained?.startFrame ?: (frameIndex + 1)
+                        display[depth] = DisplayEntry(characterId, local, color, visible, startFrame)
                     }
                 }
             }
@@ -129,7 +131,9 @@ internal class NativeTimelinePlayer private constructor(
             if (child != null) {
                 val count = child.optInt("frame_count", 0)
                 if (count > 0) {
-                    val childFrame = ((targetFrame - 1) % count) + 1
+                    // A nested sprite starts its own playback clock when it is placed.
+                    // Move-only updates retain that start frame; replacement placements reset it.
+                    val childFrame = ((max(0, targetFrame - entry.startFrame) % count) + 1)
                     collect(child, childFrame, combined, output, recursionDepth + 1, combinedColor)
                 }
             } else {
