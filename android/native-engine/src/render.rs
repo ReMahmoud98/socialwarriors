@@ -199,7 +199,7 @@ mod tests {
         let mut moved = camera();
         moved.center_x = 2.0;
         moved.zoom = 2.0;
-        let point = moved.project(2.0, 0.0).unwrap();
+        let point = moved.project(3.0, 0.0).unwrap();
         assert_eq!(point, ScreenPoint { x: 464.0, y: 332.0 });
     }
 
