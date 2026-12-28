@@ -13,8 +13,11 @@ native model can import/export the required data safely.
 - Strongly typed world, grid, resource, building, and unit models.
 - Deterministic instance IDs and simulation ticks.
 - Bounds, occupied-cell, and resource checks for building placement.
-- Unit spawning and a deterministic building damage resolver.
+- Unit spawning, deterministic building damage resolution, and bounded A* pathfinding around building footprints.
 - Renderer-neutral scene extraction with stable depth ordering and sprite keys.
+- Import of the original base catalogue and its five ordered preservation patches: 470 building definitions and 429 unit definitions.
+- Versioned native world saves with structural, overlap, bounds, and resource validation.
+- A standard-library asset inventory tool that records hashes and SWF compression/version/frame metadata.
 
 This is a domain/simulation layer, not yet a playable renderer or Android application.
 
@@ -51,6 +54,9 @@ This is a domain/simulation layer, not yet a playable renderer or Android applic
 - [x] Native simulation data model and first world operations.
 - [x] Building placement validation and resource accounting.
 - [x] First deterministic combat primitive and render-scene extraction.
+- [x] Original catalogue and ordered patch import.
+- [x] Deterministic A* pathfinding and versioned native saves.
+- [x] Initial source asset inventory tool.
 - [ ] Asset inventory and SWF-to-native asset conversion pipeline.
 - [ ] Isometric/camera projection and OpenGL ES 2 renderer.
 - [ ] Animation timeline, sprite atlas, and audio mixer.
