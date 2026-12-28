@@ -203,7 +203,10 @@ mod tests {
         }"#;
         assert_eq!(unsafe { sw_native_asset_manifest_validate(bitmap.as_ptr(), bitmap.len()) }, 0);
         assert_eq!(unsafe { sw_native_asset_manifest_validate(std::ptr::null(), 0) }, -1);
-        assert_eq!(unsafe { sw_native_asset_manifest_validate(b"{}".as_ptr(), 2) }, -3);
+        assert_eq!(unsafe { sw_native_asset_manifest_validate(b"{}".as_ptr(), 2) }, -2);
+        let invalid_bitmap = bitmap.iter().copied().collect::<Vec<_>>();
+        let invalid_bitmap = String::from_utf8(invalid_bitmap).unwrap().replace("\"schema_version\":1", "\"schema_version\":99");
+        assert_eq!(unsafe { sw_native_asset_manifest_validate(invalid_bitmap.as_ptr(), invalid_bitmap.len()) }, -3);
 
         let timeline = br#"{
             "schema_version":1,"source":"asset.swf",
@@ -214,7 +217,9 @@ mod tests {
         }"#;
         assert_eq!(unsafe { sw_native_timeline_manifest_validate(timeline.as_ptr(), timeline.len()) }, 0);
         assert_eq!(unsafe { sw_native_timeline_manifest_validate(std::ptr::null(), 0) }, -1);
-        assert_eq!(unsafe { sw_native_timeline_manifest_validate(b"{}".as_ptr(), 2) }, -3);
+        assert_eq!(unsafe { sw_native_timeline_manifest_validate(b"{}".as_ptr(), 2) }, -2);
+        let invalid_timeline = String::from_utf8(timeline.to_vec()).unwrap().replace("\"schema_version\":1", "\"schema_version\":99");
+        assert_eq!(unsafe { sw_native_timeline_manifest_validate(invalid_timeline.as_ptr(), invalid_timeline.len()) }, -3);
     }
 
     #[test]
