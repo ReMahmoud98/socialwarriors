@@ -41,6 +41,19 @@ class TimelineExtractionTests(unittest.TestCase):
         self.assertEqual(frame["events"][0]["character_id"], 123)
         self.assertEqual(frame["events"][0]["depth"], 4)
 
+    def test_extracts_place_object_matrix(self):
+        placement = bytes([0x06]) + struct.pack("<HH", 3, 88) + b"\\x00"
+        result = extract_timeline(movie(tag(26, placement) + tag(1) + tag(0)))
+        event = result["root_timeline"]["frames"][0]["events"][0]
+        self.assertEqual(event["character_id"], 88)
+        self.assertEqual(event["matrix"]["scale_x"], 1.0)
+        self.assertEqual(event["matrix"]["translate_x_twips"], 0)
+
+    def test_rejects_unterminated_frame_label_inside_tag(self):
+        result_tags = tag(43, b"broken") + tag(1) + tag(0)
+        with self.assertRaises(TimelineError):
+            extract_timeline(movie(result_tags))
+
     def test_extracts_remove_object_events(self):
         root = tag(28, struct.pack("<H", 7)) + tag(1) + tag(0)
         result = extract_timeline(movie(root))
