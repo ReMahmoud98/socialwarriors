@@ -17,16 +17,16 @@ def tag(code, payload=b""):
 
 
 def movie(tags, compression=b"FWS"):
-    body = b"\\x00" + struct.pack("<HH", 24 * 256, 1) + tags
+    body = b"\x00" + struct.pack("<HH", 24 * 256, 1) + tags
     header = compression + bytes([10]) + struct.pack("<I", len(body) + 8)
     return header + (zlib.compress(body) if compression == b"CWS" else body)
 
 
 def tiny_jpeg():
     # A minimal SOF-bearing JPEG header sufficient for dimension parsing.
-    return (b"\\xff\\xd8\\xff\\xc0\\x00\\x0b\\x08"
-            b"\\x00\\x01\\x00\\x01\\x01\\x01\\x11\\x00"
-            b"\\xff\\xd9")
+    return (b"\xff\xd8\xff\xc0\x00\x0b\x08"
+            b"\x00\x01\x00\x01\x01\x01\x11\x00"
+            b"\xff\xd9")
 
 
 class BitmapExtractionTests(unittest.TestCase):
@@ -40,13 +40,13 @@ class BitmapExtractionTests(unittest.TestCase):
 
     def test_extracts_jpeg3_alpha_as_validated_png(self):
         jpeg = tiny_jpeg()
-        alpha = zlib.compress(b"\\x80")
+        alpha = zlib.compress(b"\x80")
         payload = struct.pack("<HI", 42, len(jpeg)) + jpeg + alpha
         with tempfile.TemporaryDirectory() as tmp:
             result = extract_bytes(movie(tag(35, payload) + tag(0)), Path(tmp), "b.swf")
             item = result["bitmaps"][0]
             self.assertTrue(item["alpha"])
-            self.assertTrue((Path(tmp) / item["alpha_payload"]).read_bytes().startswith(b"\\x89PNG"))
+            self.assertTrue((Path(tmp) / item["alpha_payload"]).read_bytes().startswith(b"\x89PNG"))
 
     def test_extracts_lossless5_to_png(self):
         # Lossless1 format 5 is XRGB; the reserved first byte is ignored.
@@ -55,7 +55,7 @@ class BitmapExtractionTests(unittest.TestCase):
             result = extract_bytes(movie(tag(20, payload) + tag(0)), Path(tmp), "c.swf")
             item = result["bitmaps"][0]
             self.assertEqual((item["width"], item["height"], item["format"]), (1, 1, "png"))
-            self.assertTrue((Path(tmp) / item["path"]).read_bytes().startswith(b"\\x89PNG"))
+            self.assertTrue((Path(tmp) / item["path"]).read_bytes().startswith(b"\x89PNG"))
 
     def test_rejects_oversized_declared_bitmap_dimensions(self):
         payload = struct.pack("<HBHH", 44, 5, 5000, 5000) + zlib.compress(b"x")
