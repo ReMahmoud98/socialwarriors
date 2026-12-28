@@ -18,10 +18,13 @@ From `workspace/`, clone the two Ruffle repositories, then apply the source patc
 git clone https://github.com/ruffle-rs/ruffle.git ruffle
 git clone https://github.com/ruffle-rs/ruffle-android.git ruffle-android
 git -C ruffle checkout 7f5e5ae9a3e836332162c618a87abff5f8b6d1aa
+git -C ruffle-android checkout 17284f045660b6a05470c62547534c35aeb5ae42
 git -C ruffle apply ../socialwarriors/android/ruffle-loader-first-frame-timing.patch
 git -C ruffle apply ../socialwarriors/android/ruffle-offline-network.patch
 git -C ruffle-android apply ../socialwarriors/android/ruffle-android-socialwars.patch
 ```
+
+The Android patch was checked against `ruffle-rs/ruffle-android` commit `17284f045660b6a05470c62547534c35aeb5ae42`; all existing-file hunk contexts matched that exact source revision. This is a static context check only, not proof that `git apply`, Cargo, or the Android app builds successfully. Pin this revision rather than following the moving default branch.
 
 The Android patch adds a Cargo `[patch]` section for the local Ruffle checkout, plus the
 `socialwarriors/android/offline-core` dependency. Keep these three directories as siblings when
