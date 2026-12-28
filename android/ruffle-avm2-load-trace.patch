@@ -80,7 +80,7 @@ diff --git a/core/src/loader.rs b/core/src/loader.rs
          let fetch = player
              .lock()
              .unwrap()
-@@ -1222,4 +1233,13 @@
+@@ -1222,4 +1236,13 @@
              .fetch(request, FetchReason::UrlLoader);
          let response = wait_for_full_response(fetch).await;
 +        match &response {
@@ -94,7 +94,7 @@ diff --git a/core/src/loader.rs b/core/src/loader.rs
 +        }
  
          player.lock().unwrap().update(|uc| {
-@@ -2152,6 +2163,11 @@
+@@ -2152,6 +2175,11 @@
              let constructor_errored = dobj
                  .as_movie_clip()
                  .is_some_and(|m| m.avm2_constructor_failed());
@@ -102,7 +102,7 @@ diff --git a/core/src/loader.rs b/core/src/loader.rs
 +                "AVM2 Loader movie completion reached");
  
              if !constructor_errored {
-@@ -2173,6 +2189,8 @@
+@@ -2173,6 +2201,8 @@
                  loader_info.set_expose_content();
  
 +                tracing::info!(target: "ruffle", "AVM2 Loader inserting loaded child");
@@ -111,7 +111,7 @@ diff --git a/core/src/loader.rs b/core/src/loader.rs
  
                  if !movie.unwrap().is_action_script_3() {
                      loader.insert_child_into_depth_list(uc, LOADER_INSERTED_AVM1_DEPTH, dobj);
-@@ -2240,6 +2258,9 @@
+@@ -2240,6 +2270,9 @@
          swf_url: String,
      ) -> Result<(), Error> {
 +        tracing::error!(target: "ruffle", swf_url = %swf_url, status, redirected,
