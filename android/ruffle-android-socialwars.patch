@@ -134,10 +134,11 @@ diff --git a/src/navigator.rs b/src/navigator.rs
 diff --git a/app/src/main/AndroidManifest.xml b/app/src/main/AndroidManifest.xml
 --- a/app/src/main/AndroidManifest.xml
 +++ b/app/src/main/AndroidManifest.xml
-@@ -6,10 +6,11 @@
+@@ -6,10 +6,12 @@
      <application
          android:allowBackup="true"
 +        android:networkSecurityConfig="@xml/socialwars_network_security_config"
++        tools:replace="android:networkSecurityConfig"
          android:dataExtractionRules="@xml/data_extraction_rules"
          android:fullBackupContent="@xml/backup_rules"
          android:icon="@mipmap/ic_launcher"
