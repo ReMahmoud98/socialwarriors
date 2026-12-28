@@ -8,7 +8,7 @@ diff --git a/Cargo.toml b/Cargo.toml
  android-activity = { version = "0.6.1", features = ["game-activity"] }
  android_logger = "0.15.1"
  
-@@ -58,3 +59,10 @@
+@@ -58,2 +59,9 @@
  [features]
  jpegxr = ["ruffle_core/jpegxr"]
 +
@@ -18,7 +18,6 @@ diff --git a/Cargo.toml b/Cargo.toml
 +ruffle_render_wgpu = { path = "../ruffle/render/wgpu" }
 +ruffle_video_software = { path = "../ruffle/video/software" }
 +ruffle_frontend_utils = { path = "../ruffle/frontend-utils" }
- 
 diff --git a/src/lib.rs b/src/lib.rs
 --- a/src/lib.rs
 +++ b/src/lib.rs
