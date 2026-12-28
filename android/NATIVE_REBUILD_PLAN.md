@@ -95,3 +95,13 @@ writes a manifest containing character IDs, dimensions, source names, and SHA-25
 The extractor supports FWS/CWS/ZWS, including bounded raw-LZMA decompression with a capped dictionary size. A real building SWF has passed through the extractor. JPEG dimensions are parsed from frame headers, not guessed.
 The output retains JPEG and alpha as separate assets; compositing and JPEG table repair remain
 follow-up work. The extractor never executes ActionScript.
+
+
+## Animation timeline extraction milestone
+
+Added `android/native-engine/tools/swf_timeline.py` to index root and nested DefineSprite
+timelines without executing ActionScript. The first version records frame boundaries, frame labels,
+PlaceObject2 character IDs/depths/matrices/color transforms, and RemoveObject2 events. It preserves
+twip-based translation values and fixed-point scale/skew values in JSON. PlaceObject3, clip-action
+execution, and advanced filter payloads remain outside this first pass. Synthetic tests cover nested
+sprite placement, removal events, labels, and malformed matrix data.
