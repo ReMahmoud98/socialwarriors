@@ -1,5 +1,6 @@
 """Synthetic tests for bounded SWF bitmap extraction."""
 import json
+import lzma
 import struct
 import tempfile
 import unittest
@@ -24,9 +25,9 @@ def movie(tags, compression=b"FWS"):
 
 def zws_movie(tags):
     body = b"\\x00" + struct.pack("<HH", 24 * 256, 1) + tags
-    filters = [{"id": __import__("lzma").FILTER_LZMA1, "dict_size": 1 << 16,
+    filters = [{"id": lzma.FILTER_LZMA1, "dict_size": 1 << 16,
                 "lc": 3, "lp": 0, "pb": 2}]
-    compressor = __import__("lzma").LZMACompressor(format=__import__("lzma").FORMAT_RAW, filters=filters)
+    compressor = lzma.LZMACompressor(format=lzma.FORMAT_RAW, filters=filters)
     compressed = compressor.compress(body) + compressor.flush()
     prop = (2 * 5 + 0) * 9 + 3
     header = b"ZWS" + bytes([10]) + struct.pack("<I", len(body) + 8)
