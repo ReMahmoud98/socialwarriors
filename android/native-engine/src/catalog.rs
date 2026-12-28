@@ -64,7 +64,7 @@ impl NativeCatalog {
                     .unwrap_or(0);
                 let definition = UnitDefinition {
                     id, name, max_health: health, damage, attack_range,
-                    move_per_tick, sprite_key,
+                    move_per_tick, cost, sprite_key,
                 };
                 if catalog.units.insert(id, definition).is_some() {
                     return Err(CatalogError::DuplicateId { id, kind: "unit" });
