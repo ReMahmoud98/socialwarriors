@@ -28,7 +28,8 @@ jobs:
             android/native-engine
             config/main.json
             config/patch
-          sparse-checkout-cone-mode: true
+            assets/sprites/0001_house_1_m.swf
+          sparse-checkout-cone-mode: false
 
       - name: Install Rust toolchain
         run: |
@@ -41,5 +42,9 @@ jobs:
       - name: Test non-executing SWF inspector
         run: python3 -m unittest discover -s android/native-engine/tools -p 'test_*.py' -v
 
+      - name: Extract a real original building sprite
+        run: |
+          python3 android/native-engine/tools/swf_extract_bitmaps.py assets/sprites/0001_house_1_m.swf --output "$RUNNER_TEMP/social-wars-house"
+          python3 -c 'import json, pathlib; p=pathlib.Path("'"$RUNNER_TEMP"'/social-wars-house/manifest.json"); m=json.loads(p.read_text()); print("Original SWF bitmap records:", m["bitmap_count"]); print("Source SHA-256:", m["source_sha256"])'
       - name: Run native simulation tests
         run: cargo test --manifest-path android/native-engine/Cargo.toml
