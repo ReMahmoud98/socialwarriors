@@ -54,7 +54,7 @@ diff --git a/core/src/loader.rs b/core/src/loader.rs
              if loader.first_frame == FirstFrame::WaitingForNextFrame {
                  loader.first_frame = FirstFrame::Ready;
 +                tracing::info!(target: "ruffle", "AVM2 Loader first frame became ready");
-@@ -514,1 +515,4 @@
+@@ -514,1 +515,5 @@
              .collect();
 +        if !handles.is_empty() {
 +            tracing::info!(target: "ruffle", ready_loaders = handles.len(),
@@ -104,11 +104,11 @@ diff --git a/core/src/loader.rs b/core/src/loader.rs
 +        }
  
          player.lock().unwrap().update(|uc| {
-@@ -2291,2 +2295,3 @@
+@@ -2291,2 +2296,3 @@
          if defer_first_frame {
              loader.first_frame = FirstFrame::WaitingForNextFrame;
 +            tracing::info!(target: "ruffle", "AVM2 Loader first frame deferred to next frame");
-@@ -2302,6 +2307,9 @@
+@@ -2302,6 +2308,9 @@
      ) {
 +        tracing::info!(target: "ruffle", "AVM2 Loader deferred first frame started");
          mc.enter_frame(uc);
@@ -118,7 +118,7 @@ diff --git a/core/src/loader.rs b/core/src/loader.rs
          Self::insert_into_loader(uc, loader_info, mc.into(), mc.movie());
      }
  
-@@ -2325,7 +2333,9 @@
+@@ -2325,7 +2334,9 @@
          let constructor_errored = dobj
              .as_movie_clip()
              .is_some_and(|m| m.avm2_constructor_failed());
@@ -128,12 +128,12 @@ diff --git a/core/src/loader.rs b/core/src/loader.rs
          if !constructor_errored {
              loader_info.set_expose_content();
  
-@@ -2338,2 +2348,4 @@
+@@ -2338,2 +2349,4 @@
              // when we add the movie as a child of the loader.
 +            tracing::info!(target: "ruffle", "AVM2 Loader inserting deferred child");
              loader.insert_at_index(uc, dobj, 0);
 +            tracing::info!(target: "ruffle", "AVM2 Loader deferred child inserted");
-@@ -2360,2 +2372,5 @@
+@@ -2360,2 +2373,5 @@
      ) -> Result<(), Error> {
 +        tracing::error!(target: "ruffle", swf_url = %swf_url, status, redirected,
 +            message = %msg, "MovieLoader reported an error");
