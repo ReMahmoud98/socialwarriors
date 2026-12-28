@@ -1,0 +1,69 @@
+# Social Wars Native Engine
+
+This is the beginning of a clean-room **gameplay/runtime implementation**, not a wrapper around a
+third-party game engine. It does not load or execute SWF bytecode and does not link Ruffle,
+Flash, Unity, Godot, or Unreal.
+
+The existing preservation client remains untouched as a reference and fallback while this engine
+is developed. The existing `offline-core` continues to own legacy save compatibility until the
+native model can import/export the required data safely.
+
+## Current foundation
+
+- Strongly typed world, grid, resource, building, and unit models.
+- Deterministic instance IDs and simulation ticks.
+- Bounds, occupied-cell, and resource checks for building placement.
+- Unit spawning and a deterministic building damage resolver.
+- Renderer-neutral scene extraction with stable depth ordering and sprite keys.
+
+This is a domain/simulation layer, not yet a playable renderer or Android application.
+
+## Target architecture
+
+1. **Native simulation (Rust):** world state, construction, resources, unit orders, movement,
+   combat, AI, campaign progression, save/load, and deterministic replay.
+2. **Asset pipeline (Rust/Python tools):** inventory original assets, inspect SWF/JPEG/audio
+   metadata, extract permitted raster/vector/audio content, build texture atlases and animation
+   clips, and retain an original-ID-to-native-ID mapping. SWF files are source containers only;
+   the new runtime will not execute them.
+3. **Native presentation:** Android OpenGL ES 2.0 baseline for ARMv7 compatibility, with an
+   optional ES 3 path. A small platform layer owns surfaces, touch, audio output, lifecycle,
+   and asset I/O; it is not a game engine.
+4. **Game UI:** native menus, HUD, building placement, unit selection, combat feedback, and
+   accessibility/scaling.
+5. **Compatibility bridge:** import legacy catalogue, village, and save data into explicit native
+   schemas. Unknown legacy fields are preserved in migration/export paths rather than discarded.
+6. **Online services (later):** account/session, authoritative server validation, matchmaking,
+   and anti-cheat. Offline play is the first milestone; online play must not trust client-reported
+   combat outcomes.
+
+## Rendering constraints
+
+- OpenGL ES 2.0 is the minimum target so the original 32-bit ARMv7 device remains supported.
+- Prefer sprite atlases, batched quads, cached geometry, and bounded texture memory.
+- Avoid loading the historical Flash client collection into the APK. The original asset plan
+  identifies the 1.5.4 gameplay set separately from historical client builds.
+- All asset imports must preserve provenance and IDs; do not silently replace original artwork
+  with unrelated placeholder art.
+
+## Milestones
+
+- [x] Native simulation data model and first world operations.
+- [x] Building placement validation and resource accounting.
+- [x] First deterministic combat primitive and render-scene extraction.
+- [ ] Asset inventory and SWF-to-native asset conversion pipeline.
+- [ ] Isometric/camera projection and OpenGL ES 2 renderer.
+- [ ] Animation timeline, sprite atlas, and audio mixer.
+- [ ] Native HUD and base editing interface.
+- [ ] Complete construction/economy/unit/combat rules.
+- [ ] Legacy save/catalogue importer.
+- [ ] Android ARMv7/ARM64 host integration.
+- [ ] Offline campaign parity and device validation.
+- [ ] Online services and server-authoritative battles.
+
+## Important limitation
+
+Original game assets can be reused only where the project has the necessary rights to do so.
+The GPL license of the preservation launcher does not automatically relicense the original Social
+Wars artwork, music, or other game content. Keep original assets separate from engine source and
+record their source and permissions.
