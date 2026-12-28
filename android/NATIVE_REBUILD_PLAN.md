@@ -25,6 +25,19 @@ Implement native gameplay incrementally. The legacy player remains available as 
 reference during development, but the eventual native APK must be able to launch and play without
 Ruffle or a Flash runtime.
 
+## Current implementation status
+
+The first independent Rust foundation is committed under `android/native-engine/`. It currently
+imports the original base catalogue plus all five preservation patches (470 buildings and 429
+units), validates placement and resources, resolves a deterministic building attack, finds
+grid paths around building footprints, emits renderer-neutral scene items, and reads/writes a
+versioned native world save. The source asset inventory tool records SWF headers and SHA-256
+hashes. Its current CI suite passes 13 tests.
+
+This is not yet a playable native game: original SWF artwork has not yet been converted into
+native texture atlases/animation clips, and there is no Android OpenGL ES host connected to the
+simulation.
+
 ## Work streams
 
 ### A. Asset conversion
