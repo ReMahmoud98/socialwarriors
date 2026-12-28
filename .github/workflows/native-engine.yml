@@ -23,6 +23,11 @@ jobs:
     steps:
       - name: Check out source
         uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            android/native-engine
+            config/main.json
+          sparse-checkout-cone-mode: true
 
       - name: Install Rust toolchain
         run: |
