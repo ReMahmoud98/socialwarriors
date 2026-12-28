@@ -1,0 +1,77 @@
+diff --git a/core/src/avm2/globals/flash/display/loader.rs b/core/src/avm2/globals/flash/display/loader.rs
+--- a/core/src/avm2/globals/flash/display/loader.rs
+@@ -71,4 +71,5 @@
+     let this = this.as_object().unwrap();
+ 
+     let url_request = args.get_object(activation, 0, "request")?;
++    tracing::info!(target: "ruffle", "AVM2 Loader.load entered");
+     let context = args.try_get_object(1);
+@@ -126,3 +127,6 @@
+     let request = request_from_url_request(activation, url_request)?;
++    let trace_url = request.url().to_string();
++    tracing::info!(target: "ruffle", url = %trace_url,
++        "AVM2 Loader.load reached request dispatch");
+ 
+     let loader_url = activation.caller_movie_or_root().url().to_string();
+diff --git a/core/src/avm2/globals/flash/net/url_loader.rs b/core/src/avm2/globals/flash/net/url_loader.rs
+--- a/core/src/avm2/globals/flash/net/url_loader.rs
+@@ -18,5 +18,6 @@
+     let this = this.as_object().unwrap();
+ 
+     let request = args.get_object(activation, 0, "request")?;
++    tracing::info!(target: "ruffle", "AVM2 URLLoader.load entered");
+ 
+     // In Flash URLLoader seems to be implemented with URLStream, in Ruffle
+@@ -36,3 +37,6 @@
+     let request = request_from_url_request(activation, url_request)?;
++    let trace_url = request.url().to_string();
++    tracing::info!(target: "ruffle", url = %trace_url,
++        "AVM2 URLLoader.load reached request dispatch");
+ 
+     let future = crate::loader::load_data_into_url_loader(
+diff --git a/core/src/loader.rs b/core/src/loader.rs
+--- a/core/src/loader.rs
+@@ -694,4 +694,6 @@
+             let request_url = request.url().to_string();
+             let resolved_url = player.lock().unwrap().navigator().resolve_url(&request_url);
++            tracing::info!(target: "ruffle", requested_url = %request_url,
++                resolved_url = ?resolved_url, "MovieLoader started SWF fetch");
+ 
+             let fetch = player.lock().unwrap().fetch(request, FetchReason::LoadSwf);
+@@ -746,3 +748,12 @@
+             let response = wait_for_full_response(fetch).await;
++            match &response {
++                Ok((body, final_url, status, redirected)) => tracing::info!(
++                    target: "ruffle", requested_url = %request_url,
++                    final_url = %final_url, status = *status, redirected = *redirected,
++                    bytes = body.len(), "MovieLoader fetch completed"),
++                Err(error) => tracing::error!(target: "ruffle",
++                    requested_url = %request_url, failed_url = %error.url,
++                    error = ?error.error, "MovieLoader fetch failed"),
++            }
+             let player = player.lock().unwrap();
+             match response {
+@@ -1216,6 +1227,9 @@
+     let target = Avm2ScriptObjectHandle::stash(uc, target);
+ 
+     Box::pin(async move {
++        let trace_url = request.url().to_string();
++        tracing::info!(target: "ruffle", url = %trace_url,
++            "URLLoader fetch started");
+         let fetch = player
+             .lock()
+             .unwrap()
+@@ -1222,4 +1233,13 @@
+             .fetch(request, FetchReason::UrlLoader);
+         let response = wait_for_full_response(fetch).await;
++        match &response {
++            Ok((body, final_url, status, redirected)) => tracing::info!(
++                target: "ruffle", requested_url = %trace_url,
++                final_url = %final_url, status = *status, redirected = *redirected,
++                bytes = body.len(), "URLLoader fetch completed"),
++            Err(error) => tracing::error!(target: "ruffle",
++                requested_url = %trace_url, failed_url = %error.url,
++                error = ?error.error, "URLLoader fetch failed"),
++        }
+ 
+         player.lock().unwrap().update(|uc| {

@@ -1,0 +1,68 @@
+# Applying the offline Android source package
+
+This package adds the Rust offline core and the integration patches. It does not include the
+large original Social Wars asset archive; the original preservation repository remains the
+source of those assets.
+
+## Add the Rust source to Social Warriors
+
+From the root of a clean clone of `ReMahmoud98/socialwarriors` on `main`:
+
+```sh
+git apply social-wars-offline-android-source.patch
+```
+
+The patch adds a new `android/` directory only. It does not create a branch or modify existing
+game files. Review the diff before committing it to `main`.
+
+## Prepare the Ruffle checkouts
+
+Use sibling folders:
+
+```text
+workspace/
+  socialwarriors/
+  ruffle/
+  ruffle-android/
+```
+
+From `workspace/`:
+
+```sh
+git clone https://github.com/ruffle-rs/ruffle.git ruffle
+git clone https://github.com/ruffle-rs/ruffle-android.git ruffle-android
+git -C ruffle apply ../socialwarriors/android/ruffle-offline-network.patch
+git -C ruffle-android apply ../socialwarriors/android/ruffle-android-socialwars.patch
+```
+
+The Android patch points Cargo at the sibling Ruffle checkout and this repository's
+`android/offline-core` crate. Do not remove or rename any of the three sibling directories
+without updating the Cargo paths.
+
+## Package the game data
+
+From `workspace/socialwarriors/`:
+
+```sh
+python3 android/tools/package_game_data.py --source . --output ../socialwars-data.zip
+mkdir -p ../ruffle-android/app/src/main/assets
+cp ../socialwars-data.zip ../ruffle-android/app/src/main/assets/socialwars-data.zip
+```
+
+The generated archive contains the required 1.5.4 assets, configuration patches, village and
+quest JSON files, and template images. Historical Flash client builds are excluded. The archive
+is copied into the Android app and extracted once to app-private storage on first launch.
+
+## Status and known blocker
+
+This package has not been compiled, tested, run in an emulator, or built into an APK. The public
+Ruffle issue for Social Wars 1.5.4 remains open and reports a stall at "Loading empire buildings"
+before sprite SWFs are requested:
+
+https://github.com/ruffle-rs/ruffle/issues/24594
+
+Resolve that runtime compatibility issue before considering the game playable or publishing an
+APK. The local Rust API is prepared to serve those sprite requests, but it cannot fix a Ruffle
+runtime that never emits them. For the next diagnosis, optionally apply
+`android/ruffle-avm2-load-trace.patch` to the Ruffle checkout. It records AVM2 Loader/URLLoader entry, converted request URLs, movie/data fetch start, and fetch completion or error (including final URL, HTTP status, redirect state, and byte count). It does not change request URLs, event order, or runtime behaviour. Collect the `ruffle` tag from Android logcat after reproducing the stall, then remove the
+diagnostic patch.

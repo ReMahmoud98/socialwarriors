@@ -1,0 +1,40 @@
+diff --git a/frontend-utils/src/backends/navigator.rs b/frontend-utils/src/backends/navigator.rs
+index 0000000..0000000 100644
+--- a/frontend-utils/src/backends/navigator.rs
+@@ -72,3 +72,5 @@ impl<F: FutureSpawner<Error>, I: NavigatorInterface> ExternalNavigatorBackend<F, I> {
+                 env!("CARGO_PKG_VERSION"),
+                 " (https://ruffle.rs)"
+-            ));
++            ))
++            .redirect(reqwest::redirect::Policy::none())
++            .no_proxy();
+@@ -178,4 +179,14 @@ impl<F: FutureSpawner<Error> + 'static, I: NavigatorInterface> NavigatorBackend
+             }
+         };
+ 
++        // Social Wars offline mode is intentionally same-origin. The game's Rust
++        // loopback API is bound to 127.0.0.1 on the exact port used by the root SWF.
++        // Reject external hosts and alternate ports before reqwest can open a socket.
++        if !is_social_wars_loopback_request(&processed_url, &self.base_url) {
++            return async_return(Err(create_fetch_error(
++                request.url(),
++                "offline mode blocked a request outside the active loopback game origin",
++            )));
++        }
++
+         let client = self.client.clone();
+@@ -389,6 +398,14 @@ impl<F: FutureSpawner<Error> + 'static, I: NavigatorInterface> NavigatorBackend
+     }
+ }
+ 
++fn is_social_wars_loopback_request(requested: &Url, game_base: &Url) -> bool {
++    requested.scheme() == "http"
++        && game_base.scheme() == "http"
++        && requested.host_str() == Some("127.0.0.1")
++        && game_base.host_str() == Some("127.0.0.1")
++        && requested.port_or_known_default() == game_base.port_or_known_default()
++}
++
+ /// Spawns a new asynchronous task in a tokio runtime, without the current executor needing to belong to tokio
+ pub async fn spawn_tokio<F>(future: F) -> F::Output
+ where

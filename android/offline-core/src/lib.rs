@@ -1,0 +1,550 @@
+//! Compatibility layer for the JSON save format used by the Social Warriors
+//! preservation project. This crate intentionally keeps the legacy document
+//! flexible: unknown fields are retained so future ports do not destroy save data.
+
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Map, Value};
+use std::fs::{self, File, OpenOptions};
+use std::io::Write;
+use std::path::{Path, PathBuf};
+
+pub mod assets;
+pub mod catalog;
+pub mod local_api;
+pub mod local_server;
+pub mod offline_game;
+pub mod package;
+pub mod protocol;
+pub mod session;
+pub mod storage;
+
+pub use catalog::GameCatalog;
+pub use offline_game::OfflineGame;
+pub use package::GamePackage;
+pub use session::OfflineSession;
+pub use storage::{SaveStore, SaveSummary};
+pub use local_server::LoopbackServer;
+
+pub const LEGACY_SAVE_VERSION: &str = "0.01a";
+pub const CURRENT_SAVE_VERSION: &str = "0.02a";
+
+#[derive(Clone, Copy, Debug, Default, Deserialize, Serialize)]
+pub struct ResourceDelta {
+    pub xp: i64,
+    pub gold: i64,
+    pub wood: i64,
+    pub oil: i64,
+    pub steel: i64,
+    pub cash: i64,
+    pub mana: i64,
+}
+
+#[derive(Clone, Debug)]
+pub struct LegacySave {
+    document: Value,
+}
+
+impl LegacySave {
+    /// Parse, validate, and migrate a legacy save document.
+    pub fn from_json(input: &str) -> Result<Self, String> {
+        let document: Value =
+            serde_json::from_str(input).map_err(|error| format!("Invalid save JSON: {error}"))?;
+        let mut save = Self { document };
+        save.validate()?;
+        save.migrate()?;
+        Ok(save)
+    }
+
+    /// Create a new local save from the repository's initial village template.
+    pub fn from_initial_template(
+        input: &str,
+        player_id: &str,
+        timestamp: i64,
+    ) -> Result<Self, String> {
+        if player_id.trim().is_empty() {
+            return Err("Player ID cannot be empty".to_owned());
+        }
+
+        let document: Value =
+            serde_json::from_str(input).map_err(|error| format!("Invalid initial village JSON: {error}"))?;
+        let mut save = Self { document };
+
+        save.document
+            .get_mut("playerInfo")
+            .and_then(Value::as_object_mut)
+            .ok_or_else(|| "Initial village is missing playerInfo".to_owned())?
+            .insert("pid".to_owned(), Value::String(player_id.to_owned()));
+
+        let first_map = save
+            .document
+            .get_mut("maps")
+            .and_then(Value::as_array_mut)
+            .and_then(|maps| maps.first_mut())
+            .ok_or_else(|| "Initial village does not contain a map".to_owned())?;
+        first_map
+            .as_object_mut()
+            .ok_or_else(|| "Initial map is not an object".to_owned())?
+            .insert("timestamp".to_owned(), json!(timestamp));
+
+        save.document
+            .get_mut("privateState")
+            .and_then(Value::as_object_mut)
+            .ok_or_else(|| "Initial village is missing privateState".to_owned())?
+            .insert("timeStampDartsReset".to_owned(), json!(0));
+
+        save.document["version"] = Value::Null;
+        save.validate()?;
+        save.migrate()?;
+        Ok(save)
+    }
+
+    /// Validate the structural fields that the original local server requires.
+    pub fn validate(&self) -> Result<(), String> {
+        let root = self
+            .document
+            .as_object()
+            .ok_or_else(|| "Save root must be a JSON object".to_owned())?;
+
+        if root.get("playerInfo").and_then(Value::as_object).is_none() {
+            return Err("Save is missing playerInfo".to_owned());
+        }
+        if root.get("privateState").and_then(Value::as_object).is_none() {
+            return Err("Save is missing privateState".to_owned());
+        }
+
+        let maps = root
+            .get("maps")
+            .and_then(Value::as_array)
+            .filter(|maps| !maps.is_empty())
+            .ok_or_else(|| "Save must contain at least one map".to_owned())?;
+
+        for (index, map) in maps.iter().enumerate() {
+            let object = map
+                .as_object()
+                .ok_or_else(|| format!("Map {index} must be an object"))?;
+
+            if object.get("items").and_then(Value::as_object).is_none() {
+                return Err(format!("Map {index} is missing its items object"));
+            }
+            if !object.contains_key("oil") || !object.contains_key("steel") {
+                return Err(format!("Map {index} is not a supported Social Wars map"));
+            }
+            if object.contains_key("stone") || object.contains_key("food") {
+                return Err(format!("Map {index} appears to belong to a different game"));
+            }
+        }
+
+        Ok(())
+    }
+
+    /// Apply the same save-version migration used by the preserved desktop server.
+    /// Unknown keys and values are left untouched.
+    pub fn migrate(&mut self) -> Result<bool, String> {
+        let root = self
+            .document
+            .as_object_mut()
+            .ok_or_else(|| "Save root must be a JSON object".to_owned())?;
+
+        if !root.contains_key("version") || root.get("version").is_some_and(Value::is_null) {
+            root.insert(
+                "version".to_owned(),
+                Value::String(LEGACY_SAVE_VERSION.to_owned()),
+            );
+        }
+
+        let version = root
+            .get("version")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_owned();
+
+        if version != LEGACY_SAVE_VERSION {
+            return Ok(false);
+        }
+
+        let private_state = root
+            .get_mut("privateState")
+            .and_then(Value::as_object_mut)
+            .ok_or_else(|| "Save is missing privateState".to_owned())?;
+
+        for key in ["inventoryItems", "deadHeroes", "magics"] {
+            if !private_state.get(key).is_some_and(Value::is_object) {
+                private_state.insert(key.to_owned(), Value::Object(Map::new()));
+            }
+        }
+
+        let maps = root
+            .get_mut("maps")
+            .and_then(Value::as_array_mut)
+            .ok_or_else(|| "Save is missing maps".to_owned())?;
+
+        for (index, map) in maps.iter_mut().enumerate() {
+            let object = map
+                .as_object_mut()
+                .ok_or_else(|| format!("Map {index} must be an object"))?;
+            if !object.get("questTimes").is_some_and(Value::is_object) {
+                object.insert("questTimes".to_owned(), Value::Object(Map::new()));
+            }
+        }
+
+        root.insert(
+            "version".to_owned(),
+            Value::String(CURRENT_SAVE_VERSION.to_owned()),
+        );
+        Ok(true)
+    }
+
+    pub fn player_id(&self) -> Option<&str> {
+        self.document
+            .get("playerInfo")?
+            .get("pid")?
+            .as_str()
+    }
+
+    pub fn player_name(&self) -> Option<&str> {
+        self.document
+            .get("playerInfo")?
+            .get("name")?
+            .as_str()
+    }
+
+    pub fn map_count(&self) -> usize {
+        self.document
+            .get("maps")
+            .and_then(Value::as_array)
+            .map_or(0, Vec::len)
+    }
+
+    pub fn resource(&self, map_index: usize, name: &str) -> Result<i64, String> {
+        let value = match name {
+            "cash" => self.document.get("playerInfo").and_then(|v| v.get("cash")),
+            "mana" => self.document.get("privateState").and_then(|v| v.get("mana")),
+            "xp" | "gold" | "wood" | "oil" | "steel" => {
+                self.document
+                    .get("maps")
+                    .and_then(Value::as_array)
+                    .and_then(|maps| maps.get(map_index))
+                    .and_then(|map| map.get(name))
+            }
+            _ => return Err(format!("Unsupported resource: {name}")),
+        };
+
+        value
+            .and_then(Value::as_i64)
+            .ok_or_else(|| format!("Resource {name} is missing or is not an integer"))
+    }
+
+    /// Apply resource changes using the legacy game's non-negative balance rule.
+    pub fn apply_resource_delta(
+        &mut self,
+        map_index: usize,
+        delta: ResourceDelta,
+    ) -> Result<(), String> {
+        {
+            let map = self.map_mut(map_index)?;
+            add_non_negative(map, "xp", delta.xp)?;
+            add_non_negative(map, "gold", delta.gold)?;
+            add_non_negative(map, "wood", delta.wood)?;
+            add_non_negative(map, "oil", delta.oil)?;
+            add_non_negative(map, "steel", delta.steel)?;
+        }
+
+        let player_info = self
+            .document
+            .get_mut("playerInfo")
+            .ok_or_else(|| "Save is missing playerInfo".to_owned())?;
+        add_non_negative(player_info, "cash", delta.cash)?;
+
+        let private_state = self
+            .document
+            .get_mut("privateState")
+            .ok_or_else(|| "Save is missing privateState".to_owned())?;
+        add_non_negative(private_state, "mana", delta.mana)?;
+        Ok(())
+    }
+
+    /// Add an item to the map using the eight-element legacy item tuple.
+    ///
+    /// This low-level helper creates a neutral tuple. The game command adapter uses
+    /// `place_item_with_attributes` to initialise item-specific construction flags.
+    pub fn place_item(
+        &mut self,
+        map_index: usize,
+        item_index: u64,
+        item_id: i64,
+        x: i64,
+        y: i64,
+        timestamp: i64,
+        orientation: i64,
+        owner: i64,
+    ) -> Result<(), String> {
+        self.place_item_with_attributes(
+            map_index,
+            item_index,
+            item_id,
+            x,
+            y,
+            timestamp,
+            orientation,
+            owner,
+            Value::Object(Map::new()),
+        )
+    }
+
+    pub fn place_item_with_attributes(
+        &mut self,
+        map_index: usize,
+        item_index: u64,
+        item_id: i64,
+        x: i64,
+        y: i64,
+        timestamp: i64,
+        orientation: i64,
+        owner: i64,
+        attributes: Value,
+    ) -> Result<(), String> {
+        if !attributes.is_object() {
+            return Err("Map item attributes must be a JSON object".to_owned());
+        }
+        let map = self.map_mut(map_index)?;
+        let items = map
+            .get_mut("items")
+            .and_then(Value::as_object_mut)
+            .ok_or_else(|| "Map items must be an object".to_owned())?;
+        let key = item_index.to_string();
+
+        if items.contains_key(&key) {
+            return Err(format!("Map item index {item_index} already exists"));
+        }
+
+        items.insert(
+            key,
+            json!([item_id, x, y, timestamp, orientation, [], attributes, owner]),
+        );
+        Ok(())
+    }
+
+    pub fn move_item(
+        &mut self,
+        map_index: usize,
+        item_index: u64,
+        x: i64,
+        y: i64,
+    ) -> Result<(), String> {
+        let item = self.item_mut(map_index, item_index)?;
+        let tuple = item
+            .as_array_mut()
+            .ok_or_else(|| "Map item must be an array".to_owned())?;
+        if tuple.len() < 8 {
+            return Err("Map item tuple is incomplete".to_owned());
+        }
+        tuple[1] = json!(x);
+        tuple[2] = json!(y);
+        Ok(())
+    }
+
+    pub fn rotate_item(
+        &mut self,
+        map_index: usize,
+        item_index: u64,
+        orientation: i64,
+    ) -> Result<(), String> {
+        let item = self.item_mut(map_index, item_index)?;
+        let tuple = item
+            .as_array_mut()
+            .ok_or_else(|| "Map item must be an array".to_owned())?;
+        if tuple.len() < 8 {
+            return Err("Map item tuple is incomplete".to_owned());
+        }
+        tuple[4] = json!(orientation);
+        Ok(())
+    }
+
+    pub fn remove_item(&mut self, map_index: usize, item_index: u64) -> Result<Value, String> {
+        let map = self.map_mut(map_index)?;
+        map.get_mut("items")
+            .and_then(Value::as_object_mut)
+            .and_then(|items| items.remove(&item_index.to_string()))
+            .ok_or_else(|| format!("Map item {item_index} was not found"))
+    }
+
+    /// Move an item from the map into the legacy store inventory.
+    pub fn store_item(&mut self, map_index: usize, item_index: u64) -> Result<i64, String> {
+        // Validate the entry and destination store before removing anything.
+        let item_id = self
+            .document
+            .get("maps")
+            .and_then(Value::as_array)
+            .and_then(|maps| maps.get(map_index))
+            .and_then(|map| map.get("items"))
+            .and_then(|items| items.get(item_index.to_string()))
+            .and_then(Value::as_array)
+            .and_then(|tuple| tuple.first())
+            .and_then(Value::as_i64)
+            .ok_or_else(|| "Stored map item has an invalid item ID".to_owned())?;
+
+        let store_exists = self
+            .document
+            .get("maps")
+            .and_then(Value::as_array)
+            .and_then(|maps| maps.get(map_index))
+            .and_then(|map| map.get("store"))
+            .and_then(Value::as_object)
+            .is_some();
+        if !store_exists {
+            return Err("Map store must be an object".to_owned());
+        }
+
+        self.remove_item(map_index, item_index)?;
+        let map = self.map_mut(map_index)?;
+        let store = map
+            .get_mut("store")
+            .and_then(Value::as_object_mut)
+            .ok_or_else(|| "Map store must be an object".to_owned())?;
+        let key = item_id.to_string();
+        let count = store.get(&key).and_then(Value::as_i64).unwrap_or(0);
+        store.insert(key, json!(count.saturating_add(1)));
+        Ok(item_id)
+    }
+
+    /// Restore a stored item at a new map position.
+    pub fn place_stored_item(
+        &mut self,
+        map_index: usize,
+        item_index: u64,
+        item_id: i64,
+        x: i64,
+        y: i64,
+        timestamp: i64,
+        orientation: i64,
+        owner: i64,
+    ) -> Result<(), String> {
+        let key = item_id.to_string();
+        let count = self
+            .document
+            .get("maps")
+            .and_then(Value::as_array)
+            .and_then(|maps| maps.get(map_index))
+            .and_then(|map| map.get("store"))
+            .and_then(|store| store.get(&key))
+            .and_then(Value::as_i64)
+            .unwrap_or(0);
+
+        if count <= 0 {
+            return Err(format!("Item {item_id} is not available in the store"));
+        }
+
+        self.place_item(
+            map_index,
+            item_index,
+            item_id,
+            x,
+            y,
+            timestamp,
+            orientation,
+            owner,
+        )?;
+
+        let map = self.map_mut(map_index)?;
+        let store = map
+            .get_mut("store")
+            .and_then(Value::as_object_mut)
+            .ok_or_else(|| "Map store must be an object".to_owned())?;
+
+        if count <= 1 {
+            store.remove(&key);
+        } else {
+            store.insert(key, json!(count - 1));
+        }
+        Ok(())
+    }
+
+    pub fn to_json_pretty(&self) -> Result<String, String> {
+        serde_json::to_string_pretty(&self.document)
+            .map_err(|error| format!("Could not serialize save: {error}"))
+    }
+
+    /// Write to a temporary sibling and rename it so an interrupted write does
+    /// not leave a partially written player save.
+    pub fn write_atomic(&self, destination: impl AsRef<Path>) -> Result<(), String> {
+        let destination = destination.as_ref();
+        if let Some(parent) = destination.parent() {
+            if !parent.as_os_str().is_empty() {
+                fs::create_dir_all(parent)
+                    .map_err(|error| format!("Could not create save directory: {error}"))?;
+            }
+        }
+
+        let temporary = temporary_path(destination);
+        let encoded = self.to_json_pretty()?;
+        let mut file = OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&temporary)
+            .map_err(|error| format!("Could not create temporary save: {error}"))?;
+        if let Err(error) = file.write_all(encoded.as_bytes()).and_then(|_| file.sync_all()) {
+            let _ = fs::remove_file(&temporary);
+            return Err(format!("Could not write temporary save: {error}"));
+        }
+        drop(file);
+        if let Err(error) = fs::rename(&temporary, destination) {
+            let _ = fs::remove_file(&temporary);
+            return Err(format!("Could not finalize save file: {error}"));
+        }
+        if let Some(parent) = destination.parent().filter(|path| !path.as_os_str().is_empty()) {
+            if let Ok(directory) = File::open(parent) {
+                let _ = directory.sync_all();
+            }
+        }
+        Ok(())
+    }
+
+    pub fn as_value(&self) -> &Value {
+        &self.document
+    }
+
+    pub fn as_value_mut(&mut self) -> &mut Value {
+        &mut self.document
+    }
+
+    fn map_mut(&mut self, map_index: usize) -> Result<&mut Value, String> {
+        self.document
+            .get_mut("maps")
+            .and_then(Value::as_array_mut)
+            .and_then(|maps| maps.get_mut(map_index))
+            .ok_or_else(|| format!("Map {map_index} was not found"))
+    }
+
+    fn item_mut(&mut self, map_index: usize, item_index: u64) -> Result<&mut Value, String> {
+        self.map_mut(map_index)?
+            .get_mut("items")
+            .and_then(Value::as_object_mut)
+            .and_then(|items| items.get_mut(&item_index.to_string()))
+            .ok_or_else(|| format!("Map item {item_index} was not found"))
+    }
+}
+
+fn add_non_negative(container: &mut Value, key: &str, delta: i64) -> Result<(), String> {
+    let object = container
+        .as_object_mut()
+        .ok_or_else(|| format!("Container for {key} must be an object"))?;
+    let current = object
+        .get(key)
+        .and_then(Value::as_i64)
+        .ok_or_else(|| format!("Resource {key} is missing or is not an integer"))?;
+    object.insert(
+        key.to_owned(),
+        json!(current.saturating_add(delta).max(0)),
+    );
+    Ok(())
+}
+
+fn temporary_path(destination: &Path) -> PathBuf {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static NEXT_TEMP_ID: AtomicU64 = AtomicU64::new(0);
+
+    let id = NEXT_TEMP_ID.fetch_add(1, Ordering::Relaxed);
+    let mut name = destination.as_os_str().to_owned();
+    name.push(format!(".{}.{}.tmp", std::process::id(), id));
+    PathBuf::from(name)
+}
