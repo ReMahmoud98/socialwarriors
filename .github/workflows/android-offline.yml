@@ -16,10 +16,56 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  validate-and-build-arm64:
-    name: Test offline core and build ARM64 APK
+  validate-offline-core:
+    name: Validate offline core and packaging tools
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+
+    steps:
+      - name: Check out Social Wars source
+        uses: actions/checkout@v4
+        with:
+          path: socialwarriors
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+
+      - name: Install pinned Rust toolchain
+        run: |
+          rustup toolchain install 1.101.0 --profile minimal
+          rustup default 1.101.0
+
+      - name: Check Python packaging tool syntax
+        working-directory: socialwarriors
+        run: python -m py_compile android/tools/package_game_data.py android/tools/apply_unified_patch.py
+
+      - name: Test the offline Rust core against real game data
+        working-directory: socialwarriors
+        run: cargo test --manifest-path android/offline-core/Cargo.toml
+
+  build-android-apk:
+    name: Build ${{ matrix.android_abi }} APK
+    needs: validate-offline-core
     runs-on: ubuntu-24.04
     timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - android_abi: armeabi-v7a
+            rust_target: armv7-linux-androideabi
+            artifact_name: social-wars-offline-armv7-apk
+            apk_name: social-wars-offline-armv7.apk
+            elf_class: 1
+            elf_machine: 40
+          - android_abi: arm64-v8a
+            rust_target: aarch64-linux-android
+            artifact_name: social-wars-offline-arm64-apk
+            apk_name: social-wars-offline-arm64.apk
+            elf_class: 2
+            elf_machine: 183
 
     steps:
       - name: Check out Social Wars source
@@ -38,20 +84,14 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Install pinned Rust toolchain
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Install pinned Rust toolchain and Android target
         run: |
           rustup toolchain install 1.101.0 --profile minimal
           rustup default 1.101.0
-          rustup target add aarch64-linux-android
-
-      - name: Check Python packaging tool syntax
-        working-directory: socialwarriors
-        run: python -m py_compile android/tools/package_game_data.py android/tools/apply_unified_patch.py
-
-      - name: Test the offline Rust core against real game data
-        working-directory: socialwarriors
-        run: |
-          cargo test --manifest-path android/offline-core/Cargo.toml
+          rustup target add "${{ matrix.rust_target }}"
 
       - name: Fetch pinned Ruffle source checkouts
         run: |
@@ -62,6 +102,12 @@ jobs:
           git clone --recurse-submodules https://github.com/ruffle-rs/ruffle-android.git ruffle-android
           git -C ruffle-android checkout --detach 17284f045660b6a05470c62547534c35aeb5ae42
           git -C ruffle-android submodule update --init --recursive
+
+      - name: Cache Rust build output
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ruffle-android -> target
+          shared-key: ${{ matrix.rust_target }}
 
       - name: Apply Social Wars Ruffle integration patches
         run: |
@@ -94,14 +140,15 @@ jobs:
       - name: Install cargo-ndk
         run: cargo install cargo-ndk@4.1.2 --locked
 
-      - name: Build Ruffle native ARM64 library
+      - name: Build Ruffle native library for target ABI
         working-directory: ruffle-android
         env:
+          ANDROID_ABI: ${{ matrix.android_abi }}
           ANDROID_NDK_HOME: ${{ steps.setup-ndk.outputs.ndk-path }}
           ANDROID_NDK_ROOT: ${{ steps.setup-ndk.outputs.ndk-path }}
         run: |
           unset ANDROID_SDK_ROOT
-          cargo ndk --target arm64-v8a --platform 26 -o jniLibs build --release --features jpegxr
+          cargo ndk --target "$ANDROID_ABI" --platform 26 -o jniLibs build --release --features jpegxr
           mkdir -p app/src/main/jniLibs
           cp -a jniLibs/. app/src/main/jniLibs/
 
@@ -123,14 +170,83 @@ jobs:
             echo "SIGNING_KEY_PASSWORD=socialwars_ci"
           } >> "$GITHUB_ENV"
 
-      - name: Build ARM64 release APK
+      - name: Build release APK for target ABI
         working-directory: ruffle-android
-        run: ./gradlew --no-daemon -PABI_FILTERS=arm64-v8a assembleRelease
+        env:
+          ANDROID_ABI: ${{ matrix.android_abi }}
+        run: ./gradlew --no-daemon "-PABI_FILTERS=$ANDROID_ABI" assembleRelease
 
-      - name: Publish ARM64 APK artifact
+      - name: Verify APK ABI and ELF machine type
+        working-directory: ruffle-android
+        env:
+          ANDROID_ABI: ${{ matrix.android_abi }}
+          APK_NAME: ${{ matrix.apk_name }}
+          ELF_CLASS: ${{ matrix.elf_class }}
+          ELF_MACHINE: ${{ matrix.elf_machine }}
+        run: |
+          python - <<'PY'
+          import os
+          import shutil
+          from pathlib import Path
+          from zipfile import ZipFile
+
+          abi = os.environ["ANDROID_ABI"]
+          expected_class = int(os.environ["ELF_CLASS"])
+          expected_machine = int(os.environ["ELF_MACHINE"])
+          apk_dir = Path("app/build/outputs/apk/release")
+          candidates = []
+
+          for apk in sorted(apk_dir.glob("*.apk")):
+              with ZipFile(apk) as archive:
+                  entries = archive.namelist()
+                  native_libs = [
+                      name for name in entries
+                      if name.startswith(f"lib/{abi}/") and name.endswith(".so")
+                  ]
+                  packaged_abis = {
+                      name.split("/")[1]
+                      for name in entries
+                      if name.startswith("lib/") and len(name.split("/")) > 2
+                  }
+
+                  if not native_libs:
+                      continue
+                  if packaged_abis != {abi}:
+                      raise SystemExit(
+                          f"{apk.name}: expected only {abi}, found {sorted(packaged_abis)}"
+                      )
+
+                  for library in native_libs:
+                      with archive.open(library) as stream:
+                          header = stream.read(20)
+                      if (
+                          len(header) < 20
+                          or header[:4] != b"\\x7fELF"
+                          or header[4] != expected_class
+                          or int.from_bytes(header[18:20], "little") != expected_machine
+                      ):
+                          raise SystemExit(
+                              f"{apk.name}: {library} has an unexpected ELF architecture"
+                          )
+
+                  candidates.append(apk)
+
+          if len(candidates) != 1:
+              raise SystemExit(
+                  f"Expected exactly one {abi} APK, found {[p.name for p in candidates]}"
+              )
+
+          output_dir = Path("dist")
+          output_dir.mkdir(exist_ok=True)
+          output = output_dir / os.environ["APK_NAME"]
+          shutil.copy2(candidates[0], output)
+          print(f"Verified {abi} APK: {output} ({output.stat().st_size} bytes)")
+          PY
+
+      - name: Publish target ABI APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: social-wars-offline-arm64-apk
-          path: ruffle-android/app/build/outputs/apk/release/*.apk
+          name: ${{ matrix.artifact_name }}
+          path: ruffle-android/dist/${{ matrix.apk_name }}
           if-no-files-found: error
           retention-days: 14
