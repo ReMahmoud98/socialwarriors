@@ -82,8 +82,8 @@ def _cxform_alpha(data: bytes, offset: int) -> tuple[dict[str, Any], int]:
     return {"multiply": mult, "add": add}, bits.offset
 
 
-def _cstring(data: bytes, offset: int) -> tuple[str, int]:
-    end = data.find(b"\x00", offset)
+def _cstring(data: bytes, offset: int, limit: int) -> tuple[str, int]:
+    end = data.find(b"\x00", offset, limit)
     if end < 0:
         raise TimelineError("unterminated SWF string")
     return data[offset:end].decode("utf-8", errors="replace"), end + 1
@@ -132,7 +132,7 @@ def _parse_place_object2(data: bytes, start: int, end: int) -> dict[str, Any]:
         event["ratio"] = struct.unpack_from("<H", data, offset)[0]
         offset += 2
     if flags & 0x20:
-        event["name"], offset = _cstring(data, offset)
+        event["name"], offset = _cstring(data, offset, end)
     if flags & 0x40:
         if offset + 2 > end:
             raise TimelineError("truncated PlaceObject2 clip depth")
@@ -174,7 +174,7 @@ def _parse_stream(data: bytes, start: int, end: int, sprite_id: int | None,
             layer = struct.unpack_from("<H", data, payload_start)[0]
             events.append({"type": "remove", "depth": layer})
         elif code == 43:
-            pending_label, _ = _cstring(data, payload_start)
+            pending_label, _ = _cstring(data, payload_start, payload_end)
         elif code == 1:
             frames.append({"index": len(frames) + 1, "label": pending_label,
                            "events": events})
