@@ -29,6 +29,7 @@ jobs:
             config/main.json
             config/patch
             assets/sprites/0001_house_1_m.swf
+            assets/sprites/1287_avenger_mech.swf
           sparse-checkout-cone-mode: false
 
       - name: Install Rust toolchain
@@ -46,6 +47,10 @@ jobs:
         run: |
           python3 android/native-engine/tools/swf_extract_bitmaps.py assets/sprites/0001_house_1_m.swf --output "$RUNNER_TEMP/social-wars-house"
           python3 android/native-engine/tools/swf_timeline.py assets/sprites/0001_house_1_m.swf --output "$RUNNER_TEMP/social-wars-house/timeline.json"
+          mkdir -p "$RUNNER_TEMP/social-wars-mech"
+          python3 android/native-engine/tools/swf_extract_bitmaps.py assets/sprites/1287_avenger_mech.swf --output "$RUNNER_TEMP/social-wars-mech"
+          python3 android/native-engine/tools/swf_timeline.py assets/sprites/1287_avenger_mech.swf --output "$RUNNER_TEMP/social-wars-mech/timeline.json"
+          python3 -c 'import json, pathlib; p=pathlib.Path("'"$RUNNER_TEMP"'/social-wars-mech/manifest.json"); m=json.loads(p.read_text()); t=json.loads((p.parent/"timeline.json").read_text()); print("Original mech SWF bitmaps:", m["bitmap_count"]); print("Mech root frames:", t["root_timeline"]["frame_count"]); print("Mech nested sprites:", t["sprite_count"])'
           python3 -c 'import json, pathlib; p=pathlib.Path("'"$RUNNER_TEMP"'/social-wars-house/manifest.json"); m=json.loads(p.read_text()); print("Original SWF bitmap records:", m["bitmap_count"]); print("Source SHA-256:", m["source_sha256"])'
           python3 android/native-engine/tools/swf_inspect.py assets/sprites/0001_house_1_m.swf --summary-only
       - name: Run native simulation tests
