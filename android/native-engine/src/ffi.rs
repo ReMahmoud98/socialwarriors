@@ -1,8 +1,10 @@
 //! Stable C ABI for the future Android/JNI host.
 //! The bridge exposes plain C-compatible values and does not own caller memory.
 
+use crate::assets::AssetManifest;
 use crate::atlas::pack_manifest_json;
 use crate::render::Camera;
+use crate::timeline::TimelineManifest;
 use crate::ENGINE_PROTOCOL_VERSION;
 
 #[repr(C)]
@@ -54,6 +56,55 @@ pub unsafe extern "C" fn sw_native_camera_project(
     }
 }
 
+
+
+/// Validates a serialized bitmap manifest before Android opens any referenced assets.
+///
+/// Returns 0 when valid, -1 for invalid pointer/length, -2 for invalid JSON,
+/// and -3 for schema or provenance validation errors.
+///
+/// # Safety
+/// `manifest` must point to `manifest_len` readable bytes.
+#[no_mangle]
+pub unsafe extern "C" fn sw_native_asset_manifest_validate(
+    manifest: *const u8,
+    manifest_len: usize,
+) -> i32 {
+    if manifest.is_null() || manifest_len == 0 || manifest_len > 32 * 1024 * 1024 {
+        return -1;
+    }
+    // SAFETY: input validity is part of this function's documented C ABI contract.
+    let input = unsafe { std::slice::from_raw_parts(manifest, manifest_len) };
+    match AssetManifest::from_json(input) {
+        Ok(_) => 0,
+        Err(crate::assets::AssetManifestError::InvalidJson) => -2,
+        Err(_) => -3,
+    }
+}
+
+/// Validates a serialized root/sprite animation timeline manifest.
+///
+/// Returns 0 when valid, -1 for invalid pointer/length, -2 for invalid JSON,
+/// and -3 for schema, frame, or event validation errors.
+///
+/// # Safety
+/// `manifest` must point to `manifest_len` readable bytes.
+#[no_mangle]
+pub unsafe extern "C" fn sw_native_timeline_manifest_validate(
+    manifest: *const u8,
+    manifest_len: usize,
+) -> i32 {
+    if manifest.is_null() || manifest_len == 0 || manifest_len > 32 * 1024 * 1024 {
+        return -1;
+    }
+    // SAFETY: input validity is part of this function's documented C ABI contract.
+    let input = unsafe { std::slice::from_raw_parts(manifest, manifest_len) };
+    match TimelineManifest::from_json(input) {
+        Ok(_) => 0,
+        Err(crate::timeline::TimelineManifestError::InvalidJson) => -2,
+        Err(_) => -3,
+    }
+}
 
 /// Builds a JSON atlas layout from a validated bitmap manifest.
 ///
@@ -140,6 +191,30 @@ mod tests {
         assert_eq!(written, required);
         let json: serde_json::Value = serde_json::from_slice(&output).unwrap();
         assert_eq!(json["pages"][0]["regions"][0]["character_id"], 9);
+    }
+
+
+    #[test]
+    fn validates_bitmap_and_timeline_manifests_through_c_abi() {
+        let bitmap = br#"{
+            "schema_version":1,"source":"asset.swf",
+            "source_sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "bitmap_count":0,"bitmaps":[]
+        }"#;
+        assert_eq!(unsafe { sw_native_asset_manifest_validate(bitmap.as_ptr(), bitmap.len()) }, 0);
+        assert_eq!(unsafe { sw_native_asset_manifest_validate(std::ptr::null(), 0) }, -1);
+        assert_eq!(unsafe { sw_native_asset_manifest_validate(b"{}".as_ptr(), 2) }, -3);
+
+        let timeline = br#"{
+            "schema_version":1,"source":"asset.swf",
+            "source_sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "swf_version":10,"compression":"zlib",
+            "root_timeline":{"sprite_id":null,"frame_count":0,"frames":[]},
+            "sprites":[],"sprite_count":0
+        }"#;
+        assert_eq!(unsafe { sw_native_timeline_manifest_validate(timeline.as_ptr(), timeline.len()) }, 0);
+        assert_eq!(unsafe { sw_native_timeline_manifest_validate(std::ptr::null(), 0) }, -1);
+        assert_eq!(unsafe { sw_native_timeline_manifest_validate(b"{}".as_ptr(), 2) }, -3);
     }
 
     #[test]
