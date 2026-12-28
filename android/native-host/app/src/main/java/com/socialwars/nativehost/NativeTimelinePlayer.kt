@@ -54,14 +54,19 @@ internal class NativeTimelinePlayer private constructor(
     private val frameRate: Double
 ) {
     private val rootFrameCount = root.optInt("frame_count", 0)
+    private var cachedFrame = -1
+    private var cachedInstances: List<TimelineBitmapInstance> = emptyList()
 
     fun frameAt(elapsedNanos: Long): List<TimelineBitmapInstance> {
         if (rootFrameCount <= 0) return emptyList()
         val seconds = max(0L, elapsedNanos) / 1_000_000_000.0
         val frame = ((seconds * frameRate).toLong() % rootFrameCount).toInt() + 1
+        if (frame == cachedFrame) return cachedInstances
         val output = ArrayList<TimelineBitmapInstance>()
         collect(root, frame, TimelineAffine(), output, 0)
-        return output
+        cachedFrame = frame
+        cachedInstances = output
+        return cachedInstances
     }
 
     private data class DisplayEntry(
