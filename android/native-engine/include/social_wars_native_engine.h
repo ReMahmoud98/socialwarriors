@@ -25,6 +25,21 @@ typedef struct SWNativeScreenPoint {
 uint32_t sw_native_engine_protocol_version(void);
 int32_t sw_native_camera_project(const SWNativeCamera *camera, float world_x, float world_y, SWNativeScreenPoint *output);
 
+/*
+ * Produces a JSON atlas layout from an extracted bitmap manifest.
+ * Returns required/output bytes on success, -1 for invalid pointers/length,
+ * -2 for an invalid manifest, and -3 for layout/serialization errors.
+ * Call once with output=NULL and capacity=0 to query the required buffer size.
+ */
+intptr_t sw_native_atlas_layout_json(
+    const uint8_t *manifest,
+    uintptr_t manifest_len,
+    uint32_t max_texture_size,
+    uint32_t padding,
+    uint8_t *output,
+    uintptr_t output_capacity
+);
+
 #ifdef __cplusplus
 }
 #endif
