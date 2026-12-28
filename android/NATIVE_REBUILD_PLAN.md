@@ -1,0 +1,62 @@
+# Native Social Wars Rebuild Plan
+
+## Product direction
+
+Build the second-generation Social Wars as a native game with improved controls, stability,
+performance, usability, and maintainable systems, while preserving the original game's identity,
+content IDs, visual language, and recognizable animations wherever the available assets permit.
+
+## Non-negotiable constraints
+
+- Work directly on `main`; do not create branches.
+- Do not remove the existing Ruffle preservation path until native parity is proven.
+- The native runtime must not execute SWF/AVM bytecode or embed another game engine.
+- Keep ARMv7 (32-bit) as a supported baseline, as well as ARM64.
+- Separate source code, original asset payloads, and generated native asset packs.
+- Never claim a feature is complete until it is implemented and validated on target hardware.
+
+## Migration strategy
+
+Use the existing Social Wars 1.5.4 data as the specification, not as the runtime:
+catalogue IDs, building dimensions, costs, unit statistics, village layouts, progression data,
+sprite identities, and sound references should be imported into typed native definitions.
+
+Implement native gameplay incrementally. The legacy player remains available as a comparison
+reference during development, but the eventual native APK must be able to launch and play without
+Ruffle or a Flash runtime.
+
+## Work streams
+
+### A. Asset conversion
+Inventory all required 1.5.4 assets; identify SWF vector shapes, timelines, embedded bitmaps,
+audio, fonts, and dependencies. Convert supported visual content into texture atlases and
+animation metadata. Keep exact source paths, hashes, and original IDs. Flag assets that require
+manual reconstruction.
+
+### B. Simulation
+Build deterministic systems for construction, resource production, storage, research, training,
+unit movement, target selection, combat, damage, destruction, rewards, campaign and AI opponents.
+The server must be authoritative for any future online battles.
+
+### C. Rendering and interaction
+Implement a small OpenGL ES 2 renderer with an isometric camera, sprite batching, depth ordering,
+touch hit testing, camera pan/zoom, effects, and UI scaling. No game-engine framework is introduced.
+
+### D. Persistence and compatibility
+Define versioned native save schemas. Import legacy profile/map/catalogue data without losing
+unknown values. Keep migration reversible where practical.
+
+### E. Android delivery
+Build a minimal native Android shell with lifecycle-safe rendering/audio/input and ARMv7/ARM64
+packaging. Asset data should be installed or downloaded in verified chunks rather than blindly
+inflated into APK assets.
+
+## Acceptance gates
+
+1. The native demo renders a real imported Social Wars scene, not only test shapes.
+2. The player can select, place, move, and upgrade buildings.
+3. Resource accounting, unit training, movement, and combat are deterministic and saved.
+4. Campaign/NPC maps can be played without network access.
+5. The same save can be reopened after process death and app restart.
+6. ARMv7 and ARM64 builds run on physical devices with stable frame pacing and bounded memory.
+7. Ruffle can be removed only after feature and asset parity is demonstrated.
