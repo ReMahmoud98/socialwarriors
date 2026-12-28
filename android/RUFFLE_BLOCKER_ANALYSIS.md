@@ -126,3 +126,34 @@ If the game still stops after this configuration change, the next required evide
 runtime request/event trace around `200-tut5`; the existing AVM2 Loader/URLLoader trace
 will determine whether the SWF reaches a loader call at all. No tests, compilation, Ruffle
 run, or APK build were performed.
+
+## Stronger Ruffle root-cause lead — 28 December 2026
+
+The public reproduction issue (#24594) reports that the client successfully downloads its
+1.6 MB game configuration, player data, sound, font, character, thumbnail, and magic assets;
+the HUD renders, but no request for any `assets/sprites/*.swf` follows `200-tut5`.
+The same report records Ruffle's warning:
+`flash.display.Loader.load() — addChild at the correct time`.
+
+Inspection of Ruffle's current `core/src/loader.rs::movie_loader_complete` confirms that
+the AVM2 loaded movie is constructed and receives `enter_frame` and `construct_frame`
+before Ruffle inserts it into the Loader display list. The source itself marks this ordering
+as not fully Flash-compatible and emits the above stub warning. This is now the strongest
+specific compatibility lead, although it is not yet proven to be the exact cause of the
+Social Wars stall.
+
+The previous `forceSyncError=1 -> 0` launcher change is not a confirmed fix. The upstream
+preservation project's own `templates/play.html` uses `forceSyncError=1`, including in the
+public reproduction. Keep the offline launcher at `0` to avoid forcing a sync-reload path,
+but do not attribute the missing sprite requests to that flag.
+
+The diagnostic patch has been expanded to report request-conversion failures, AVM2 Loader
+completion, constructor failure state, child insertion, and MovieLoader errors. The Rust
+loopback server also logs method, route, response status, and response byte count while
+redacting query parameters so the private session key is never logged. These traces are
+intended to distinguish: (1) no Loader call from ActionScript, (2) Loader call rejected or
+constructor failure, (3) child inserted but its script/event flow stalls, and (4) an asset
+request that reaches the local server but receives an error.
+
+No Ruffle checkout was patched or built in this turn. No tests, runtime reproduction,
+emulator, Gradle/Rust build, or APK build were run.
