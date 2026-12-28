@@ -94,15 +94,17 @@ internal class NativeTimelinePlayer private constructor(
                     "remove" -> display.remove(depth)
                     "place" -> {
                         val previous = display[depth]
+                        val isMove = (event.optInt("flags", 0) and 0x01) != 0
+                        val retained = if (isMove) previous else null
                         val characterId = if (event.has("character_id") && !event.isNull("character_id")) {
                             event.optInt("character_id", -1).takeIf { it >= 0 }
-                        } else previous?.characterId
+                        } else retained?.characterId
                         val local = if (event.has("matrix")) {
                             parseMatrix(event.optJSONObject("matrix"))
-                        } else previous?.transform ?: TimelineAffine()
+                        } else retained?.transform ?: TimelineAffine()
                         val color = if (event.has("color_transform")) {
                             parseColorTransform(event.optJSONObject("color_transform"))
-                        } else previous?.colorTransform ?: TimelineColorTransform.IDENTITY
+                        } else retained?.colorTransform ?: TimelineColorTransform.IDENTITY
                         display[depth] = DisplayEntry(characterId, local, color)
                     }
                 }
