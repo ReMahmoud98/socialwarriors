@@ -133,14 +133,14 @@ diff --git a/core/src/loader.rs b/core/src/loader.rs
      pub fn run_exit_frame(context: &mut UpdateContext<'gc>) {
          // The root movie might not have come from a loader, so check it separately.
          // `fire_init_and_complete_events` is idempotent, so we unconditionally call it here
-@@ -600,7 +665,21 @@ pub struct MovieLoader<'gc> {
+@@ -600,6 +665,20 @@ pub struct MovieLoader<'gc> {
      /// completed and we expect the Player to periodically tick preload
      /// until loading completes.
      movie: Option<SwfMovie<'gc>>,
 +
 +    #[collect(require_static)]
 +    first_frame: FirstFrame,
- }
++}
 +
 +/// Flash Player runs the first frame of a loaded AS3 movie in the first frame
 +/// construction after the next frame has started: that frame's own, or the
