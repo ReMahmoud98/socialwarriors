@@ -57,6 +57,18 @@ class BitmapExtractionTests(unittest.TestCase):
             self.assertEqual((item["width"], item["height"], item["format"]), (1, 1, "png"))
             self.assertTrue((Path(tmp) / item["path"]).read_bytes().startswith(b"\x89PNG"))
 
+    def test_lossless_without_alpha_is_marked_opaque(self):
+        payload = struct.pack("<HBHH", 47, 5, 1, 1) + zlib.compress(bytes((0, 12, 34, 56)))
+        with tempfile.TemporaryDirectory() as tmp:
+            result = extract_bytes(movie(tag(20, payload) + tag(0)), Path(tmp), "opaque.swf")
+            self.assertFalse(result["bitmaps"][0]["alpha"])
+
+    def test_lossless2_is_marked_as_alpha_capable(self):
+        payload = struct.pack("<HBHH", 48, 5, 1, 1) + zlib.compress(bytes((128, 64, 32, 16)))
+        with tempfile.TemporaryDirectory() as tmp:
+            result = extract_bytes(movie(tag(36, payload) + tag(0)), Path(tmp), "alpha.swf")
+            self.assertTrue(result["bitmaps"][0]["alpha"])
+
     def test_rejects_oversized_declared_bitmap_dimensions(self):
         payload = struct.pack("<HBHH", 44, 5, 5000, 5000) + zlib.compress(b"x")
         with tempfile.TemporaryDirectory() as tmp:
