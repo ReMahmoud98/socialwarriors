@@ -106,6 +106,25 @@ def _tag_header(data: bytes, offset: int, end: int) -> tuple[int, int, int]:
     return code, offset, payload_end
 
 
+def _parse_place_object(data: bytes, start: int, end: int) -> dict[str, Any]:
+    if end - start < 4:
+        raise TimelineError("truncated PlaceObject tag")
+    character_id, depth = struct.unpack_from("<HH", data, start)
+    matrix, offset = _matrix(data, start + 4)
+    if offset > end:
+        raise TimelineError("PlaceObject matrix exceeds tag")
+    return {"type": "place", "depth": depth, "character_id": character_id,
+            "matrix": matrix, "place_object_version": 1}
+
+
+def _parse_remove_object(data: bytes, start: int, end: int) -> dict[str, Any]:
+    if end - start != 4:
+        raise TimelineError("invalid RemoveObject tag length")
+    character_id, depth = struct.unpack_from("<HH", data, start)
+    return {"type": "remove", "depth": depth, "character_id": character_id,
+            "remove_object_version": 1}
+
+
 def _parse_place_object2(data: bytes, start: int, end: int) -> dict[str, Any]:
     if end - start < 3:
         raise TimelineError("truncated PlaceObject2 tag")
@@ -234,6 +253,10 @@ def _parse_stream(data: bytes, start: int, end: int, sprite_id: int | None,
                                      depth + 1, sprites, counter)
             timeline["declared_frame_count"] = declared_frames
             sprites.append(timeline)
+        elif code == 4:
+            events.append(_parse_place_object(data, payload_start, payload_end))
+        elif code == 5:
+            events.append(_parse_remove_object(data, payload_start, payload_end))
         elif code == 26:
             events.append(_parse_place_object2(data, payload_start, payload_end))
         elif code == 70:
