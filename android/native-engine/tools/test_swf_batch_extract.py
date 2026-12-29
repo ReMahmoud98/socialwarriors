@@ -53,7 +53,7 @@ class BatchExtractionTests(unittest.TestCase):
             (root / "house.swf").write_bytes(minimal_movie())
             (root / "tank.swf").write_bytes(minimal_movie())
             include_list = Path(temporary) / "runtime-sprites.txt"
-            include_list.write_text("# curated\\nhouse.swf\\n", encoding="utf-8")
+            include_list.write_text("# curated\nhouse.swf\n", encoding="utf-8")
 
             catalog = extract_batch(root, output, 10, 1024 * 1024, 4 * 1024 * 1024, include_list)
             self.assertEqual(catalog["extracted_count"], 1)
@@ -70,7 +70,7 @@ class BatchExtractionTests(unittest.TestCase):
             output = Path(temporary) / "output"
             root.mkdir()
             include_list = Path(temporary) / "runtime-sprites.txt"
-            include_list.write_text("../outside.swf\\n", encoding="utf-8")
+            include_list.write_text("../outside.swf\n", encoding="utf-8")
             with self.assertRaises(ValueError):
                 extract_batch(root, output, 10, 1024 * 1024, 4 * 1024 * 1024, include_list)
 
