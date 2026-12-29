@@ -24,6 +24,11 @@ internal class SocialWarsRenderer(private val context: Context) : GLSurfaceView.
         val timelinePlayer: NativeTimelinePlayer?,
         val startNanos: Long
     )
+    private data class TimelineBatchKey(
+        val pageIndex: Int,
+        val mr: Int, val mg: Int, val mb: Int, val ma: Int,
+        val ar: Int, val ag: Int, val ab: Int, val aa: Int
+    )
     private val textureVertexShader = """
         attribute vec2 aPosition;
         attribute vec2 aTexCoord;
@@ -200,12 +205,10 @@ internal class SocialWarsRenderer(private val context: Context) : GLSurfaceView.
                     ?.frameAt(now - asset.startNanos)
                     .orEmpty()
                 if (instances.isNotEmpty()) {
-                    instances.take(MAX_TIMELINE_SPRITES).forEach { instance ->
-                        drawTimelineSprite(
-                            instance, anchor.first, anchor.second,
-                            asset.textureIds, asset.regionsById
-                        )
-                    }
+                    drawTimelineBatch(
+                        instances, anchor.first, anchor.second,
+                        asset.textureIds, asset.regionsById
+                    )
                 } else {
                     asset.regionsById.values.firstOrNull()?.let { region ->
                         drawAtlasSprite(
@@ -324,6 +327,113 @@ internal class SocialWarsRenderer(private val context: Context) : GLSurfaceView.
         atlasTextures = generated
         atlasRegions = loaded.regions.values.sortedBy { it.characterId }
         atlasRegionsById = loaded.regions
+    }
+
+    /**
+     * Preserve display-list order while merging adjacent sprites that share a texture page
+     * and SWF color transform. This cuts GL state changes/draw calls without reordering
+     * overlapping objects across atlas pages.
+     */
+    private fun drawTimelineBatch(
+        instances: List<TimelineBitmapInstance>,
+        worldX: Float,
+        worldY: Float,
+        textures: IntArray,
+        regions: Map<Int, AtlasSpriteRegion>
+    ) {
+        if (instances.isEmpty() || textures.isEmpty()) return
+        val anchor = project(worldX, worldY) ?: return
+        val scale = zoom.coerceIn(0.55f, 2.5f) * 0.42
+        val pending = ArrayList<Float>(min(instances.size, MAX_TIMELINE_SPRITES) * 24)
+        var pendingKey: TimelineBatchKey? = null
+
+        fun flushBatch() {
+            val key = pendingKey ?: return
+            if (pending.isEmpty()) {
+                pendingKey = null
+                return
+            }
+            if (key.pageIndex !in textures.indices) {
+                pending.clear()
+                pendingKey = null
+                return
+            }
+            val buffer = floatBuffer(pending.toFloatArray())
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, textures[key.pageIndex])
+            GLES20.glUniform4f(
+                textureColorMultiplyHandle, Float.fromBits(key.mr), Float.fromBits(key.mg),
+                Float.fromBits(key.mb), Float.fromBits(key.ma)
+            )
+            GLES20.glUniform4f(
+                textureColorAddHandle, Float.fromBits(key.ar), Float.fromBits(key.ag),
+                Float.fromBits(key.ab), Float.fromBits(key.aa)
+            )
+            buffer.position(0)
+            GLES20.glVertexAttribPointer(texturePositionHandle, 2, GLES20.GL_FLOAT, false, 16, buffer)
+            buffer.position(2)
+            GLES20.glVertexAttribPointer(textureCoordHandle, 2, GLES20.GL_FLOAT, false, 16, buffer)
+            GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, pending.size / 4)
+            pending.clear()
+            pendingKey = null
+        }
+
+        GLES20.glUseProgram(textureProgram)
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+        GLES20.glUniform1i(textureSamplerHandle, 0)
+        GLES20.glEnable(GLES20.GL_BLEND)
+        GLES20.glBlendFunc(GLES20.GL_ONE, GLES20.GL_ONE_MINUS_SRC_ALPHA)
+        GLES20.glEnableVertexAttribArray(texturePositionHandle)
+        GLES20.glEnableVertexAttribArray(textureCoordHandle)
+
+        for (instance in instances.take(MAX_TIMELINE_SPRITES)) {
+            val region = regions[instance.characterId] ?: continue
+            if (region.pageIndex !in textures.indices) continue
+            val transform = instance.colorTransform
+            val key = TimelineBatchKey(
+                region.pageIndex,
+                transform.multiply[0].toBits(), transform.multiply[1].toBits(),
+                transform.multiply[2].toBits(), transform.multiply[3].toBits(),
+                transform.add[0].toBits(), transform.add[1].toBits(),
+                transform.add[2].toBits(), transform.add[3].toBits()
+            )
+            if (pendingKey != null && pendingKey != key) flushBatch()
+            if (pendingKey == null) pendingKey = key
+
+            val corners = arrayOf(
+                instance.transform.point(0.0, 0.0),
+                instance.transform.point(region.width * 20.0, 0.0),
+                instance.transform.point(region.width * 20.0, region.height * 20.0),
+                instance.transform.point(0.0, region.height * 20.0)
+            )
+            val positions = corners.map { point ->
+                floatArrayOf(
+                    anchor[0] + (point.first / 20.0 * scale * 2.0 / width).toFloat(),
+                    anchor[1] - (point.second / 20.0 * scale * 2.0 / height).toFloat()
+                )
+            }
+            val u0 = region.x.toFloat() / region.pageWidth
+            val v0 = region.y.toFloat() / region.pageHeight
+            val u1 = (region.x + region.width).toFloat() / region.pageWidth
+            val v1 = (region.y + region.height).toFloat() / region.pageHeight
+
+            fun vertex(position: FloatArray, u: Float, v: Float) {
+                pending.add(position[0])
+                pending.add(position[1])
+                pending.add(u)
+                pending.add(v)
+            }
+            vertex(positions[0], u0, v0)
+            vertex(positions[3], u0, v1)
+            vertex(positions[2], u1, v1)
+            vertex(positions[0], u0, v0)
+            vertex(positions[2], u1, v1)
+            vertex(positions[1], u1, v0)
+        }
+        flushBatch()
+        GLES20.glDisableVertexAttribArray(texturePositionHandle)
+        GLES20.glDisableVertexAttribArray(textureCoordHandle)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
+        GLES20.glDisable(GLES20.GL_BLEND)
     }
 
     private fun drawTimelineSprite(
