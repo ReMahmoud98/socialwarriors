@@ -21,6 +21,8 @@ internal class SocialWarsRenderer(
         val spriteKey: String,
         val worldX: Float,
         val worldY: Float,
+        val footprintWidth: Int,
+        val footprintHeight: Int,
         val layer: Int,
         val animation: String
     )
@@ -267,23 +269,37 @@ internal class SocialWarsRenderer(
 
     fun orderAttackAt(screenX: Float, screenY: Float, unitId: Long): String {
         updateNativeSessionScene(System.nanoTime())
-        var closest: NativeSceneSprite? = null
-        var closestDistance = 96f * 96f
-        for (item in nativeSceneSprites) {
-            if (item.layer != 0) continue
-            val pixel = NativeBridge.project(
-                centerX, centerY, zoom, width, height, tileWidth, tileHeight,
-                item.worldX, item.worldY
-            ) ?: continue
-            val dx = pixel[0] - screenX
-            val dy = pixel[1] - screenY
-            val distanceSquared = dx * dx + dy * dy
-            if (distanceSquared < closestDistance) {
-                closestDistance = distanceSquared
-                closest = item
+        val tappedCell = screenToWorldCell(screenX, screenY)
+        val directHit = tappedCell?.let { cell ->
+            nativeSceneSprites.firstOrNull { item ->
+                item.layer == 0
+                    && cell.first >= item.worldX.toInt()
+                    && cell.second >= item.worldY.toInt()
+                    && cell.first < item.worldX.toInt() + item.footprintWidth
+                    && cell.second < item.worldY.toInt() + item.footprintHeight
             }
         }
-        val target = closest ?: return "لم يتم تحديد مبنى؛ اضغط بالقرب من مبنى"
+        var closest: NativeSceneSprite? = null
+        var closestDistance = 64f * 64f
+        if (directHit == null) {
+            for (item in nativeSceneSprites) {
+                if (item.layer != 0) continue
+                val pixel = NativeBridge.project(
+                    centerX, centerY, zoom, width, height, tileWidth, tileHeight,
+                    item.worldX + item.footprintWidth * 0.5f,
+                    item.worldY + item.footprintHeight * 0.5f
+                ) ?: continue
+                val dx = pixel[0] - screenX
+                val dy = pixel[1] - screenY
+                val distanceSquared = dx * dx + dy * dy
+                if (distanceSquared < closestDistance) {
+                    closestDistance = distanceSquared
+                    closest = item
+                }
+            }
+        }
+        val target = directHit ?: closest
+            ?: return "لم يتم تحديد مبنى؛ اضغط داخل مساحة المبنى"
         return try {
             gameSession.orderAttack(unitId, target.instanceId)
             "تم إصدار أمر الهجوم على المبنى ${target.instanceId}"
@@ -330,6 +346,8 @@ internal class SocialWarsRenderer(
                         spriteKey = item.getString("sprite_key"),
                         worldX = item.getDouble("world_x").toFloat(),
                         worldY = item.getDouble("world_y").toFloat(),
+                        footprintWidth = item.optInt("footprint_width", 1).coerceAtLeast(1),
+                        footprintHeight = item.optInt("footprint_height", 1).coerceAtLeast(1),
                         layer = item.optInt("layer", 0),
                         animation = item.optString("animation", "idle")
                     )
