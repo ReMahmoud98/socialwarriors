@@ -15,7 +15,7 @@ internal class SocialWarsRenderer(private val context: Context) : GLSurfaceView.
     private companion object {
         const val MAX_TIMELINE_SPRITES = 500
         const val MAX_RUNTIME_ASSETS = 6
-        const val MAX_RUNTIME_ATLAS_PIXELS = 16_000_000L
+        const val MAX_RUNTIME_ATLAS_PIXELS = 12_000_000L
     }
     private data class RuntimeSpriteAsset(
         val source: NativeSpriteSource,
@@ -203,7 +203,7 @@ internal class SocialWarsRenderer(private val context: Context) : GLSurfaceView.
                     instances.take(MAX_TIMELINE_SPRITES).forEach { instance ->
                         drawTimelineSprite(
                             instance, anchor.first, anchor.second,
-                            asset.textureIds, asset.regionsById
+                            asset.textureIds
                         )
                     }
                 } else {
@@ -279,14 +279,23 @@ internal class SocialWarsRenderer(private val context: Context) : GLSurfaceView.
                 continue
             }
 
+            val timeline = NativeTimelinePlayer.load(
+                context.assets, source.timelineManifestPath
+            )
+            if (atlas.sourceSha256 != source.sourceSha256 ||
+                timeline == null ||
+                timeline.sourceSha256 != source.sourceSha256
+            ) {
+                GLES20.glDeleteTextures(textures.size, textures, 0)
+                continue
+            }
+
             loadedAssets.add(
                 RuntimeSpriteAsset(
                     source = source,
                     textureIds = textures,
                     regionsById = atlas.regions,
-                    timelinePlayer = NativeTimelinePlayer.load(
-                        context.assets, source.timelineManifestPath
-                    ),
+                    timelinePlayer = timeline,
                     startNanos = System.nanoTime()
                 )
             )
@@ -378,7 +387,6 @@ internal class SocialWarsRenderer(private val context: Context) : GLSurfaceView.
         worldX: Float,
         worldY: Float,
         textures: IntArray = atlasTextures,
-        regions: Map<Int, AtlasSpriteRegion> = atlasRegionsById
     ) {
         if (region.pageIndex !in textures.indices) return
         val anchor = project(worldX, worldY) ?: return
