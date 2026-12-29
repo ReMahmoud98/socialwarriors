@@ -12,7 +12,18 @@ import kotlin.math.max
 import kotlin.math.min
 
 internal class SocialWarsRenderer(private val context: Context) : GLSurfaceView.Renderer {
-    private companion object { const val MAX_TIMELINE_SPRITES = 500 }
+    private companion object {
+        const val MAX_TIMELINE_SPRITES = 500
+        const val MAX_RUNTIME_ASSETS = 6
+        const val MAX_RUNTIME_ATLAS_PIXELS = 16_000_000L
+    }
+    private data class RuntimeSpriteAsset(
+        val source: NativeSpriteSource,
+        val textureIds: IntArray,
+        val regionsById: Map<Int, AtlasSpriteRegion>,
+        val timelinePlayer: NativeTimelinePlayer?,
+        val startNanos: Long
+    )
     private val textureVertexShader = """
         attribute vec2 aPosition;
         attribute vec2 aTexCoord;
@@ -46,6 +57,7 @@ internal class SocialWarsRenderer(private val context: Context) : GLSurfaceView.
     private var atlasRegionsById: Map<Int, AtlasSpriteRegion> = emptyMap()
     private var timelinePlayer: NativeTimelinePlayer? = null
     private var timelineStartNanos = 0L
+    private var runtimeSpriteAssets: List<RuntimeSpriteAsset> = emptyList()
     private val vertexShader = """
         attribute vec2 aPosition;
         attribute vec4 aColor;
@@ -102,9 +114,11 @@ internal class SocialWarsRenderer(private val context: Context) : GLSurfaceView.
         textureSamplerHandle = GLES20.glGetUniformLocation(textureProgram, "uTexture")
         textureColorMultiplyHandle = GLES20.glGetUniformLocation(textureProgram, "uColorMultiply")
         textureColorAddHandle = GLES20.glGetUniformLocation(textureProgram, "uColorAdd")
-        loadTextureAtlas()
-        timelinePlayer = NativeTimelinePlayer.load(context.assets)
-        timelineStartNanos = System.nanoTime()
+        if (!loadRuntimeSpriteCatalog()) {
+            loadTextureAtlas()
+            timelinePlayer = NativeTimelinePlayer.load(context.assets)
+            timelineStartNanos = System.nanoTime()
+        }
     }
 
     override fun onSurfaceChanged(gl: GL10?, w: Int, h: Int) {
@@ -174,7 +188,34 @@ internal class SocialWarsRenderer(private val context: Context) : GLSurfaceView.
         GLES20.glVertexAttribPointer(colorHandle, 4, GLES20.GL_FLOAT, false, 0, colors)
         GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, positionData.size / 2)
         GLES20.glDisableVertexAttribArray(positionHandle)
-        if (atlasTextures.isNotEmpty() && atlasRegions.isNotEmpty()) {
+        if (runtimeSpriteAssets.isNotEmpty()) {
+            val now = System.nanoTime()
+            val previewAnchors = arrayOf(
+                1.8f to 1.8f, 7.0f to 2.4f, 3.2f to 6.5f,
+                8.7f to 7.5f, 5.3f to 4.7f, 10.0f to 2.0f
+            )
+            runtimeSpriteAssets.forEachIndexed { index, asset ->
+                val anchor = previewAnchors[index % previewAnchors.size]
+                val instances = asset.timelinePlayer
+                    ?.frameAt(now - asset.startNanos)
+                    .orEmpty()
+                if (instances.isNotEmpty()) {
+                    instances.take(MAX_TIMELINE_SPRITES).forEach { instance ->
+                        drawTimelineSprite(
+                            instance, anchor.first, anchor.second,
+                            asset.textureIds, asset.regionsById
+                        )
+                    }
+                } else {
+                    asset.regionsById.values.firstOrNull()?.let { region ->
+                        drawAtlasSprite(
+                            region, anchor.first, anchor.second,
+                            asset.textureIds, asset.regionsById
+                        )
+                    }
+                }
+            }
+        } else if (atlasTextures.isNotEmpty() && atlasRegions.isNotEmpty()) {
             val player = timelinePlayer
             if (player != null) {
                 player.frameAt(System.nanoTime() - timelineStartNanos)
@@ -189,6 +230,72 @@ internal class SocialWarsRenderer(private val context: Context) : GLSurfaceView.
         GLES20.glDisableVertexAttribArray(colorHandle)
     }
 
+
+    private fun loadRuntimeSpriteCatalog(): Boolean {
+        val catalog = NativeSpriteCatalog.load(context.assets) ?: return false
+        val loadedAssets = ArrayList<RuntimeSpriteAsset>()
+        var totalPixels = 0L
+
+        for (source in catalog.sources.values.take(MAX_RUNTIME_ASSETS)) {
+            val atlas = NativeAssetLoader.load(context.assets, source.bitmapManifestPath) ?: continue
+            val pagePixels = atlas.pages.sumOf { it.width.toLong() * it.height.toLong() }
+            if (atlas.pages.isEmpty() || totalPixels + pagePixels > MAX_RUNTIME_ATLAS_PIXELS) {
+                atlas.pages.forEach { if (!it.isRecycled) it.recycle() }
+                continue
+            }
+
+            val textures = IntArray(atlas.pages.size)
+            GLES20.glGenTextures(textures.size, textures, 0)
+            if (textures.any { it == 0 }) {
+                if (textures.any { it != 0 }) GLES20.glDeleteTextures(textures.size, textures, 0)
+                atlas.pages.forEach { if (!it.isRecycled) it.recycle() }
+                continue
+            }
+
+            var uploaded = true
+            try {
+                for (pageIndex in atlas.pages.indices) {
+                    val bitmap = atlas.pages[pageIndex]
+                    GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, textures[pageIndex])
+                    GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
+                    GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
+                    GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
+                    GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
+                    android.opengl.GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, bitmap, 0)
+                    if (GLES20.glGetError() != GLES20.GL_NO_ERROR) {
+                        uploaded = false
+                        break
+                    }
+                }
+            } catch (_: Exception) {
+                uploaded = false
+            } finally {
+                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
+                atlas.pages.forEach { if (!it.isRecycled) it.recycle() }
+            }
+
+            if (!uploaded) {
+                GLES20.glDeleteTextures(textures.size, textures, 0)
+                continue
+            }
+
+            loadedAssets.add(
+                RuntimeSpriteAsset(
+                    source = source,
+                    textureIds = textures,
+                    regionsById = atlas.regions,
+                    timelinePlayer = NativeTimelinePlayer.load(
+                        context.assets, source.timelineManifestPath
+                    ),
+                    startNanos = System.nanoTime()
+                )
+            )
+            totalPixels += pagePixels
+        }
+
+        runtimeSpriteAssets = loadedAssets
+        return runtimeSpriteAssets.isNotEmpty()
+    }
 
     private fun loadTextureAtlas() {
         val loaded = NativeAssetLoader.load(context.assets) ?: return
@@ -210,9 +317,15 @@ internal class SocialWarsRenderer(private val context: Context) : GLSurfaceView.
         atlasRegionsById = loaded.regions
     }
 
-    private fun drawTimelineSprite(instance: TimelineBitmapInstance, worldX: Float, worldY: Float) {
-        val region = atlasRegionsById[instance.characterId] ?: return
-        if (region.pageIndex !in atlasTextures.indices) return
+    private fun drawTimelineSprite(
+        instance: TimelineBitmapInstance,
+        worldX: Float,
+        worldY: Float,
+        textures: IntArray = atlasTextures,
+        regions: Map<Int, AtlasSpriteRegion> = atlasRegionsById
+    ) {
+        val region = regions[instance.characterId] ?: return
+        if (region.pageIndex !in textures.indices) return
         val anchor = project(worldX, worldY) ?: return
         val scale = zoom.coerceIn(0.55f, 2.5f) * 0.42
         val corners = arrayOf(
@@ -241,7 +354,7 @@ internal class SocialWarsRenderer(private val context: Context) : GLSurfaceView.
         ))
         GLES20.glUseProgram(textureProgram)
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
-        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, atlasTextures[region.pageIndex])
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, textures[region.pageIndex])
         GLES20.glUniform1i(textureSamplerHandle, 0)
         GLES20.glUniform4fv(textureColorMultiplyHandle, 1, instance.colorTransform.multiply, 0)
         GLES20.glUniform4fv(textureColorAddHandle, 1, instance.colorTransform.add, 0)
@@ -260,8 +373,14 @@ internal class SocialWarsRenderer(private val context: Context) : GLSurfaceView.
         GLES20.glDisable(GLES20.GL_BLEND)
     }
 
-    private fun drawAtlasSprite(region: AtlasSpriteRegion, worldX: Float, worldY: Float) {
-        if (region.pageIndex !in atlasTextures.indices) return
+    private fun drawAtlasSprite(
+        region: AtlasSpriteRegion,
+        worldX: Float,
+        worldY: Float,
+        textures: IntArray = atlasTextures,
+        regions: Map<Int, AtlasSpriteRegion> = atlasRegionsById
+    ) {
+        if (region.pageIndex !in textures.indices) return
         val anchor = project(worldX, worldY) ?: return
         val scale = zoom.coerceIn(0.55f, 2.5f) * 0.42f
         val spriteWidth = (region.width * scale / width * 2f).coerceAtMost(1.5f)
@@ -284,7 +403,7 @@ internal class SocialWarsRenderer(private val context: Context) : GLSurfaceView.
         ))
         GLES20.glUseProgram(textureProgram)
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
-        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, atlasTextures[region.pageIndex])
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, textures[region.pageIndex])
         GLES20.glUniform1i(textureSamplerHandle, 0)
         GLES20.glUniform4f(textureColorMultiplyHandle, 1f, 1f, 1f, 1f)
         GLES20.glUniform4f(textureColorAddHandle, 0f, 0f, 0f, 0f)
