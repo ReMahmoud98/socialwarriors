@@ -54,7 +54,8 @@ in independent namespaces. Each bitmap/timeline pair must share the source SHA-2
 is bounded, alpha expansion is scanline-based for ARMv7, nested timelines have independent clocks,
 and contiguous timeline sprites are batched without changing display-list order.
 
-The Android screen now creates a native village from the preserved catalogue, renders entities from
+The Android screen now restores a valid app-private save at startup and saves the native session when
+Android backgrounds the Activity. It creates a native village from the preserved catalogue, renders entities from
 the Rust scene snapshot rather than fixed preview anchors, and provides basic House placement,
 Soldier training, move, attack, save, and restore controls, plus a live resource HUD. Resource
 balances come from native world snapshots. Touch coordinates are converted back to isometric grid
