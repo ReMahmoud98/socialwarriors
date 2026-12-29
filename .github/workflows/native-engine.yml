@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - "android/native-engine/**"
+      - "config/**"
       - "android/NATIVE_REBUILD_PLAN.md"
       - ".github/workflows/native-engine.yml"
   workflow_dispatch:
