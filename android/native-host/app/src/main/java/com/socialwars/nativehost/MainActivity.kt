@@ -17,6 +17,8 @@ class MainActivity : Activity() {
     private lateinit var resourcesHud: TextView
     private var selectedUnitId: Long? = null
     private var nextSpawnCell = 0
+    private var restoredAtStartup = false
+    private var startupSaveRejected = false
 
     private val spawnCells = (0..11).map { it to 10 }
 
@@ -31,7 +33,7 @@ class MainActivity : Activity() {
                 or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
             )
 
-        gameSession = createStartingSession()
+        gameSession = restoreOrCreateStartingSession()
         surface = SocialWarsSurface(this, gameSession)
         val root = FrameLayout(this).apply {
             addView(surface, FrameLayout.LayoutParams(
@@ -67,6 +69,11 @@ class MainActivity : Activity() {
         ).apply {
             topMargin = (42 * resources.displayMetrics.density).toInt()
         })
+        if (restoredAtStartup) {
+            status.text = "تم استعادة عالمك تلقائياً"
+        } else if (startupSaveRejected) {
+            status.text = "تعذر قراءة الحفظ السابق؛ تم إنشاء عالم جديد"
+        }
         surface.onCommandFeedback = { message -> status.text = message }
         surface.onWorldStatus = { message -> resourcesHud.text = message }
         root.addView(buildControls(), FrameLayout.LayoutParams(
@@ -75,6 +82,25 @@ class MainActivity : Activity() {
             Gravity.BOTTOM
         ))
         setContentView(root)
+    }
+
+    private fun restoreOrCreateStartingSession(): NativeGameSession {
+        val file = File(filesDir, SAVE_FILE)
+        if (file.isFile) {
+            if (file.length() in 1L..(16L * 1024L * 1024L)) {
+                runCatching { NativeGameSession.load(file.readBytes()) }
+                    .onSuccess {
+                        restoredAtStartup = true
+                        return it
+                    }
+                    .onFailure {
+                        startupSaveRejected = true
+                    }
+            } else {
+                startupSaveRejected = true
+            }
+        }
+        return createStartingSession()
     }
 
     private fun createStartingSession(): NativeGameSession {
@@ -220,6 +246,16 @@ class MainActivity : Activity() {
 
     override fun onPause() {
         surface.onPause()
+        // Persist the current Rust world whenever Android backgrounds the Activity.
+        runCatching {
+            if (::surface.isInitialized && ::gameSession.isInitialized) {
+                File(filesDir, SAVE_FILE).writeBytes(surface.saveSession())
+            }
+        }.onFailure { error ->
+            if (::status.isInitialized) {
+                status.text = error.message ?: "تعذر حفظ العالم تلقائياً"
+            }
+        }
         super.onPause()
     }
 
