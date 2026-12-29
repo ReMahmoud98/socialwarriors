@@ -6,6 +6,7 @@ on:
     paths:
       - "android/native-host/**"
       - "android/native-engine/**"
+      - "config/**"
       - ".github/workflows/native-host.yml"
   workflow_dispatch:
 
