@@ -44,6 +44,36 @@ class BatchExtractionTests(unittest.TestCase):
             saved = json.loads((output / "catalog.json").read_text(encoding="utf-8"))
             self.assertEqual(saved["extracted_count"], 2)
 
+
+    def test_include_list_selects_assets_and_exports_namespaced_manifest_paths(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary) / "source"
+            output = Path(temporary) / "output"
+            root.mkdir()
+            (root / "house.swf").write_bytes(minimal_movie())
+            (root / "tank.swf").write_bytes(minimal_movie())
+            include_list = Path(temporary) / "runtime-sprites.txt"
+            include_list.write_text("# curated\\nhouse.swf\\n", encoding="utf-8")
+
+            catalog = extract_batch(root, output, 10, 1024 * 1024, 4 * 1024 * 1024, include_list)
+            self.assertEqual(catalog["extracted_count"], 1)
+            item = catalog["sources"][0]
+            self.assertEqual(item["sprite_key"], "sprites/house.swf")
+            self.assertEqual(item["bitmap_manifest"], f"{item['namespace']}/bitmaps/manifest.json")
+            self.assertEqual(item["timeline_manifest"], f"{item['namespace']}/timeline/manifest.json")
+            self.assertTrue((output / item["bitmap_manifest"]).is_file())
+            self.assertTrue((output / item["timeline_manifest"]).is_file())
+
+    def test_include_list_rejects_parent_path_traversal(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary) / "source"
+            output = Path(temporary) / "output"
+            root.mkdir()
+            include_list = Path(temporary) / "runtime-sprites.txt"
+            include_list.write_text("../outside.swf\\n", encoding="utf-8")
+            with self.assertRaises(ValueError):
+                extract_batch(root, output, 10, 1024 * 1024, 4 * 1024 * 1024, include_list)
+
     def test_skips_sources_over_configured_size_limit(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary) / "source"
