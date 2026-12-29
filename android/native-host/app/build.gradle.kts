@@ -39,6 +39,7 @@ android {
     }
 
     sourceSets["main"].jniLibs.srcDirs("src/main/jniLibs")
+    sourceSets["main"].assets.srcDir(layout.buildDirectory.dir("generated/socialwars-runtime-assets"))
 }
 
 val buildRustNative by tasks.registering(Exec::class) {
@@ -98,8 +99,34 @@ val extractSwfCatalog by tasks.registering(Exec::class) {
     outputs.dir(outputDir)
 }
 
+
+
+/**
+ * Packages a small, explicit set of original building/unit SWFs as namespaced native
+ * runtime assets. The include list prevents accidental extraction of the full 862-file set.
+ */
+val extractRuntimeSprites by tasks.registering(Exec::class) {
+    val extractor = rootProject.file("../native-engine/tools/swf_batch_extract.py")
+    val includeList = rootProject.file("../native-engine/runtime-sprites.txt")
+    val sourceDir = rootProject.file("../../assets/sprites")
+    val outputDir = layout.buildDirectory.dir("generated/socialwars-runtime-assets/socialwars/sprite_catalog").get().asFile
+    commandLine(
+        "python3", extractor.absolutePath,
+        "--source", sourceDir.absolutePath,
+        "--output", outputDir.absolutePath,
+        "--include-list", includeList.absolutePath,
+        "--max-files", "16",
+        "--max-source-bytes", (32 * 1024 * 1024).toString(),
+        "--max-output-bytes", (96 * 1024 * 1024).toString()
+    )
+    inputs.file(extractor)
+    inputs.file(includeList)
+    inputs.dir(sourceDir)
+    outputs.dir(outputDir)
+}
+
 tasks.named("preBuild").configure {
-    dependsOn(buildRustNative, extractMechBitmaps, extractMechTimeline)
+    dependsOn(buildRustNative, extractMechBitmaps, extractMechTimeline, extractRuntimeSprites)
 }
 tasks.configureEach {
     if (name.startsWith("configureCMake")) dependsOn(buildRustNative)
