@@ -52,7 +52,11 @@ val buildRustNative by tasks.registering(Exec::class) {
         "build",
         "--release"
     )
-    inputs.files(rootProject.file("../native-engine/src"), rootProject.file("../native-engine/Cargo.toml"))
+    inputs.files(
+        rootProject.file("../native-engine/src"),
+        rootProject.file("../native-engine/Cargo.toml"),
+        rootProject.file("../../config")
+    )
     outputs.dir("src/main/jniLibs")
 }
 
