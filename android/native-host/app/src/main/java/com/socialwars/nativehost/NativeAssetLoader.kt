@@ -169,17 +169,27 @@ internal object NativeAssetLoader {
         val height = color.height
         val count = width.toLong() * height.toLong()
         require(count <= MAX_ATLAS_PIXELS)
-        val colors = IntArray(count.toInt())
-        val alphaPixels = IntArray(count.toInt())
-        color.getPixels(colors, 0, width, 0, 0, width, height)
-        grayscale.getPixels(alphaPixels, 0, width, 0, 0, width, height)
-        for (i in colors.indices) {
-            val gray = (alphaPixels[i] shr 16) and 0xff
-            colors[i] = (colors[i] and 0x00ffffff) or (gray shl 24)
-        }
+        // Process one scanline at a time: two full-image IntArrays can exceed the
+        // available heap on the project's 32-bit ARMv7 target.
+        val colors = IntArray(width)
+        val alphaPixels = IntArray(width)
         val merged = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-        merged.setPixels(colors, 0, width, 0, 0, width, height)
-        color.recycle()
+        try {
+            for (y in 0 until height) {
+                color.getPixels(colors, 0, width, 0, y, width, 1)
+                grayscale.getPixels(alphaPixels, 0, width, 0, y, width, 1)
+                for (x in 0 until width) {
+                    val gray = (alphaPixels[x] shr 16) and 0xff
+                    colors[x] = (colors[x] and 0x00ffffff) or (gray shl 24)
+                }
+                merged.setPixels(colors, 0, width, 0, y, width, 1)
+            }
+        } catch (error: Exception) {
+            merged.recycle()
+            throw error
+        } finally {
+            color.recycle()
+        }
         return merged
     }
 }
