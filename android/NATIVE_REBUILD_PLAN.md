@@ -55,8 +55,9 @@ is bounded, alpha expansion is scanline-based for ARMv7, nested timelines have i
 and contiguous timeline sprites are batched without changing display-list order.
 
 The Android screen now creates a native village from the preserved catalogue, renders entities from
-the Rust scene snapshot rather than fixed preview anchors, and provides basic training, move, attack,
-save, and restore controls. Touch coordinates are converted back to isometric grid cells; attack
+the Rust scene snapshot rather than fixed preview anchors, and provides basic House placement,
+Soldier training, move, attack, save, and restore controls. Touch coordinates are converted back to
+isometric grid cells; building placement uses the engine's collision/resource checks and attack
 selection uses building footprints. The simulation advances on a bounded renderer tick. This is an
 initial native gameplay slice, not a finished game: construction placement UI, production queues,
 economy timing, research, campaign/AI, effects, full animation-state mapping, and physical-device
@@ -86,9 +87,9 @@ progression, and later authoritative server support for online battles.
 ### C. Rendering and interaction
 The Android GLES2 host now renders catalogue-backed Rust scene snapshots, with pan/zoom, per-source
 atlas pages, nested SWF timelines, ordered sprite batching, building-footprint hit testing, and
-basic move/attack controls. Next refine sprite registration/depth, support full animation-state
-mapping, building placement/selection gestures, combat effects, HUD/resource panels, and scalable
-native menus. No game-engine framework is introduced.
+basic building placement/move/attack/training controls. Next refine sprite registration/depth,
+support full animation-state mapping, broader building selection and placement preview, combat
+effects, HUD/resource panels, and scalable native menus. No game-engine framework is introduced.
 
 ### D. Persistence and compatibility
 Define versioned native save schemas. Import legacy profile/map/catalogue data without losing
