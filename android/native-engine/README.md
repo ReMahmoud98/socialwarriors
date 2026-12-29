@@ -78,7 +78,8 @@ This is a domain/simulation layer, not yet a playable renderer or Android applic
 - [x] Deterministic texture-atlas region layout planning for ES2-compatible pages.
 - [ ] Complete asset inventory and SWF-to-native asset conversion pipeline (remaining: JPEG table repair, bitmap alpha compositing, clip-action execution/decoding, vector-shape conversion, fonts/audio, atlas packing).
 - [x] Initial Android OpenGL ES 2.0 board-preview renderer and pan/pinch camera input.
-- [ ] Original sprite-texture upload, atlas-backed batching, and animation playback.
+- [x] Initial original sprite-texture upload, per-source atlas pages, and root/nested timeline playback for a curated building/unit set.
+- [ ] Full catalogue-driven sprite loading, world-scene placement, atlas batching, and animation parity.
 - [ ] Animation timeline, sprite atlas, and audio mixer.
 - [ ] Native HUD and base editing interface.
 - [ ] Complete construction/economy/unit/combat rules.
