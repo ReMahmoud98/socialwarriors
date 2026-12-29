@@ -80,6 +80,8 @@ internal class SocialWarsRenderer(
     private var nativeSceneSprites: List<NativeSceneSprite> = emptyList()
     private var lastSessionSnapshotNanos = 0L
     private var lastSimulationTickNanos = 0L
+    private var lastResourceStatus: String? = null
+    var onWorldStatus: ((String) -> Unit)? = null
     private val vertexShader = """
         attribute vec2 aPosition;
         attribute vec4 aColor;
@@ -252,6 +254,7 @@ internal class SocialWarsRenderer(
     fun replaceSession(next: NativeGameSession) {
         gameSession = next
         nativeSceneSprites = emptyList()
+        lastResourceStatus = null
         lastSessionSnapshotNanos = 0L
         lastSimulationTickNanos = 0L
     }
@@ -354,6 +357,14 @@ internal class SocialWarsRenderer(
         lastSessionSnapshotNanos = nowNanos
         try {
             val root = org.json.JSONObject(gameSession.snapshotJson())
+            val resources = root.optJSONObject("resources")
+            if (resources != null) {
+                val status = "ذهب ${resources.optLong("gold")}  •  نقد ${resources.optLong("cash")}  •  خشب ${resources.optLong("wood")}  •  نفط ${resources.optLong("oil")}  •  فولاذ ${resources.optLong("steel")}"
+                if (status != lastResourceStatus) {
+                    lastResourceStatus = status
+                    onWorldStatus?.invoke(status)
+                }
+            }
             val records = root.getJSONArray("items")
             val updated = ArrayList<NativeSceneSprite>(records.length())
             for (index in 0 until records.length()) {
