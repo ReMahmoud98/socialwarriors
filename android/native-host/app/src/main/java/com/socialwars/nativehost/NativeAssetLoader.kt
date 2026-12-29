@@ -37,7 +37,7 @@ internal object NativeAssetLoader {
     private const val MAX_MANIFEST_BYTES = 32 * 1024 * 1024
     private const val MAX_ATLAS_DIMENSION = 2048
     private const val MAX_ATLAS_PIXELS = 16_000_000L
-    private const val MAX_TOTAL_ATLAS_PIXELS = 32_000_000L
+    private const val MAX_TOTAL_ATLAS_PIXELS = 12_000_000L
 
     fun load(
         assets: AssetManager,
