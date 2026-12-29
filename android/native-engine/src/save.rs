@@ -64,6 +64,7 @@ fn validate_world(world: &World) -> Result<(), SaveError> {
             }
         }
     }
+    let mut occupied_unit_cells = std::collections::BTreeSet::new();
     for (id, unit) in &world.units {
         if *id != unit.instance_id
             || unit.health == 0
@@ -71,8 +72,35 @@ fn validate_world(world: &World) -> Result<(), SaveError> {
             || unit.position.y < 0
             || unit.position.x >= world.width as i32
             || unit.position.y >= world.height as i32
+            || !occupied_unit_cells.insert(unit.position)
         {
             return Err(SaveError::InvalidWorld(format!("invalid unit instance {id}")));
+        }
+        if world.buildings.values().any(|building| {
+            unit.position.x >= building.position.x
+                && unit.position.y >= building.position.y
+                && unit.position.x < building.position.x + building.footprint_width as i32
+                && unit.position.y < building.position.y + building.footprint_height as i32
+        }) {
+            return Err(SaveError::InvalidWorld(format!("unit {id} overlaps a building")));
+        }
+        if let Some(target) = unit.movement_target {
+            if target.x < 0 || target.y < 0
+                || target.x >= world.width as i32 || target.y >= world.height as i32
+                || target == unit.position
+                || world.buildings.values().any(|building| {
+                    target.x >= building.position.x
+                        && target.y >= building.position.y
+                        && target.x < building.position.x + building.footprint_width as i32
+                        && target.y < building.position.y + building.footprint_height as i32
+                })
+                || world.units.values().any(|other| {
+                    other.instance_id != *id
+                        && (other.position == target || other.movement_target == Some(target))
+                })
+            {
+                return Err(SaveError::InvalidWorld(format!("invalid movement target for unit {id}")));
+            }
         }
     }
     if world.resources.gold < 0 || world.resources.cash < 0
