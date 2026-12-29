@@ -6,16 +6,19 @@ separate from the preserved Ruffle client and does not replace or delete that fa
 ## Current host slice
 
 - Landscape Android Activity with an immersive full-screen surface.
-- OpenGL ES 2.0 renderer drawing an isometric 12×10 board and temporary building/unit markers.
+- OpenGL ES 2.0 renderer drawing an isometric 12×10 board and a curated set of extracted original Social Wars building/unit sprites.
 - Pan and pinch-zoom input.
 - JNI bridge to the Rust engine's validated camera projection and protocol-version functions.
 - Batched world-to-screen projection to avoid one JNI allocation per tile corner.
 - ABI targets: `armeabi-v7a` and `arm64-v8a`.
 
-The visible markers are renderer smoke-preview geometry, not imported Social Wars art. The original
-SWF bitmap and timeline manifests are not yet decoded into GPU textures. The next presentation
-step is to implement the bounded PNG/JPEG pixel decoder, atlas upload, and timeline-driven sprite
-draws, then replace preview markers with the extracted source assets.
+The six-source integration preview reads original SWF assets selected in
+`android/native-engine/runtime-sprites.txt`: a house, command center, workshop, Red Tank,
+soldier, and Avenger Mech. Each source is extracted into its own namespace so its local SWF
+character IDs cannot collide with another file. A runtime catalog links the bitmap and timeline
+manifests, validates their shared source SHA-256, and loads GLES2 atlas pages within a bounded
+12-million-pixel runtime budget. Each timeline has its own playback clock. Preview anchors are
+currently illustrative positions on the board; gameplay entities are not yet driving this renderer.
 
 ## Toolchain
 
@@ -45,8 +48,8 @@ The Gradle `preBuild` task invokes `cargo ndk` to place the two Rust shared libr
 does not assemble an APK. APK packaging and device/emulator validation remain gated on explicit
 approval.
 
-No original game data is copied into this host module yet. The historical asset collection remains
-outside the APK until the native asset package and texture pipeline are ready.
+Only the curated six-source sprite set is packaged from the original asset collection. The other
+historical SWFs remain outside the host package; broader catalog extraction stays opt-in.
 
 ## Expanded SWF source catalog
 
