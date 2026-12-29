@@ -29,40 +29,43 @@ Ruffle or a Flash runtime.
 
 The independent Rust engine under `android/native-engine/` imports the original base catalogue and
 all five preservation patches (470 buildings and 429 units). It supports validated building
-placement, resource accounting, unit spawning with resource costs, deterministic A* movement
-around building footprints, direct move orders with destination reservation, explicit unit attack
-orders, footprint-aware attack range, and deterministic attack resolution during simulation ticks.
-Building placement and unit spawning reject occupied cells; pathfinding respects other units and
-reserved movement destinations. Save validation checks unit occupancy and movement targets, while
-older saves remain readable through a default for the new movement field. Renderer-neutral scene
-items now carry `idle`, `move`, or `attack` intent states. Versioned native world save/load and
-renderer-neutral scene extraction are implemented. These are engine-level systems; the Android
-screen does not yet expose the full building, training, or attack command interface.
+placement, resource spending, unit spawning, deterministic A* movement around building footprints,
+direct move orders with reserved destinations, explicit attack orders, range-aware combat, and
+simulation ticks. Building/unit overlap is rejected, and save validation checks occupied cells and
+movement targets. Renderer-neutral scene snapshots include sprite keys, world coordinates,
+footprint dimensions, and idle/move/attack intent. Versioned world save/load remains compatible
+with older saves that do not contain a movement target.
 
-The SWF asset pipeline now inspects FWS/CWS/ZWS files without executing ActionScript, extracts
-JPEG2/JPEG3/JPEG4 and lossless bitmap payloads, preserves grayscale alpha planes, and exports
-root/nested timeline placement events. A bounded batch extractor creates collision-free per-file
-namespaces and records source hashes plus manifest paths. Its include-list mode selects a small
-curated set and rejects unsafe paths.
+A persistent `NativeSession` now owns one world and the preserved catalogue. Its C ABI supports
+session creation/restoration/destruction, building placement, unit spawning, movement/attack
+orders, ticking, and two-phase JSON save/snapshot output. JNI exposes these functions to Kotlin,
+and `NativeGameSession` is a synchronized, closeable wrapper around the native handle. Automatic
+Rust validation covers session creation, movement orders, scene snapshots, save/restore, and the
+C ABI round trip.
 
-The Android GLES2 host now decodes extracted bitmaps, builds bounded atlas pages, uploads textures,
-validates that bitmap and timeline manifests share the same source SHA-256, and plays per-file root
-and nested sprite timelines. The initial curated preview includes the original house, command
-center, workshop, Red Tank, soldier, and Avenger Mech assets. Each SWF keeps its own character-ID
-namespace and animation clock. The six sprites are still shown at illustrative preview positions;
-the renderer is not yet driven by the Rust world scene, and timeline behavior is not yet proven
-pixel-identical to Flash.
+The SWF asset pipeline inspects FWS/CWS/ZWS without executing ActionScript, extracts JPEG2/JPEG3/JPEG4
+and lossless bitmap payloads, preserves grayscale alpha planes, and exports root/nested timeline
+placement events. The bounded batch extractor uses collision-free per-file namespaces, source
+hashes, explicit safe include lists, staging directories, and aggregate output limits.
 
-The CI workflow now compiles the native host for ARMv7 and ARM64 without packaging an APK. The
-legacy offline APK workflow has been gated behind a manual dispatch input that defaults to false;
-push-triggered validation skips APK packaging. The native-engine validation is green for the current occupancy/save rules. A prior Android host
-compile passed after the sparse-checkout fix and confirmed extraction of all six curated SWFs
-(251 bitmap records and 240 nested sprites), followed by successful Kotlin/native compilation for
-both ABIs. The later timeline-clock and ordered sprite-batching changes are being recompiled by CI.
+The Android GLES2 host loads six curated original sources: House, Command Center, Workshop,
+Red Tank, Soldier, and Avenger Mech. Their 251 bitmap records and 240 nested sprites are packaged
+in independent namespaces. Each bitmap/timeline pair must share the source SHA-256. Atlas memory
+is bounded, alpha expansion is scanline-based for ARMv7, nested timelines have independent clocks,
+and contiguous timeline sprites are batched without changing display-list order.
 
-This is not yet a playable native game. Full catalogue-driven rendering, Android gameplay controls,
-legacy save migration, audio, vector-shape conversion, and physical-device validation remain open.
-The original Ruffle path remains intact as a fallback.
+The Android screen now creates a native village from the preserved catalogue, renders entities from
+the Rust scene snapshot rather than fixed preview anchors, and provides basic training, move, attack,
+save, and restore controls. Touch coordinates are converted back to isometric grid cells; attack
+selection uses building footprints. The simulation advances on a bounded renderer tick. This is an
+initial native gameplay slice, not a finished game: construction placement UI, production queues,
+economy timing, research, campaign/AI, effects, full animation-state mapping, and physical-device
+validation remain open. Visual placement and animation parity must still be checked on target
+hardware before calling this playable or complete.
+
+The Android CI workflow compiles Kotlin and native libraries for ARMv7 and ARM64 without creating
+an APK. The legacy offline APK workflow requires a manual dispatch input that defaults to false.
+The original Ruffle preservation path remains intact as fallback.
 
 ## Work streams
 
@@ -74,17 +77,18 @@ convert vector shapes, and handle fonts/audio. Preserve exact source paths, hash
 never merge character IDs across SWFs.
 
 ### B. Simulation
-Deterministic construction/resource checks, unit spawning costs, pathfinding, attack orders, and
-tick-based movement/combat primitives are implemented in Rust. Next add player-controlled movement
-orders, production/storage/research queues, construction timers/upgrades, target/AI rules, rewards,
-campaign progression, and a stable Android session bridge. The server must be authoritative for
-any future online battles.
+Construction/resource checks, training costs, pathfinding, manual move orders, attack orders,
+footprint/range checks, and deterministic tick-based combat are implemented in Rust. A persistent
+session now connects the catalogue and world state to Android through JNI. Next add production and
+storage queues, construction timers/upgrades, research, target/AI rules, rewards, campaign
+progression, and later authoritative server support for online battles.
 
 ### C. Rendering and interaction
-The Android GLES2 host, camera projection, pan/zoom, per-source texture atlases, and initial SWF
-timeline playback are implemented. Next connect the renderer to Rust world scene packets, add
-depth-aware sprite batching, proper sprite registration/hit boxes, selection/placement gestures,
-combat effects, HUD, and scalable native menus. No game-engine framework is introduced.
+The Android GLES2 host now renders catalogue-backed Rust scene snapshots, with pan/zoom, per-source
+atlas pages, nested SWF timelines, ordered sprite batching, building-footprint hit testing, and
+basic move/attack controls. Next refine sprite registration/depth, support full animation-state
+mapping, building placement/selection gestures, combat effects, HUD/resource panels, and scalable
+native menus. No game-engine framework is introduced.
 
 ### D. Persistence and compatibility
 Define versioned native save schemas. Import legacy profile/map/catalogue data without losing
@@ -92,8 +96,10 @@ unknown values. Keep migration reversible where practical.
 
 ### E. Android delivery
 The ARMv7/ARM64 native host compile workflow is in place; APK packaging is opt-in and remains
-disabled on pushes. Next add lifecycle-safe storage/audio/input and a bounded asset delivery format.
-Only package the reviewed curated runtime set while the full catalogue conversion remains in progress.
+disabled on pushes. The host now owns and closes native sessions with the Activity lifecycle and
+stores manual saves in app-private storage. Next add migration of original save/profile data,
+audio, process-death recovery, and a bounded asset delivery format. Only package the reviewed
+curated runtime set while the full catalogue conversion remains in progress.
 
 ## Acceptance gates
 
