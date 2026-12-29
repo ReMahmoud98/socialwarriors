@@ -12,6 +12,20 @@ pub struct NativeCatalog {
 }
 
 impl NativeCatalog {
+    /// Loads the exact preserved 1.5.4 catalogue and its ordered compatibility patches.
+    /// The JSON files are embedded into the native library at compile time.
+    pub fn preserved_154() -> Result<Self, CatalogError> {
+        let source = include_str!("../../../config/main.json");
+        let patches = [
+            include_str!("../../../config/patch/atom_fusion_item.json"),
+            include_str!("../../../config/patch/unit_patch.json"),
+            include_str!("../../../config/patch/atom_fusion_items_data.json"),
+            include_str!("../../../config/patch/atom_fusion_powerup.json"),
+            include_str!("../../../config/patch/targets.json"),
+        ];
+        Self::from_json_with_patches(source, &patches)
+    }
+
     pub fn from_json(input: &str) -> Result<Self, CatalogError> {
         let root: Value = serde_json::from_str(input)
             .map_err(|error| CatalogError::InvalidJson(error.to_string()))?;
@@ -204,6 +218,13 @@ mod tests {
         assert_eq!(catalog.units.len(), 429);
         assert_eq!(catalog.buildings.get(&302).unwrap().name, "Atom Fusion");
         assert_eq!(catalog.units.get(&1307).unwrap().name, "Glaivestorm Mech");
+    }
+
+    #[test]
+    fn loads_the_embedded_preserved_catalogue_for_runtime_sessions() {
+        let catalog = NativeCatalog::preserved_154().unwrap();
+        assert_eq!(catalog.buildings.len(), 470);
+        assert_eq!(catalog.units.len(), 429);
     }
 
     #[test]
