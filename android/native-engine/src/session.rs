@@ -115,6 +115,53 @@ impl NativeSession {
     pub fn tick(&self) -> u64 { self.world.tick }
 }
 
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        fn rich_resources() -> ResourceBundle {
+            ResourceBundle {
+                gold: 1_000_000,
+                cash: 1_000_000,
+                wood: 1_000_000,
+                oil: 1_000_000,
+                steel: 1_000_000,
+            }
+        }
+
+        #[test]
+        fn session_uses_preserved_catalogue_and_orders_real_units() {
+            let mut session = NativeSession::new(12, 12, rich_resources()).unwrap();
+            let building_id = session.place_building(1, GridPoint { x: 2, y: 2 }, 0).unwrap();
+            let unit_id = session.spawn_unit(1002, GridPoint { x: 0, y: 0 }, 1).unwrap();
+            session.order_unit_move(unit_id, GridPoint { x: 8, y: 8 }).unwrap();
+            session.advance_tick().unwrap();
+            assert_eq!(session.tick(), 1);
+
+            let snapshot: serde_json::Value =
+                serde_json::from_slice(&session.snapshot_json().unwrap()).unwrap();
+            assert_eq!(snapshot["schema_version"], 1);
+            assert_eq!(snapshot["tick"], 1);
+            assert_eq!(snapshot["items"].as_array().unwrap().len(), 2);
+            assert!(building_id > 0 && unit_id > 0);
+        }
+
+        #[test]
+        fn session_save_restores_catalogue_and_live_world() {
+            let mut session = NativeSession::new(12, 12, rich_resources()).unwrap();
+            session.place_building(1, GridPoint { x: 3, y: 3 }, 0).unwrap();
+            session.spawn_unit(1002, GridPoint { x: 0, y: 0 }, 1).unwrap();
+            let save = session.save_json().unwrap();
+
+            let restored = NativeSession::from_save(&save).unwrap();
+            assert_eq!(restored.tick(), session.tick());
+            let snapshot: serde_json::Value =
+                serde_json::from_slice(&restored.snapshot_json().unwrap()).unwrap();
+            assert_eq!(snapshot["items"].as_array().unwrap().len(), 2);
+        }
+    }
+
+
 #[derive(Debug)]
 pub enum SessionError {
     Catalog(CatalogError),
