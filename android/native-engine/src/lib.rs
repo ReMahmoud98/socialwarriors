@@ -159,12 +159,32 @@ impl World {
         if position.x < 0 || position.y < 0 || position.x >= self.width as i32 || position.y >= self.height as i32 {
             return Err(EngineError::OutOfBounds);
         }
+        if self.buildings.values().any(|building| {
+            position.x >= building.position.x
+                && position.y >= building.position.y
+                && position.x < building.position.x + building.footprint_width as i32
+                && position.y < building.position.y + building.footprint_height as i32
+        }) {
+            return Err(EngineError::Occupied);
+        }
+        let remaining = self.resources.checked_sub(definition.cost)
+            .ok_or(EngineError::InsufficientResources)?;
         let id = self.allocate_id()?;
+        self.resources = remaining;
         self.units.insert(id, UnitInstance {
             instance_id: id, definition_id: definition.id, position,
             health: definition.max_health, target_building: None, owner,
         });
         Ok(id)
+    }
+
+    pub fn order_unit_attack(&mut self, unit_id: u64, target_building: u64) -> Result<(), EngineError> {
+        if !self.buildings.contains_key(&target_building) {
+            return Err(EngineError::TargetMissing);
+        }
+        let unit = self.units.get_mut(&unit_id).ok_or(EngineError::UnitMissing)?;
+        unit.target_building = Some(target_building);
+        Ok(())
     }
 
     pub fn advance_tick(&mut self) -> Result<(), EngineError> {
@@ -281,9 +301,16 @@ pub fn resolve_attack(
     definition: &UnitDefinition,
     target_id: u64,
 ) -> Result<CombatEvent, EngineError> {
+    let current_attacker = world.units.get(&attacker.instance_id)
+        .ok_or(EngineError::UnitMissing)?;
+    if current_attacker != attacker {
+        return Err(EngineError::InvalidAttacker);
+    }
+    if attacker.definition_id != definition.id {
+        return Err(EngineError::UnitDefinitionMismatch);
+    }
     let target = world.buildings.get_mut(&target_id).ok_or(EngineError::TargetMissing)?;
-    let distance = (attacker.position.x - target.position.x).abs()
-        + (attacker.position.y - target.position.y).abs();
+    let distance = distance_to_building(attacker.position, target);
     if distance > definition.attack_range as i32 { return Err(EngineError::OutOfRange); }
     target.health = target.health.saturating_sub(definition.damage);
     let destroyed = target.health == 0;
@@ -302,6 +329,92 @@ pub struct RenderItem {
     pub world_y: f32,
     pub layer: i16,
     pub animation: String,
+}
+
+fn distance_to_building(point: GridPoint, building: &BuildingInstance) -> i32 {
+    let left = building.position.x;
+    let top = building.position.y;
+    let right = left + building.footprint_width as i32;
+    let bottom = top + building.footprint_height as i32;
+    let dx = if point.x < left { left - point.x }
+        else if point.x >= right { point.x - right + 1 }
+        else { 0 };
+    let dy = if point.y < top { top - point.y }
+        else if point.y >= bottom { point.y - bottom + 1 }
+        else { 0 };
+    dx + dy
+}
+
+fn nearest_attack_path(
+    world: &World,
+    start: GridPoint,
+    target: &BuildingInstance,
+    max_expansions: usize,
+) -> Result<Vec<GridPoint>, EngineError> {
+    let left = target.position.x;
+    let top = target.position.y;
+    let right = left + target.footprint_width as i32;
+    let bottom = top + target.footprint_height as i32;
+    let nearest_x = start.x.clamp(left, right - 1);
+    let nearest_y = start.y.clamp(top, bottom - 1);
+    let candidates = [
+        GridPoint { x: left - 1, y: nearest_y },
+        GridPoint { x: right, y: nearest_y },
+        GridPoint { x: nearest_x, y: top - 1 },
+        GridPoint { x: nearest_x, y: bottom },
+    ];
+    let mut best: Option<Vec<GridPoint>> = None;
+    for goal in candidates {
+        if goal.x < 0 || goal.y < 0 || goal.x >= world.width as i32 || goal.y >= world.height as i32 {
+            continue;
+        }
+        let Ok(path) = find_path(world, start, goal, max_expansions) else { continue };
+        let replace = best.as_ref().is_none_or(|current| {
+            (path.len(), path.last().map(|p| (p.x, p.y)))
+                < (current.len(), current.last().map(|p| (p.x, p.y)))
+        });
+        if replace { best = Some(path); }
+    }
+    best.ok_or(EngineError::PathNotFound)
+}
+
+/// Advance one deterministic simulation tick. Ordered units path toward their target
+/// footprint and attack as soon as their weapon range reaches it.
+pub fn advance_simulation_tick(
+    world: &mut World,
+    unit_definitions: &BTreeMap<i64, UnitDefinition>,
+    max_path_expansions: usize,
+) -> Result<Vec<CombatEvent>, EngineError> {
+    world.advance_tick()?;
+    let unit_ids: Vec<u64> = world.units.keys().copied().collect();
+    let mut combat_events = Vec::new();
+
+    for unit_id in unit_ids {
+        let Some(unit) = world.units.get(&unit_id).cloned() else { continue };
+        let Some(target_id) = unit.target_building else { continue };
+        let Some(target) = world.buildings.get(&target_id).cloned() else {
+            if let Some(current) = world.units.get_mut(&unit_id) {
+                current.target_building = None;
+            }
+            continue;
+        };
+        let definition = unit_definitions.get(&unit.definition_id)
+            .ok_or(EngineError::UnitDefinitionMissing)?;
+
+        if distance_to_building(unit.position, &target) <= definition.attack_range as i32 {
+            combat_events.push(resolve_attack(world, &unit, definition, target_id)?);
+            continue;
+        }
+
+        let path = nearest_attack_path(world, unit.position, &target, max_path_expansions)?;
+        let travel = (definition.move_per_tick as usize).min(path.len().saturating_sub(1));
+        if travel > 0 {
+            if let Some(current) = world.units.get_mut(&unit_id) {
+                current.position = path[travel];
+            }
+        }
+    }
+    Ok(combat_events)
 }
 
 /// A renderer-neutral scene packet. Android's native host can draw this with OpenGL ES.
@@ -341,6 +454,10 @@ pub enum EngineError {
     InsufficientResources,
     IdExhausted,
     TargetMissing,
+    UnitMissing,
+    UnitDefinitionMissing,
+    UnitDefinitionMismatch,
+    InvalidAttacker,
     OutOfRange,
     PathNotFound,
     PathSearchLimit,
@@ -408,6 +525,63 @@ mod tests {
         assert!(!world.buildings.contains_key(&fort_id));
     }
 
+
+    #[test]
+    fn unit_spawning_spends_resources_and_rejects_occupied_cells() {
+        let mut world = World::new(8, 8, ResourceBundle {
+            gold: 100, ..Default::default()
+        }).unwrap();
+        let barracks = building(1, 2, 2, ResourceBundle::default());
+        world.place_building(&barracks, GridPoint { x: 2, y: 2 }, 0).unwrap();
+        let soldier = UnitDefinition {
+            cost: ResourceBundle { gold: 25, ..Default::default() },
+            ..unit(2, 10, 1)
+        };
+        assert_eq!(
+            world.spawn_unit(&soldier, GridPoint { x: 2, y: 3 }, 0),
+            Err(EngineError::Occupied)
+        );
+        let id = world.spawn_unit(&soldier, GridPoint { x: 0, y: 0 }, 0).unwrap();
+        assert_eq!(id, 2);
+        assert_eq!(world.resources.gold, 75);
+        assert_eq!(
+            world.spawn_unit(&UnitDefinition {
+                cost: ResourceBundle { gold: 100, ..Default::default() },
+                ..unit(3, 10, 1)
+            }, GridPoint { x: 7, y: 7 }, 0),
+            Err(EngineError::InsufficientResources)
+        );
+    }
+
+    #[test]
+    fn ordered_units_move_and_attack_deterministically_until_target_is_destroyed() {
+        let mut world = World::new(10, 10, ResourceBundle { gold: 100, ..Default::default() }).unwrap();
+        let target = building(1, 1, 1, ResourceBundle::default());
+        let target_id = world.place_building(&target, GridPoint { x: 6, y: 5 }, 0).unwrap();
+        let soldier = UnitDefinition {
+            id: 2,
+            name: "Rifle Unit".to_owned(),
+            max_health: 50,
+            damage: 50,
+            attack_range: 1,
+            move_per_tick: 2,
+            cost: ResourceBundle { gold: 10, ..Default::default() },
+            sprite_key: "sprites/rifle.swf".to_owned(),
+        };
+        let unit_id = world.spawn_unit(&soldier, GridPoint { x: 0, y: 5 }, 1).unwrap();
+        let definitions = [(soldier.id, soldier.clone())].into_iter().collect();
+        world.order_unit_attack(unit_id, target_id).unwrap();
+
+        let mut events = Vec::new();
+        for _ in 0..8 {
+            events.extend(advance_simulation_tick(&mut world, &definitions, 500).unwrap());
+            if !world.buildings.contains_key(&target_id) { break; }
+        }
+        assert_eq!(events.len(), 2);
+        assert!(events.last().unwrap().target_destroyed);
+        assert!(!world.buildings.contains_key(&target_id));
+        assert!(world.tick >= 3);
+    }
 
     #[test]
     fn pathfinder_routes_around_building_footprints() {
