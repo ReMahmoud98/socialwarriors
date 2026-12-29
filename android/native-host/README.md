@@ -6,19 +6,19 @@ separate from the preserved Ruffle client and does not replace or delete that fa
 ## Current host slice
 
 - Landscape Android Activity with an immersive full-screen surface.
-- OpenGL ES 2.0 renderer drawing an isometric 12×10 board and a curated set of extracted original Social Wars building/unit sprites.
+- OpenGL ES 2.0 renderer drawing an isometric 12×12 world from the Rust session scene snapshot and curated original Social Wars sprites.
 - Pan and pinch-zoom input.
-- JNI bridge to the Rust engine's validated camera projection and protocol-version functions.
+- JNI bridge for the Rust gameplay session: catalogue building placement, unit training, move/attack orders, simulation ticks, JSON snapshots, and save/restore.
 - Batched world-to-screen projection to avoid one JNI allocation per tile corner.
 - ABI targets: `armeabi-v7a` and `arm64-v8a`.
 
-The six-source integration preview reads original SWF assets selected in
-`android/native-engine/runtime-sprites.txt`: a house, command center, workshop, Red Tank,
-soldier, and Avenger Mech. Each source is extracted into its own namespace so its local SWF
-character IDs cannot collide with another file. A runtime catalog links the bitmap and timeline
-manifests, validates their shared source SHA-256, and loads GLES2 atlas pages within a bounded
-12-million-pixel runtime budget. Each timeline has its own playback clock. Preview anchors are
-currently illustrative positions on the board; gameplay entities are not yet driving this renderer.
+The current native scene is created from the preserved 1.5.4 catalogue. It starts with a House,
+Command Center, Workshop, Red Tank, Soldier, and Avenger Mech. Rust scene snapshots supply the
+entity IDs, source sprite keys, positions, layers, and building footprints; the renderer no longer
+assigns fixed sample anchors. The six-source asset package is selected in
+`android/native-engine/runtime-sprites.txt`. Each SWF has a separate character-ID namespace and
+source hash, and each nested timeline advances on its own clock. Atlas memory is capped at
+12 million pixels across the runtime set.
 
 ## Toolchain
 
@@ -47,6 +47,12 @@ The Gradle `preBuild` task invokes `cargo ndk` to place the two Rust shared libr
 `app/src/main/jniLibs`. The command above compiles Kotlin and the C++/Rust native libraries; it
 does not assemble an APK. APK packaging and device/emulator validation remain gated on explicit
 approval.
+
+The minimal control bar supports training a Soldier, issuing a move order by tapping a destination,
+issuing an attack order by tapping within a building footprint, and manual save/restore to app-private
+storage. This is a first playable-slice implementation, not a claim of full Social Wars parity.
+Production/research, placement-mode UI, full effects/audio, original profile migration, and
+physical-device validation remain open.
 
 Only the curated six-source sprite set is packaged from the original asset collection. The other
 historical SWFs remain outside the host package; broader catalog extraction stays opt-in.
