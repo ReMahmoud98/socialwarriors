@@ -203,14 +203,14 @@ internal class SocialWarsRenderer(private val context: Context) : GLSurfaceView.
                     instances.take(MAX_TIMELINE_SPRITES).forEach { instance ->
                         drawTimelineSprite(
                             instance, anchor.first, anchor.second,
-                            asset.textureIds
+                            asset.textureIds, asset.regionsById
                         )
                     }
                 } else {
                     asset.regionsById.values.firstOrNull()?.let { region ->
                         drawAtlasSprite(
                             region, anchor.first, anchor.second,
-                            asset.textureIds, asset.regionsById
+                            asset.textureIds
                         )
                     }
                 }
