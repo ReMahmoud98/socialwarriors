@@ -180,7 +180,8 @@ mod tests {
     fn item(id: u64, key: &str, x: f32, y: f32) -> RenderItem {
         RenderItem {
             instance_id: id, sprite_key: key.to_owned(),
-            world_x: x, world_y: y, layer: 0, animation: "idle".to_owned(),
+            world_x: x, world_y: y, footprint_width: 1, footprint_height: 1,
+            layer: 0, animation: "idle".to_owned(),
         }
     }
 
