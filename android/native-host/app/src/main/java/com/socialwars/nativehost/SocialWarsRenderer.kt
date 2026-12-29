@@ -10,10 +10,11 @@ import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.opengles.GL10
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 
 internal class SocialWarsRenderer(
     private val context: Context,
-    private val gameSession: NativeGameSession
+    private var gameSession: NativeGameSession
 ) : GLSurfaceView.Renderer {
     private data class NativeSceneSprite(
         val instanceId: Long,
@@ -245,6 +246,61 @@ internal class SocialWarsRenderer(
         GLES20.glDisableVertexAttribArray(colorHandle)
     }
 
+
+    fun replaceSession(next: NativeGameSession) {
+        gameSession = next
+        nativeSceneSprites = emptyList()
+        lastSessionSnapshotNanos = 0L
+        lastSimulationTickNanos = 0L
+    }
+
+    fun orderMoveAt(screenX: Float, screenY: Float, unitId: Long): String {
+        val destination = screenToWorldCell(screenX, screenY)
+            ?: return "تعذر تحديد الخلية"
+        return try {
+            gameSession.orderMove(unitId, destination.first, destination.second)
+            "تم إصدار أمر الحركة إلى ${destination.first}, ${destination.second}"
+        } catch (error: Exception) {
+            error.message ?: "تعذر تنفيذ أمر الحركة"
+        }
+    }
+
+    fun orderAttackAt(screenX: Float, screenY: Float, unitId: Long): String {
+        updateNativeSessionScene(System.nanoTime())
+        var closest: NativeSceneSprite? = null
+        var closestDistance = 96f * 96f
+        for (item in nativeSceneSprites) {
+            if (item.layer != 0) continue
+            val pixel = NativeBridge.project(
+                centerX, centerY, zoom, width, height, tileWidth, tileHeight,
+                item.worldX, item.worldY
+            ) ?: continue
+            val dx = pixel[0] - screenX
+            val dy = pixel[1] - screenY
+            val distanceSquared = dx * dx + dy * dy
+            if (distanceSquared < closestDistance) {
+                closestDistance = distanceSquared
+                closest = item
+            }
+        }
+        val target = closest ?: return "لم يتم تحديد مبنى؛ اضغط بالقرب من مبنى"
+        return try {
+            gameSession.orderAttack(unitId, target.instanceId)
+            "تم إصدار أمر الهجوم على المبنى ${target.instanceId}"
+        } catch (error: Exception) {
+            error.message ?: "تعذر تنفيذ أمر الهجوم"
+        }
+    }
+
+    private fun screenToWorldCell(screenX: Float, screenY: Float): Pair<Int, Int>? {
+        if (width <= 0 || height <= 0 || zoom <= 0f) return null
+        val isoX = (screenX - width * 0.5f) / (tileWidth * zoom * 0.5f)
+        val isoY = (screenY - height * 0.5f) / (tileHeight * zoom * 0.5f)
+        val worldX = centerX + (isoX + isoY) * 0.5f
+        val worldY = centerY + (isoY - isoX) * 0.5f
+        if (!worldX.isFinite() || !worldY.isFinite()) return null
+        return worldX.roundToInt().coerceIn(0, 11) to worldY.roundToInt().coerceIn(0, 11)
+    }
 
     private fun updateNativeSessionScene(nowNanos: Long) {
         if (lastSimulationTickNanos == 0L ||
