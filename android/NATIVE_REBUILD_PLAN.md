@@ -56,9 +56,10 @@ and contiguous timeline sprites are batched without changing display-list order.
 
 The Android screen now creates a native village from the preserved catalogue, renders entities from
 the Rust scene snapshot rather than fixed preview anchors, and provides basic House placement,
-Soldier training, move, attack, save, and restore controls. Touch coordinates are converted back to
-isometric grid cells; building placement uses the engine's collision/resource checks and attack
-selection uses building footprints. The simulation advances on a bounded renderer tick. This is an
+Soldier training, move, attack, save, and restore controls, plus a live resource HUD. Resource
+balances come from native world snapshots. Touch coordinates are converted back to isometric grid
+cells; building placement uses the engine's collision/resource checks and attack selection uses
+building footprints. The simulation advances on a bounded renderer tick. This is an
 initial native gameplay slice, not a finished game: construction placement UI, production queues,
 economy timing, research, campaign/AI, effects, full animation-state mapping, and physical-device
 validation remain open. Visual placement and animation parity must still be checked on target
