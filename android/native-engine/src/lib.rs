@@ -141,6 +141,11 @@ impl World {
                 position, w, h, other.position,
                 other.footprint_width, other.footprint_height,
             )
+        }) || self.units.values().any(|unit| {
+            unit.position.x >= position.x
+                && unit.position.y >= position.y
+                && unit.position.x < position.x + w as i32
+                && unit.position.y < position.y + h as i32
         }) {
             return Err(EngineError::Occupied);
         }
@@ -166,7 +171,7 @@ impl World {
                 && position.y >= building.position.y
                 && position.x < building.position.x + building.footprint_width as i32
                 && position.y < building.position.y + building.footprint_height as i32
-        }) {
+        }) || self.units.values().any(|unit| unit.position == position) {
             return Err(EngineError::Occupied);
         }
         let remaining = self.resources.checked_sub(definition.cost)
@@ -197,17 +202,22 @@ impl World {
         {
             return Err(EngineError::OutOfBounds);
         }
+        let moving_unit = self.units.get(&unit_id).ok_or(EngineError::UnitMissing)?;
         if self.buildings.values().any(|building| {
             target.x >= building.position.x
                 && target.y >= building.position.y
                 && target.x < building.position.x + building.footprint_width as i32
                 && target.y < building.position.y + building.footprint_height as i32
+        }) || self.units.values().any(|unit| {
+            unit.instance_id != unit_id
+                && (unit.position == target || unit.movement_target == Some(target))
         }) {
             return Err(EngineError::Occupied);
         }
+        let already_there = moving_unit.position == target;
         let unit = self.units.get_mut(&unit_id).ok_or(EngineError::UnitMissing)?;
         unit.target_building = None;
-        unit.movement_target = (unit.position != target).then_some(target);
+        unit.movement_target = (!already_there).then_some(target);
         Ok(())
     }
 
@@ -242,7 +252,7 @@ pub fn find_path(
                 && p.y >= building.position.y
                 && p.x < building.position.x + building.footprint_width as i32
                 && p.y < building.position.y + building.footprint_height as i32
-        })
+        }) || (p != start && world.units.values().any(|unit| unit.position == p))
     };
     if blocked(start) || blocked(goal) {
         return Err(EngineError::PathNotFound);
@@ -678,6 +688,40 @@ mod tests {
         let current = world.units.get(&unit_id).unwrap();
         assert_eq!(current.target_building, Some(fort_id));
         assert_eq!(current.movement_target, None);
+    }
+
+    #[test]
+    fn buildings_cannot_be_placed_over_units_and_units_cannot_stack() {
+        let mut world = World::new(8, 8, ResourceBundle::default()).unwrap();
+        let soldier = unit(2, 10, 1);
+        let first_id = world.spawn_unit(&soldier, GridPoint { x: 3, y: 3 }, 1).unwrap();
+        assert_eq!(
+            world.spawn_unit(&soldier, GridPoint { x: 3, y: 3 }, 1),
+            Err(EngineError::Occupied)
+        );
+        let house = building(1, 2, 2, ResourceBundle::default());
+        assert_eq!(
+            world.place_building(&house, GridPoint { x: 2, y: 2 }, 0),
+            Err(EngineError::Occupied)
+        );
+        assert!(world.units.contains_key(&first_id));
+    }
+
+    #[test]
+    fn units_respect_other_units_and_reserved_move_destinations() {
+        let mut world = World::new(8, 8, ResourceBundle::default()).unwrap();
+        let soldier = unit(2, 10, 1);
+        let first = world.spawn_unit(&soldier, GridPoint { x: 0, y: 0 }, 1).unwrap();
+        let second = world.spawn_unit(&soldier, GridPoint { x: 1, y: 0 }, 1).unwrap();
+        world.order_unit_move(first, GridPoint { x: 4, y: 0 }).unwrap();
+        assert_eq!(
+            world.order_unit_move(second, GridPoint { x: 4, y: 0 }),
+            Err(EngineError::Occupied)
+        );
+        assert_eq!(
+            find_path(&world, GridPoint { x: 1, y: 0 }, GridPoint { x: 4, y: 0 }, 100).unwrap().get(1),
+            Some(&GridPoint { x: 2, y: 0 })
+        );
     }
 
     #[test]
