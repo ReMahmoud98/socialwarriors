@@ -12,9 +12,10 @@ internal class SocialWarsSurface(
     private var gameSession: NativeGameSession = initialSession
     private val gameRenderer = SocialWarsRenderer(context, initialSession)
 
-    private enum class CommandMode { NONE, MOVE, ATTACK }
+    private enum class CommandMode { NONE, MOVE, ATTACK, PLACE_BUILDING }
     private var commandMode = CommandMode.NONE
     private var selectedUnitId: Long? = null
+    private var selectedBuildingDefinitionId: Long? = null
     var onCommandFeedback: ((String) -> Unit)? = null
 
     init {
@@ -33,14 +34,22 @@ internal class SocialWarsSurface(
 
     fun setMoveMode(unitId: Long) {
         selectedUnitId = unitId
+        selectedBuildingDefinitionId = null
         commandMode = CommandMode.MOVE
         onCommandFeedback?.invoke("اضغط على الخلية المطلوبة لتحريك الوحدة")
     }
 
     fun setAttackMode(unitId: Long) {
         selectedUnitId = unitId
+        selectedBuildingDefinitionId = null
         commandMode = CommandMode.ATTACK
         onCommandFeedback?.invoke("اضغط بالقرب من المبنى المراد مهاجمته")
+    }
+
+    fun setPlaceBuildingMode(definitionId: Long) {
+        selectedBuildingDefinitionId = definitionId
+        commandMode = CommandMode.PLACE_BUILDING
+        onCommandFeedback?.invoke("اضغط على خلية فارغة لوضع المبنى")
     }
 
     fun cancelCommandMode() {
@@ -64,6 +73,7 @@ internal class SocialWarsSurface(
         val previous = gameSession
         gameSession = next
         selectedUnitId = null
+        selectedBuildingDefinitionId = null
         commandMode = CommandMode.NONE
         queueEvent {
             gameRenderer.replaceSession(next)
@@ -124,12 +134,17 @@ internal class SocialWarsSurface(
     private fun dispatchCommandTap(x: Float, y: Float) {
         val mode = commandMode
         val unitId = selectedUnitId
-        if (mode == CommandMode.NONE || unitId == null) return
+        val buildingId = selectedBuildingDefinitionId
+        if (mode == CommandMode.NONE) return
+        if ((mode == CommandMode.MOVE || mode == CommandMode.ATTACK) && unitId == null) return
+        if (mode == CommandMode.PLACE_BUILDING && buildingId == null) return
         commandMode = CommandMode.NONE
+        selectedBuildingDefinitionId = null
         queueEvent {
             val result = when (mode) {
-                CommandMode.MOVE -> gameRenderer.orderMoveAt(x, y, unitId)
-                CommandMode.ATTACK -> gameRenderer.orderAttackAt(x, y, unitId)
+                CommandMode.MOVE -> gameRenderer.orderMoveAt(x, y, unitId!!)
+                CommandMode.ATTACK -> gameRenderer.orderAttackAt(x, y, unitId!!)
+                CommandMode.PLACE_BUILDING -> gameRenderer.placeBuildingAt(x, y, buildingId!!)
                 CommandMode.NONE -> ""
             }
             post { onCommandFeedback?.invoke(result) }
