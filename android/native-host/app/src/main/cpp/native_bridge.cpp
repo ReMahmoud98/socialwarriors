@@ -2,6 +2,7 @@
 #include <cstdint>
 #include <cstddef>
 #include <new>
+#include <vector>
 #include "social_wars_native_engine.h"
 
 extern "C" JNIEXPORT jint JNICALL
@@ -148,4 +149,138 @@ Java_com_socialwars_nativehost_NativeBridge_buildAtlasLayout(
     env->ReleaseByteArrayElements(manifest, bytes, JNI_ABORT);
     if (written != required || env->ExceptionCheck()) return nullptr;
     return result;
+}
+
+
+static SWNativeSession *sessionFromHandle(jlong handle) {
+    if (handle == 0) return nullptr;
+    return reinterpret_cast<SWNativeSession *>(static_cast<intptr_t>(handle));
+}
+
+static jlong handleFromSession(SWNativeSession *session) {
+    return static_cast<jlong>(reinterpret_cast<intptr_t>(session));
+}
+
+static jbyteArray sessionPayload(JNIEnv *env, SWNativeSession *session, bool snapshot) {
+    if (session == nullptr) return nullptr;
+    const intptr_t required = snapshot
+        ? sw_native_session_snapshot_json(session, nullptr, 0)
+        : sw_native_session_save_json(session, nullptr, 0);
+    if (required <= 0 || required > 16 * 1024 * 1024) return nullptr;
+
+    std::vector<uint8_t> bytes(static_cast<size_t>(required));
+    const intptr_t written = snapshot
+        ? sw_native_session_snapshot_json(session, bytes.data(), bytes.size())
+        : sw_native_session_save_json(session, bytes.data(), bytes.size());
+    if (written != required || env->ExceptionCheck()) return nullptr;
+
+    jbyteArray output = env->NewByteArray(static_cast<jsize>(bytes.size()));
+    if (output == nullptr) return nullptr;
+    env->SetByteArrayRegion(
+        output, 0, static_cast<jsize>(bytes.size()),
+        reinterpret_cast<const jbyte *>(bytes.data())
+    );
+    if (env->ExceptionCheck()) return nullptr;
+    return output;
+}
+
+extern "C" JNIEXPORT jlong JNICALL
+Java_com_socialwars_nativehost_NativeBridge_createSession(
+    JNIEnv *env, jclass, jint width, jint height, jlongArray resourceValues) {
+    if (resourceValues == nullptr || env->GetArrayLength(resourceValues) != 5
+        || width <= 0 || height <= 0) return 0;
+    jlong values[5] = {};
+    env->GetLongArrayRegion(resourceValues, 0, 5, values);
+    if (env->ExceptionCheck()) return 0;
+
+    SWNativeSession *session = sw_native_session_create(
+        static_cast<uint32_t>(width), static_cast<uint32_t>(height),
+        static_cast<int64_t>(values[0]), static_cast<int64_t>(values[1]),
+        static_cast<int64_t>(values[2]), static_cast<int64_t>(values[3]),
+        static_cast<int64_t>(values[4])
+    );
+    return handleFromSession(session);
+}
+
+extern "C" JNIEXPORT jlong JNICALL
+Java_com_socialwars_nativehost_NativeBridge_loadSession(
+    JNIEnv *env, jclass, jbyteArray saveJson) {
+    if (saveJson == nullptr) return 0;
+    const jsize length = env->GetArrayLength(saveJson);
+    if (length <= 0 || length > 16 * 1024 * 1024) return 0;
+    jbyte *bytes = env->GetByteArrayElements(saveJson, nullptr);
+    if (bytes == nullptr) return 0;
+
+    SWNativeSession *session = sw_native_session_load(
+        reinterpret_cast<const uint8_t *>(bytes), static_cast<uintptr_t>(length)
+    );
+    env->ReleaseByteArrayElements(saveJson, bytes, JNI_ABORT);
+    return handleFromSession(session);
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_socialwars_nativehost_NativeBridge_destroySession(
+    JNIEnv *, jclass, jlong handle) {
+    sw_native_session_destroy(sessionFromHandle(handle));
+}
+
+extern "C" JNIEXPORT jlong JNICALL
+Java_com_socialwars_nativehost_NativeBridge_placeBuilding(
+    JNIEnv *, jclass, jlong handle, jlong definitionId, jint x, jint y, jint rotation) {
+    SWNativeSession *session = sessionFromHandle(handle);
+    if (session == nullptr || rotation < 0 || rotation > 255) return -1;
+    uint64_t instanceId = 0;
+    const int32_t status = sw_native_session_place_building(
+        session, static_cast<int64_t>(definitionId), x, y,
+        static_cast<uint8_t>(rotation), &instanceId
+    );
+    return status == 0 ? static_cast<jlong>(instanceId) : static_cast<jlong>(status);
+}
+
+extern "C" JNIEXPORT jlong JNICALL
+Java_com_socialwars_nativehost_NativeBridge_spawnUnit(
+    JNIEnv *, jclass, jlong handle, jlong definitionId, jint x, jint y, jint owner) {
+    SWNativeSession *session = sessionFromHandle(handle);
+    if (session == nullptr || owner < 0 || owner > 255) return -1;
+    uint64_t instanceId = 0;
+    const int32_t status = sw_native_session_spawn_unit(
+        session, static_cast<int64_t>(definitionId), x, y,
+        static_cast<uint8_t>(owner), &instanceId
+    );
+    return status == 0 ? static_cast<jlong>(instanceId) : static_cast<jlong>(status);
+}
+
+extern "C" JNIEXPORT jint JNICALL
+Java_com_socialwars_nativehost_NativeBridge_orderMove(
+    JNIEnv *, jclass, jlong handle, jlong unitId, jint x, jint y) {
+    return sw_native_session_order_move(
+        sessionFromHandle(handle), static_cast<uint64_t>(unitId), x, y
+    );
+}
+
+extern "C" JNIEXPORT jint JNICALL
+Java_com_socialwars_nativehost_NativeBridge_orderAttack(
+    JNIEnv *, jclass, jlong handle, jlong unitId, jlong targetBuildingId) {
+    return sw_native_session_order_attack(
+        sessionFromHandle(handle), static_cast<uint64_t>(unitId),
+        static_cast<uint64_t>(targetBuildingId)
+    );
+}
+
+extern "C" JNIEXPORT jint JNICALL
+Java_com_socialwars_nativehost_NativeBridge_advanceSessionTick(
+    JNIEnv *, jclass, jlong handle) {
+    return sw_native_session_advance_tick(sessionFromHandle(handle));
+}
+
+extern "C" JNIEXPORT jbyteArray JNICALL
+Java_com_socialwars_nativehost_NativeBridge_saveSession(
+    JNIEnv *env, jclass, jlong handle) {
+    return sessionPayload(env, sessionFromHandle(handle), false);
+}
+
+extern "C" JNIEXPORT jbyteArray JNICALL
+Java_com_socialwars_nativehost_NativeBridge_snapshotSession(
+    JNIEnv *env, jclass, jlong handle) {
+    return sessionPayload(env, sessionFromHandle(handle), true);
 }
