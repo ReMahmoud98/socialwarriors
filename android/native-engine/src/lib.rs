@@ -369,6 +369,8 @@ pub struct RenderItem {
     pub sprite_key: String,
     pub world_x: f32,
     pub world_y: f32,
+    pub footprint_width: u16,
+    pub footprint_height: u16,
     pub layer: i16,
     pub animation: String,
 }
@@ -492,6 +494,8 @@ pub fn build_render_scene(
             scene.push(RenderItem {
                 instance_id: building.instance_id, sprite_key: def.sprite_key.clone(),
                 world_x: building.position.x as f32, world_y: building.position.y as f32,
+                footprint_width: building.footprint_width,
+                footprint_height: building.footprint_height,
                 layer: 0, animation: "idle".to_owned(),
             });
         }
@@ -514,6 +518,7 @@ pub fn build_render_scene(
             scene.push(RenderItem {
                 instance_id: unit.instance_id, sprite_key: def.sprite_key.clone(),
                 world_x: unit.position.x as f32, world_y: unit.position.y as f32,
+                footprint_width: 1, footprint_height: 1,
                 layer: 1, animation: animation.to_owned(),
             });
         }
