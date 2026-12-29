@@ -20,7 +20,8 @@ internal data class AtlasSpriteRegion(
 
 internal data class LoadedTextureAtlas(
     val pages: List<Bitmap>,
-    val regions: Map<Int, AtlasSpriteRegion>
+    val regions: Map<Int, AtlasSpriteRegion>,
+    val sourceSha256: String
 )
 
 /**
@@ -59,6 +60,7 @@ internal object NativeAssetLoader {
         var completed = false
         return try {
             val manifest = JSONObject(String(manifestBytes, Charsets.UTF_8))
+            val sourceSha256 = manifest.getString("source_sha256")
             val records = manifest.getJSONArray("bitmaps")
             val byId = HashMap<Int, JSONObject>(records.length())
             for (i in 0 until records.length()) {
@@ -143,7 +145,7 @@ internal object NativeAssetLoader {
                 }
             }
             completed = true
-            LoadedTextureAtlas(pages, regions)
+            LoadedTextureAtlas(pages, regions, sourceSha256)
         } catch (_: Exception) {
             null
         } finally {
