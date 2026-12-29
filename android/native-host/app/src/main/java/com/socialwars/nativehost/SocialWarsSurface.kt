@@ -5,8 +5,17 @@ import android.opengl.GLSurfaceView
 import android.view.MotionEvent
 import kotlin.math.abs
 
-internal class SocialWarsSurface(context: Context) : GLSurfaceView(context) {
-    private val gameRenderer = SocialWarsRenderer(context)
+internal class SocialWarsSurface(
+    context: Context,
+    initialSession: NativeGameSession
+) : GLSurfaceView(context) {
+    private var gameSession: NativeGameSession = initialSession
+    private val gameRenderer = SocialWarsRenderer(context, initialSession)
+
+    private enum class CommandMode { NONE, MOVE, ATTACK }
+    private var commandMode = CommandMode.NONE
+    private var selectedUnitId: Long? = null
+    var onCommandFeedback: ((String) -> Unit)? = null
 
     init {
         setEGLContextClientVersion(2)
@@ -17,17 +26,64 @@ internal class SocialWarsSurface(context: Context) : GLSurfaceView(context) {
 
     private var lastX = 0f
     private var lastY = 0f
+    private var downX = 0f
+    private var downY = 0f
     private var lastDistance = 0f
+    private var gestureMoved = false
+
+    fun setMoveMode(unitId: Long) {
+        selectedUnitId = unitId
+        commandMode = CommandMode.MOVE
+        onCommandFeedback?.invoke("اضغط على الخلية المطلوبة لتحريك الوحدة")
+    }
+
+    fun setAttackMode(unitId: Long) {
+        selectedUnitId = unitId
+        commandMode = CommandMode.ATTACK
+        onCommandFeedback?.invoke("اضغط بالقرب من المبنى المراد مهاجمته")
+    }
+
+    fun cancelCommandMode() {
+        commandMode = CommandMode.NONE
+        onCommandFeedback?.invoke("تم إلغاء الأمر")
+    }
+
+    @Synchronized
+    fun spawnUnit(definitionId: Long, x: Int, y: Int, owner: Int): Long {
+        return gameSession.spawnUnit(definitionId, x, y, owner).also {
+            selectedUnitId = it
+            commandMode = CommandMode.NONE
+        }
+    }
+
+    @Synchronized
+    fun saveSession(): ByteArray = gameSession.save()
+
+    @Synchronized
+    fun replaceSession(next: NativeGameSession) {
+        val previous = gameSession
+        gameSession = next
+        selectedUnitId = null
+        commandMode = CommandMode.NONE
+        queueEvent {
+            gameRenderer.replaceSession(next)
+            previous.close()
+        }
+    }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 lastX = event.x
                 lastY = event.y
+                downX = event.x
+                downY = event.y
+                gestureMoved = false
                 return true
             }
             MotionEvent.ACTION_POINTER_DOWN -> {
                 if (event.pointerCount >= 2) lastDistance = distance(event)
+                gestureMoved = true
                 return true
             }
             MotionEvent.ACTION_MOVE -> {
@@ -38,21 +94,46 @@ internal class SocialWarsSurface(context: Context) : GLSurfaceView(context) {
                         queueEvent { gameRenderer.zoomBy(ratio) }
                     }
                     lastDistance = current
+                    gestureMoved = true
                 } else {
                     val dx = event.x - lastX
                     val dy = event.y - lastY
-                    queueEvent { gameRenderer.panBy(dx, dy) }
+                    if (abs(event.x - downX) > 8f || abs(event.y - downY) > 8f) {
+                        gestureMoved = true
+                    }
+                    if (gestureMoved) queueEvent { gameRenderer.panBy(dx, dy) }
                 }
                 lastX = event.x
                 lastY = event.y
                 return true
             }
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP, MotionEvent.ACTION_CANCEL -> {
+            MotionEvent.ACTION_UP -> {
+                if (!gestureMoved) dispatchCommandTap(event.x, event.y)
                 lastDistance = 0f
+                return true
+            }
+            MotionEvent.ACTION_POINTER_UP, MotionEvent.ACTION_CANCEL -> {
+                lastDistance = 0f
+                gestureMoved = true
                 return true
             }
         }
         return true
+    }
+
+    private fun dispatchCommandTap(x: Float, y: Float) {
+        val mode = commandMode
+        val unitId = selectedUnitId
+        if (mode == CommandMode.NONE || unitId == null) return
+        commandMode = CommandMode.NONE
+        queueEvent {
+            val result = when (mode) {
+                CommandMode.MOVE -> gameRenderer.orderMoveAt(x, y, unitId)
+                CommandMode.ATTACK -> gameRenderer.orderAttackAt(x, y, unitId)
+                CommandMode.NONE -> ""
+            }
+            post { onCommandFeedback?.invoke(result) }
+        }
     }
 
     private fun distance(event: MotionEvent): Float {
