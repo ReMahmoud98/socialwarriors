@@ -160,7 +160,7 @@ internal class SocialWarsRenderer(private val context: Context) : GLSurfaceView.
         }
 
         // Prefer actual SWF-extracted bitmap sprites when the asset package is present.
-        if (atlasTextures.isEmpty() || atlasRegions.isEmpty()) {
+        if (runtimeSpriteAssets.isEmpty() && (atlasTextures.isEmpty() || atlasRegions.isEmpty())) {
             marker(vertices, 3f, 3f, 0.48f, 0.67f, 0.72f)
             marker(vertices, 8f, 5f, 0.78f, 0.48f, 0.24f)
         }
