@@ -51,7 +51,8 @@ internal data class TimelineBitmapInstance(
 internal class NativeTimelinePlayer private constructor(
     private val root: JSONObject,
     private val sprites: Map<Int, JSONObject>,
-    private val frameRate: Double
+    private val frameRate: Double,
+    val sourceSha256: String
 ) {
     private val rootFrameCount = root.optInt("frame_count", 0)
     private var cachedFrame = -1
@@ -188,6 +189,7 @@ internal class NativeTimelinePlayer private constructor(
             if (NativeBridge.validateTimelineManifest(bytes) != 0) return null
             return try {
                 val manifest = JSONObject(String(bytes, Charsets.UTF_8))
+                val sourceSha256 = manifest.getString("source_sha256")
                 val root = manifest.getJSONObject("root_timeline")
                 val spriteArray = manifest.getJSONArray("sprites")
                 val sprites = HashMap<Int, JSONObject>(spriteArray.length())
@@ -197,7 +199,7 @@ internal class NativeTimelinePlayer private constructor(
                     if (sprites.put(id, sprite) != null) return null
                 }
                 val rate = manifest.optDouble("frame_rate", 24.0).coerceIn(1.0, 120.0)
-                NativeTimelinePlayer(root, sprites, rate)
+                NativeTimelinePlayer(root, sprites, rate, sourceSha256)
             } catch (_: Exception) {
                 null
             }
