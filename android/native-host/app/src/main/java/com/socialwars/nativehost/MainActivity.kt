@@ -88,24 +88,43 @@ class MainActivity : Activity() {
 
     private fun buildControls(): View {
         val controls = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
+            orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setPadding(8, 6, 8, 8)
+            setPadding(8, 4, 8, 6)
             setBackgroundColor(0xDD0B1724.toInt())
         }
-        controls.addView(makeButton("تدريب جندي") { trainSoldier() }, weightedParams())
-        controls.addView(makeButton("حركة") {
+        val commands = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        commands.addView(makeButton("تدريب جندي") { trainSoldier() }, weightedParams())
+        commands.addView(makeButton("حركة") {
             val unitId = selectedUnitId
             if (unitId == null) status.text = "درّب وحدة أولاً"
             else surface.setMoveMode(unitId)
         }, weightedParams())
-        controls.addView(makeButton("هجوم") {
+        commands.addView(makeButton("هجوم") {
             val unitId = selectedUnitId
             if (unitId == null) status.text = "درّب وحدة أولاً"
             else surface.setAttackMode(unitId)
         }, weightedParams())
-        controls.addView(makeButton("حفظ") { saveWorld() }, weightedParams())
-        controls.addView(makeButton("استعادة") { restoreWorld() }, weightedParams())
+
+        val world = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        world.addView(makeButton("بناء بيت") {
+            surface.setPlaceBuildingMode(1)
+        }, weightedParams())
+        world.addView(makeButton("حفظ") { saveWorld() }, weightedParams())
+        world.addView(makeButton("استعادة") { restoreWorld() }, weightedParams())
+
+        controls.addView(commands, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        ))
+        controls.addView(world, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        ))
         return controls
     }
 
