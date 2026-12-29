@@ -47,6 +47,48 @@ intptr_t sw_native_atlas_layout_json(
     uintptr_t output_capacity
 );
 
+
+/* Stateful gameplay session. Negative status codes identify invalid or rejected commands. */
+typedef struct SWNativeSession SWNativeSession;
+
+/* Session command status values:
+ *  0 success; -1 invalid handle/argument; -2 out of bounds; -3 occupied;
+ * -4 insufficient resources; -5 missing unit; -6 missing target; -7 no path;
+ * -8 path search limit; -9 missing building definition; -10 missing unit definition;
+ * -11 catalogue, save, or other internal error.
+ */
+SWNativeSession *sw_native_session_create(
+    uint32_t width, uint32_t height,
+    int64_t gold, int64_t cash, int64_t wood, int64_t oil, int64_t steel
+);
+SWNativeSession *sw_native_session_load(const uint8_t *save_json, uintptr_t save_len);
+void sw_native_session_destroy(SWNativeSession *session);
+int32_t sw_native_session_place_building(
+    SWNativeSession *session, int64_t definition_id, int32_t x, int32_t y,
+    uint8_t rotation_quadrants, uint64_t *output_instance_id
+);
+int32_t sw_native_session_spawn_unit(
+    SWNativeSession *session, int64_t definition_id, int32_t x, int32_t y,
+    uint8_t owner, uint64_t *output_instance_id
+);
+int32_t sw_native_session_order_move(
+    SWNativeSession *session, uint64_t unit_id, int32_t x, int32_t y
+);
+int32_t sw_native_session_order_attack(
+    SWNativeSession *session, uint64_t unit_id, uint64_t target_building_id
+);
+int32_t sw_native_session_advance_tick(SWNativeSession *session);
+
+/* JSON outputs use a size-query call with output=NULL and capacity=0.
+ * The function returns required bytes, or a negative status on error.
+ */
+intptr_t sw_native_session_save_json(
+    const SWNativeSession *session, uint8_t *output, uintptr_t output_capacity
+);
+intptr_t sw_native_session_snapshot_json(
+    const SWNativeSession *session, uint8_t *output, uintptr_t output_capacity
+);
+
 #ifdef __cplusplus
 }
 #endif
