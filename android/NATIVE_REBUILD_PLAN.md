@@ -30,8 +30,12 @@ Ruffle or a Flash runtime.
 The independent Rust engine under `android/native-engine/` imports the original base catalogue and
 all five preservation patches (470 buildings and 429 units). It supports validated building
 placement, resource accounting, unit spawning with resource costs, deterministic A* movement
-around building footprints, explicit unit attack orders, footprint-aware attack range, and
-deterministic attack resolution during simulation ticks. Versioned native world save/load and
+around building footprints, direct move orders with destination reservation, explicit unit attack
+orders, footprint-aware attack range, and deterministic attack resolution during simulation ticks.
+Building placement and unit spawning reject occupied cells; pathfinding respects other units and
+reserved movement destinations. Save validation checks unit occupancy and movement targets, while
+older saves remain readable through a default for the new movement field. Renderer-neutral scene
+items now carry `idle`, `move`, or `attack` intent states. Versioned native world save/load and
 renderer-neutral scene extraction are implemented. These are engine-level systems; the Android
 screen does not yet expose the full building, training, or attack command interface.
 
@@ -51,9 +55,10 @@ pixel-identical to Flash.
 
 The CI workflow now compiles the native host for ARMv7 and ARM64 without packaging an APK. The
 legacy offline APK workflow has been gated behind a manual dispatch input that defaults to false;
-push-triggered validation skips APK packaging. The latest native-engine validation is green.
-The latest Android compile is being re-run after correcting the CI sparse-checkout list so all six
-curated source SWFs are available to the extraction task.
+push-triggered validation skips APK packaging. The native-engine validation is green for the current occupancy/save rules. A prior Android host
+compile passed after the sparse-checkout fix and confirmed extraction of all six curated SWFs
+(251 bitmap records and 240 nested sprites), followed by successful Kotlin/native compilation for
+both ABIs. The later timeline-clock and ordered sprite-batching changes are being recompiled by CI.
 
 This is not yet a playable native game. Full catalogue-driven rendering, Android gameplay controls,
 legacy save migration, audio, vector-shape conversion, and physical-device validation remain open.
