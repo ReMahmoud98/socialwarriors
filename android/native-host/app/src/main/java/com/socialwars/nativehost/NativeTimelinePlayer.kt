@@ -55,17 +55,24 @@ internal class NativeTimelinePlayer private constructor(
     val sourceSha256: String
 ) {
     private val rootFrameCount = root.optInt("frame_count", 0)
-    private var cachedFrame = -1
+    private var cachedElapsedFrame = -1L
     private var cachedInstances: List<TimelineBitmapInstance> = emptyList()
 
     fun frameAt(elapsedNanos: Long): List<TimelineBitmapInstance> {
         if (rootFrameCount <= 0) return emptyList()
         val seconds = max(0L, elapsedNanos) / 1_000_000_000.0
-        val frame = ((seconds * frameRate).toLong() % rootFrameCount).toInt() + 1
-        if (frame == cachedFrame) return cachedInstances
+        // Keep the absolute elapsed frame as well as the wrapped root frame. A SWF
+        // can have a one-frame root timeline while nested sprites continue animating.
+        val elapsedFrame = (seconds * frameRate).toLong() + 1L
+        if (elapsedFrame == cachedElapsedFrame) return cachedInstances
+        val rootFrame = ((elapsedFrame - 1L) % rootFrameCount).toInt() + 1
         val output = ArrayList<TimelineBitmapInstance>()
-        collect(root, frame, TimelineAffine(), output, 0)
-        cachedFrame = frame
+        collect(
+            root, rootFrame, TimelineAffine(), output, 0,
+            absoluteFrame = elapsedFrame,
+            timelineStartFrame = 1L
+        )
+        cachedElapsedFrame = elapsedFrame
         cachedInstances = output
         return cachedInstances
     }
@@ -84,7 +91,9 @@ internal class NativeTimelinePlayer private constructor(
         parent: TimelineAffine,
         output: MutableList<TimelineBitmapInstance>,
         recursionDepth: Int,
-        parentColor: TimelineColorTransform = TimelineColorTransform.IDENTITY
+        parentColor: TimelineColorTransform = TimelineColorTransform.IDENTITY,
+        absoluteFrame: Long,
+        timelineStartFrame: Long
     ) {
         if (recursionDepth >= MAX_RECURSION) return
         val frames = timeline.optJSONArray("frames") ?: return
@@ -134,8 +143,13 @@ internal class NativeTimelinePlayer private constructor(
                 if (count > 0) {
                     // A nested sprite starts its own playback clock when it is placed.
                     // Move-only updates retain that start frame; replacement placements reset it.
-                    val childFrame = ((max(0, targetFrame - entry.startFrame) % count) + 1)
-                    collect(child, childFrame, combined, output, recursionDepth + 1, combinedColor)
+                    val childStartFrame = timelineStartFrame + entry.startFrame - 1L
+                    val childElapsedFrame = max(0L, absoluteFrame - childStartFrame) + 1L
+                    val childFrame = ((childElapsedFrame - 1L) % count).toInt() + 1
+                    collect(
+                        child, childFrame, combined, output, recursionDepth + 1,
+                        combinedColor, absoluteFrame, childStartFrame
+                    )
                 }
             } else {
                 output.add(TimelineBitmapInstance(id, combined, combinedColor))
