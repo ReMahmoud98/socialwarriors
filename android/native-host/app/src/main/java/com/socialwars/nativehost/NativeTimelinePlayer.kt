@@ -172,9 +172,12 @@ internal class NativeTimelinePlayer private constructor(
         private const val MAX_RECURSION = 32
         private const val MAX_TIMELINE_BYTES = 32 * 1024 * 1024
 
-        fun load(assets: android.content.res.AssetManager): NativeTimelinePlayer? {
+        fun load(
+            assets: android.content.res.AssetManager,
+            manifestAssetPath: String = "socialwars/timelines/avenger_mech.json"
+        ): NativeTimelinePlayer? {
             val bytes = try {
-                assets.open("socialwars/timelines/avenger_mech.json").use { input ->
+                assets.open(manifestAssetPath).use { input ->
                     val data = input.readBytes()
                     if (data.isEmpty() || data.size > MAX_TIMELINE_BYTES) return null
                     data
