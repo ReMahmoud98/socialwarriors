@@ -462,6 +462,82 @@ mod tests {
     }
 
     #[test]
+    fn native_session_c_abi_creates_orders_snapshots_and_restores_worlds() {
+        let session = sw_native_session_create(
+            12, 12, 100_000, 100_000, 100_000, 100_000, 100_000
+        );
+        assert!(!session.is_null());
+
+        let mut building_id = 0u64;
+        let placed = unsafe {
+            sw_native_session_place_building(
+                session, 1, 1, 1, 0, &mut building_id
+            )
+        };
+        assert_eq!(placed, 0);
+        assert!(building_id > 0);
+
+        let mut unit_id = 0u64;
+        let spawned = unsafe {
+            sw_native_session_spawn_unit(
+                session, 1007, 0, 0, 1, &mut unit_id
+            )
+        };
+        assert_eq!(spawned, 0);
+        assert!(unit_id > 0);
+        assert_eq!(unsafe { sw_native_session_order_move(session, unit_id, 8, 8) }, 0);
+        assert_eq!(unsafe { sw_native_session_advance_tick(session) }, 0);
+
+        let save_required = unsafe {
+            sw_native_session_save_json(session, std::ptr::null_mut(), 0)
+        };
+        assert!(save_required > 0);
+        let mut save = vec![0u8; save_required as usize];
+        let save_written = unsafe {
+            sw_native_session_save_json(session, save.as_mut_ptr(), save.len())
+        };
+        assert_eq!(save_written, save_required);
+
+        let snapshot_required = unsafe {
+            sw_native_session_snapshot_json(session, std::ptr::null_mut(), 0)
+        };
+        assert!(snapshot_required > 0);
+        let mut snapshot = vec![0u8; snapshot_required as usize];
+        let snapshot_written = unsafe {
+            sw_native_session_snapshot_json(session, snapshot.as_mut_ptr(), snapshot.len())
+        };
+        assert_eq!(snapshot_written, snapshot_required);
+        let value: serde_json::Value = serde_json::from_slice(&snapshot).unwrap();
+        assert_eq!(value["items"].as_array().unwrap().len(), 2);
+        assert_eq!(value["tick"], 1);
+
+        let restored = unsafe {
+            sw_native_session_load(save.as_ptr(), save.len())
+        };
+        assert!(!restored.is_null());
+        let restored_snapshot_size = unsafe {
+            sw_native_session_snapshot_json(restored, std::ptr::null_mut(), 0)
+        };
+        assert!(restored_snapshot_size > 0);
+        let mut restored_snapshot = vec![0u8; restored_snapshot_size as usize];
+        let restored_written = unsafe {
+            sw_native_session_snapshot_json(
+                restored, restored_snapshot.as_mut_ptr(), restored_snapshot.len()
+            )
+        };
+        assert_eq!(restored_written, restored_snapshot_size);
+        let restored_value: serde_json::Value =
+            serde_json::from_slice(&restored_snapshot).unwrap();
+        assert_eq!(restored_value["items"].as_array().unwrap().len(), 2);
+        assert_eq!(restored_value["tick"], 1);
+
+        unsafe {
+            sw_native_session_destroy(restored);
+            sw_native_session_destroy(session);
+        }
+    }
+
+    #[test]
     fn rejects_null_pointers_and_invalid_camera() {
         let source = sample_camera();
         let mut output = NativeScreenPoint::default();
