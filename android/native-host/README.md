@@ -50,7 +50,8 @@ approval.
 
 The minimal control bar supports placing a House on a selected grid cell, training a Soldier,
 issuing a move order by tapping a destination, issuing an attack order by tapping within a building
-footprint, a live resource HUD driven by native snapshots, and manual save/restore to app-private storage.
+footprint, a live resource HUD driven by native snapshots, manual save/restore, startup recovery of the previous world, and automatic persistence when the
+Activity enters the background, all using app-private storage.
 This is a first playable-slice implementation, not a claim of full Social Wars parity.
 Production/research, placement-mode UI, full effects/audio, original profile migration, and
 physical-device validation remain open.
