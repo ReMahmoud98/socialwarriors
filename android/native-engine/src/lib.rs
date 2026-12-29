@@ -94,6 +94,8 @@ pub struct UnitInstance {
     pub position: GridPoint,
     pub health: u32,
     pub target_building: Option<u64>,
+    #[serde(default)]
+    pub movement_target: Option<GridPoint>,
     pub owner: u8,
 }
 
@@ -173,7 +175,8 @@ impl World {
         self.resources = remaining;
         self.units.insert(id, UnitInstance {
             instance_id: id, definition_id: definition.id, position,
-            health: definition.max_health, target_building: None, owner,
+            health: definition.max_health, target_building: None,
+            movement_target: None, owner,
         });
         Ok(id)
     }
@@ -184,6 +187,27 @@ impl World {
         }
         let unit = self.units.get_mut(&unit_id).ok_or(EngineError::UnitMissing)?;
         unit.target_building = Some(target_building);
+        unit.movement_target = None;
+        Ok(())
+    }
+
+    pub fn order_unit_move(&mut self, unit_id: u64, target: GridPoint) -> Result<(), EngineError> {
+        if target.x < 0 || target.y < 0
+            || target.x >= self.width as i32 || target.y >= self.height as i32
+        {
+            return Err(EngineError::OutOfBounds);
+        }
+        if self.buildings.values().any(|building| {
+            target.x >= building.position.x
+                && target.y >= building.position.y
+                && target.x < building.position.x + building.footprint_width as i32
+                && target.y < building.position.y + building.footprint_height as i32
+        }) {
+            return Err(EngineError::Occupied);
+        }
+        let unit = self.units.get_mut(&unit_id).ok_or(EngineError::UnitMissing)?;
+        unit.target_building = None;
+        unit.movement_target = (unit.position != target).then_some(target);
         Ok(())
     }
 
@@ -391,26 +415,47 @@ pub fn advance_simulation_tick(
 
     for unit_id in unit_ids {
         let Some(unit) = world.units.get(&unit_id).cloned() else { continue };
-        let Some(target_id) = unit.target_building else { continue };
-        let Some(target) = world.buildings.get(&target_id).cloned() else {
-            if let Some(current) = world.units.get_mut(&unit_id) {
-                current.target_building = None;
-            }
-            continue;
-        };
-        let definition = unit_definitions.get(&unit.definition_id)
-            .ok_or(EngineError::UnitDefinitionMissing)?;
+        let Some(definition) = unit_definitions.get(&unit.definition_id)
+            else { return Err(EngineError::UnitDefinitionMissing) };
 
-        if distance_to_building(unit.position, &target) <= definition.attack_range as i32 {
-            combat_events.push(resolve_attack(world, &unit, definition, target_id)?);
+        if let Some(target_id) = unit.target_building {
+            let Some(target) = world.buildings.get(&target_id).cloned() else {
+                if let Some(current) = world.units.get_mut(&unit_id) {
+                    current.target_building = None;
+                }
+                continue;
+            };
+
+            if distance_to_building(unit.position, &target) <= definition.attack_range as i32 {
+                combat_events.push(resolve_attack(world, &unit, definition, target_id)?);
+                continue;
+            }
+
+            let path = nearest_attack_path(world, unit.position, &target, max_path_expansions)?;
+            let travel = (definition.move_per_tick as usize).min(path.len().saturating_sub(1));
+            if travel > 0 {
+                if let Some(current) = world.units.get_mut(&unit_id) {
+                    current.position = path[travel];
+                }
+            }
             continue;
         }
 
-        let path = nearest_attack_path(world, unit.position, &target, max_path_expansions)?;
+        let Some(goal) = unit.movement_target else { continue };
+        if unit.position == goal {
+            if let Some(current) = world.units.get_mut(&unit_id) {
+                current.movement_target = None;
+            }
+            continue;
+        }
+        let path = find_path(world, unit.position, goal, max_path_expansions)?;
         let travel = (definition.move_per_tick as usize).min(path.len().saturating_sub(1));
         if travel > 0 {
             if let Some(current) = world.units.get_mut(&unit_id) {
                 current.position = path[travel];
+                if current.position == goal {
+                    current.movement_target = None;
+                }
             }
         }
     }
@@ -435,10 +480,23 @@ pub fn build_render_scene(
     }
     for unit in world.units.values() {
         if let Some(def) = unit_definitions.get(&unit.definition_id) {
+            let animation = if let Some(target_id) = unit.target_building {
+                world.buildings.get(&target_id).map_or("idle", |target| {
+                    if distance_to_building(unit.position, target) <= def.attack_range as i32 {
+                        "attack"
+                    } else {
+                        "move"
+                    }
+                })
+            } else if unit.movement_target.is_some() {
+                "move"
+            } else {
+                "idle"
+            };
             scene.push(RenderItem {
                 instance_id: unit.instance_id, sprite_key: def.sprite_key.clone(),
                 world_x: unit.position.x as f32, world_y: unit.position.y as f32,
-                layer: 1, animation: "idle".to_owned(),
+                layer: 1, animation: animation.to_owned(),
             });
         }
     }
@@ -581,6 +639,62 @@ mod tests {
         assert!(events.last().unwrap().target_destroyed);
         assert!(!world.buildings.contains_key(&target_id));
         assert!(world.tick >= 3);
+    }
+
+    #[test]
+    fn movement_orders_follow_paths_around_buildings_and_clear_on_arrival() {
+        let mut world = World::new(8, 7, ResourceBundle::default()).unwrap();
+        let obstacle = building(1, 2, 4, ResourceBundle::default());
+        world.place_building(&obstacle, GridPoint { x: 2, y: 1 }, 0).unwrap();
+        let soldier = UnitDefinition {
+            move_per_tick: 2,
+            ..unit(2, 10, 1)
+        };
+        let unit_id = world.spawn_unit(&soldier, GridPoint { x: 0, y: 3 }, 1).unwrap();
+        let definitions = [(soldier.id, soldier.clone())].into_iter().collect();
+        world.order_unit_move(unit_id, GridPoint { x: 6, y: 3 }).unwrap();
+
+        for _ in 0..12 {
+            advance_simulation_tick(&mut world, &definitions, 500).unwrap();
+            let current = world.units.get(&unit_id).unwrap();
+            assert!(!(current.position.x >= 2 && current.position.x < 4
+                && current.position.y >= 1 && current.position.y < 5));
+            if current.movement_target.is_none() { break; }
+        }
+        let current = world.units.get(&unit_id).unwrap();
+        assert_eq!(current.position, GridPoint { x: 6, y: 3 });
+        assert_eq!(current.movement_target, None);
+    }
+
+    #[test]
+    fn new_attack_orders_replace_manual_movement_orders() {
+        let mut world = World::new(8, 8, ResourceBundle::default()).unwrap();
+        let fort = building(1, 1, 1, ResourceBundle::default());
+        let fort_id = world.place_building(&fort, GridPoint { x: 5, y: 5 }, 0).unwrap();
+        let soldier = unit(2, 10, 1);
+        let unit_id = world.spawn_unit(&soldier, GridPoint { x: 0, y: 0 }, 1).unwrap();
+        world.order_unit_move(unit_id, GridPoint { x: 3, y: 3 }).unwrap();
+        world.order_unit_attack(unit_id, fort_id).unwrap();
+        let current = world.units.get(&unit_id).unwrap();
+        assert_eq!(current.target_building, Some(fort_id));
+        assert_eq!(current.movement_target, None);
+    }
+
+    #[test]
+    fn movement_orders_reject_invalid_and_occupied_destinations() {
+        let mut world = World::new(6, 6, ResourceBundle::default()).unwrap();
+        let fort = building(1, 2, 2, ResourceBundle::default());
+        world.place_building(&fort, GridPoint { x: 3, y: 3 }, 0).unwrap();
+        let soldier = unit(2, 10, 1);
+        let unit_id = world.spawn_unit(&soldier, GridPoint { x: 0, y: 0 }, 1).unwrap();
+        assert_eq!(
+            world.order_unit_move(unit_id, GridPoint { x: 3, y: 4 }),
+            Err(EngineError::Occupied)
+        );
+        assert_eq!(
+            world.order_unit_move(unit_id, GridPoint { x: 6, y: 2 }),
+            Err(EngineError::OutOfBounds)
+        );
     }
 
     #[test]
