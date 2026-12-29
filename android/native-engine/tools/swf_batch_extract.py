@@ -14,7 +14,7 @@ import os
 import re
 import shutil
 import tempfile
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any
 
 from swf_extract_bitmaps import ExtractError, extract_bytes
@@ -34,10 +34,41 @@ def directory_size(root: Path) -> int:
     return sum(p.stat().st_size for p in root.rglob("*") if p.is_file())
 
 
+def resolve_candidates(source_root: Path, include_list: Path | None) -> list[Path]:
+    if include_list is None:
+        return sorted(p for p in source_root.rglob("*.swf")
+                      if p.is_file() and not p.is_symlink())
+
+    candidates: list[Path] = []
+    seen: set[str] = set()
+    for line_number, raw_line in enumerate(include_list.read_text(encoding="utf-8").splitlines(), 1):
+        relative = raw_line.strip()
+        if not relative or relative.startswith("#"):
+            continue
+        logical = PurePosixPath(relative)
+        if (logical.is_absolute() or "\\" in relative or
+                any(part in ("", ".", "..") for part in logical.parts) or
+                logical.suffix.lower() != ".swf"):
+            raise ValueError(f"invalid SWF include path at line {line_number}: {relative}")
+        normalized = logical.as_posix()
+        if normalized in seen:
+            continue
+        candidate = source_root.joinpath(*logical.parts)
+        if candidate.is_symlink() or not candidate.is_file():
+            raise ValueError(f"listed SWF is missing or is a symlink: {relative}")
+        resolved = candidate.resolve()
+        if source_root not in resolved.parents:
+            raise ValueError(f"listed SWF escapes source root: {relative}")
+        seen.add(normalized)
+        candidates.append(resolved)
+    return candidates
+
+
 def extract_batch(source_root: Path, output_root: Path, max_files: int,
-                  max_source_bytes: int, max_output_bytes: int) -> dict[str, Any]:
+                  max_source_bytes: int, max_output_bytes: int,
+                  include_list: Path | None = None) -> dict[str, Any]:
     output_root.mkdir(parents=True, exist_ok=True)
-    candidates = sorted(p for p in source_root.rglob("*.swf") if p.is_file() and not p.is_symlink())
+    candidates = resolve_candidates(source_root, include_list)
     records: list[dict[str, Any]] = []
     used = 0
     output_limit = min(max_output_bytes, MAX_TOTAL_OUTPUT_BYTES)
@@ -73,7 +104,10 @@ def extract_batch(source_root: Path, output_root: Path, max_files: int,
             os.replace(staging, destination)
             used += produced
             records.append({
-                "source": relative, "namespace": key, "status": "extracted",
+                "source": relative, "sprite_key": f"sprites/{Path(relative).name}",
+                "namespace": key, "status": "extracted",
+                "bitmap_manifest": f"{key}/bitmaps/manifest.json",
+                "timeline_manifest": f"{key}/timeline/manifest.json",
                 "source_sha256": hashlib.sha256(raw).hexdigest(),
                 "bitmap_count": bitmap_manifest["bitmap_count"],
                 "sprite_count": timeline["sprite_count"],
@@ -110,6 +144,8 @@ def main() -> int:
     parser.add_argument("--max-files", type=int, default=24)
     parser.add_argument("--max-source-bytes", type=int, default=32 * 1024 * 1024)
     parser.add_argument("--max-output-bytes", type=int, default=MAX_TOTAL_OUTPUT_BYTES)
+    parser.add_argument("--include-list", type=Path,
+                        help="Optional UTF-8 file of source-relative SWF paths, one per line")
     args = parser.parse_args()
     if not args.source.is_dir():
         parser.error(f"source directory does not exist: {args.source}")
@@ -117,8 +153,13 @@ def main() -> int:
         parser.error("--max-files must be between 1 and 500")
     if args.max_source_bytes < 1 or args.max_output_bytes < 1:
         parser.error("byte limits must be positive")
-    result = extract_batch(args.source.resolve(), args.output.resolve(), args.max_files,
-                           args.max_source_bytes, args.max_output_bytes)
+    if args.include_list is not None and not args.include_list.is_file():
+        parser.error(f"include list does not exist: {args.include_list}")
+    try:
+        result = extract_batch(args.source.resolve(), args.output.resolve(), args.max_files,
+                               args.max_source_bytes, args.max_output_bytes, args.include_list)
+    except (OSError, ValueError) as exc:
+        parser.error(str(exc))
     print(f"Processed {result['processed_count']} SWFs; extracted {result['extracted_count']}; "
           f"{result['bitmap_count']} bitmaps; {result['sprite_count']} nested sprites.")
     print(f"Catalog: {args.output.resolve() / 'catalog.json'}")
