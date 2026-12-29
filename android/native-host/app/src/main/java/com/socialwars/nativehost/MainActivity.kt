@@ -14,6 +14,7 @@ class MainActivity : Activity() {
     private lateinit var surface: SocialWarsSurface
     private lateinit var gameSession: NativeGameSession
     private lateinit var status: TextView
+    private lateinit var resourcesHud: TextView
     private var selectedUnitId: Long? = null
     private var nextSpawnCell = 0
 
@@ -50,7 +51,21 @@ class MainActivity : Activity() {
             FrameLayout.LayoutParams.WRAP_CONTENT,
             Gravity.TOP or Gravity.START
         ))
+        resourcesHud = TextView(this).apply {
+            text = "..."
+            setTextColor(0xFFE8F0F7.toInt())
+            textSize = 11f
+            setPadding(14, 12, 14, 12)
+            setBackgroundColor(0xCC0B1724.toInt())
+            textDirection = View.TEXT_DIRECTION_RTL
+        }
+        root.addView(resourcesHud, FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.WRAP_CONTENT,
+            FrameLayout.LayoutParams.WRAP_CONTENT,
+            Gravity.TOP or Gravity.END
+        ))
         surface.onCommandFeedback = { message -> status.text = message }
+        surface.onWorldStatus = { message -> resourcesHud.text = message }
         root.addView(buildControls(), FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT,
             FrameLayout.LayoutParams.WRAP_CONTENT,
