@@ -27,52 +27,68 @@ Ruffle or a Flash runtime.
 
 ## Current implementation status
 
-The first independent Rust foundation is committed under `android/native-engine/`. It currently
-imports the original base catalogue plus all five preservation patches (470 buildings and 429
-units), validates placement and resources, resolves a deterministic building attack, finds
-grid paths around building footprints, emits renderer-neutral scene items, and reads/writes a
-versioned native world save. The source asset inventory tool records SWF headers and SHA-256
-hashes. A separate non-executing SWF inspector now indexes FWS/CWS/ZWS structure, nested
-sprite timelines, and visual/audio/font tag families; synthetic fixtures protect its parser.
-The Rust simulation suite now passes 31 tests, including isometric camera projection,
-pan/zoom, viewport culling, draw ordering, and sprite metadata validation. Twenty-three synthetic Python tests cover SWF parsing, JPEG/lossless/ZWS bitmap extraction, and nested animation timelines. The native library also exposes a small C ABI for
-protocol-version negotiation and validated isometric camera projection, with null-pointer and
-invalid-input handling covered by Rust tests. CI also extracted one embedded bitmap from the real
-original building asset `assets/sprites/0001_house_1_m.swf`, confirming the pipeline works beyond
-synthetic fixtures.
+The independent Rust engine under `android/native-engine/` imports the original base catalogue and
+all five preservation patches (470 buildings and 429 units). It supports validated building
+placement, resource accounting, unit spawning with resource costs, deterministic A* movement
+around building footprints, explicit unit attack orders, footprint-aware attack range, and
+deterministic attack resolution during simulation ticks. Versioned native world save/load and
+renderer-neutral scene extraction are implemented. These are engine-level systems; the Android
+screen does not yet expose the full building, training, or attack command interface.
 
-This is not yet a playable native game: original SWF artwork has not yet been converted into
-native texture atlases/animation clips, and there is no Android OpenGL ES host connected to the
-simulation.
+The SWF asset pipeline now inspects FWS/CWS/ZWS files without executing ActionScript, extracts
+JPEG2/JPEG3/JPEG4 and lossless bitmap payloads, preserves grayscale alpha planes, and exports
+root/nested timeline placement events. A bounded batch extractor creates collision-free per-file
+namespaces and records source hashes plus manifest paths. Its include-list mode selects a small
+curated set and rejects unsafe paths.
+
+The Android GLES2 host now decodes extracted bitmaps, builds bounded atlas pages, uploads textures,
+validates that bitmap and timeline manifests share the same source SHA-256, and plays per-file root
+and nested sprite timelines. The initial curated preview includes the original house, command
+center, workshop, Red Tank, soldier, and Avenger Mech assets. Each SWF keeps its own character-ID
+namespace and animation clock. The six sprites are still shown at illustrative preview positions;
+the renderer is not yet driven by the Rust world scene, and timeline behavior is not yet proven
+pixel-identical to Flash.
+
+The CI workflow now compiles the native host for ARMv7 and ARM64 without packaging an APK. The
+legacy offline APK workflow has been gated behind a manual dispatch input that defaults to false;
+push-triggered validation skips APK packaging. The latest native-engine validation is green.
+The latest Android compile is being re-run after correcting the CI sparse-checkout list so all six
+curated source SWFs are available to the extraction task.
+
+This is not yet a playable native game. Full catalogue-driven rendering, Android gameplay controls,
+legacy save migration, audio, vector-shape conversion, and physical-device validation remain open.
+The original Ruffle path remains intact as a fallback.
 
 ## Work streams
 
 ### A. Asset conversion
-Inventory all required 1.5.4 assets; identify SWF vector shapes, timelines, embedded bitmaps,
-audio, fonts, and dependencies. The first structural scanner now indexes SWF tags and nested
-sprite timelines without executing scripts. Isometric camera projection and renderer-neutral
-draw-list preparation are also in place. Next implement safe extraction of embedded raster assets
-and vector-shape rendering data, then convert supported visual content into texture atlases and
-animation metadata. Keep exact source paths, hashes, and original IDs. Flag assets that require
-manual reconstruction.
+The SWF scanner, embedded bitmap extractor, timeline extractor, bounded batch pipeline, namespaced
+manifests, GLES2 atlas upload, and initial timeline playback are in place. Next expand the curated
+set by catalogue category, add source-to-native catalogue binding, repair JPEG table edge cases,
+convert vector shapes, and handle fonts/audio. Preserve exact source paths, hashes, and original IDs;
+never merge character IDs across SWFs.
 
 ### B. Simulation
-Build deterministic systems for construction, resource production, storage, research, training,
-unit movement, target selection, combat, damage, destruction, rewards, campaign and AI opponents.
-The server must be authoritative for any future online battles.
+Deterministic construction/resource checks, unit spawning costs, pathfinding, attack orders, and
+tick-based movement/combat primitives are implemented in Rust. Next add player-controlled movement
+orders, production/storage/research queues, construction timers/upgrades, target/AI rules, rewards,
+campaign progression, and a stable Android session bridge. The server must be authoritative for
+any future online battles.
 
 ### C. Rendering and interaction
-The first C ABI bridge and header are now in place for a future JNI host. Implement a small OpenGL ES 2 renderer with an isometric camera, sprite batching, depth ordering,
-touch hit testing, camera pan/zoom, effects, and UI scaling. No game-engine framework is introduced.
+The Android GLES2 host, camera projection, pan/zoom, per-source texture atlases, and initial SWF
+timeline playback are implemented. Next connect the renderer to Rust world scene packets, add
+depth-aware sprite batching, proper sprite registration/hit boxes, selection/placement gestures,
+combat effects, HUD, and scalable native menus. No game-engine framework is introduced.
 
 ### D. Persistence and compatibility
 Define versioned native save schemas. Import legacy profile/map/catalogue data without losing
 unknown values. Keep migration reversible where practical.
 
 ### E. Android delivery
-Build a minimal native Android shell with lifecycle-safe rendering/audio/input and ARMv7/ARM64
-packaging. Asset data should be installed or downloaded in verified chunks rather than blindly
-inflated into APK assets.
+The ARMv7/ARM64 native host compile workflow is in place; APK packaging is opt-in and remains
+disabled on pushes. Next add lifecycle-safe storage/audio/input and a bounded asset delivery format.
+Only package the reviewed curated runtime set while the full catalogue conversion remains in progress.
 
 ## Acceptance gates
 
