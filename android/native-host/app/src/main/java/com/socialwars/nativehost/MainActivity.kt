@@ -160,6 +160,10 @@ class MainActivity : Activity() {
             status.text = "لا يوجد حفظ سابق"
             return
         }
+        if (file.length() <= 0L || file.length() > 16L * 1024L * 1024L) {
+            status.text = "ملف الحفظ فارغ أو أكبر من الحد المسموح"
+            return
+        }
         try {
             val restored = NativeGameSession.load(file.readBytes())
             gameSession = restored
