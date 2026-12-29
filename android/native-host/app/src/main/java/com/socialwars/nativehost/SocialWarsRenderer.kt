@@ -336,7 +336,10 @@ internal class SocialWarsRenderer(
         val worldX = centerX + (isoX + isoY) * 0.5f
         val worldY = centerY + (isoY - isoX) * 0.5f
         if (!worldX.isFinite() || !worldY.isFinite()) return null
-        return worldX.roundToInt().coerceIn(0, 11) to worldY.roundToInt().coerceIn(0, 11)
+        val cellX = worldX.roundToInt()
+        val cellY = worldY.roundToInt()
+        if (cellX !in 0..11 || cellY !in 0..11) return null
+        return cellX to cellY
     }
 
     private fun updateNativeSessionScene(nowNanos: Long) {
