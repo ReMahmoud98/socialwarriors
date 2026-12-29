@@ -1,0 +1,150 @@
+package com.socialwars.nativehost
+
+/** Resource balances passed to the authoritative native simulation. */
+internal data class NativeResources(
+    val gold: Long,
+    val cash: Long,
+    val wood: Long,
+    val oil: Long,
+    val steel: Long
+) {
+    init {
+        require(gold >= 0 && cash >= 0 && wood >= 0 && oil >= 0 && steel >= 0) {
+            "Resource balances cannot be negative"
+        }
+    }
+
+    internal fun toNativeArray(): LongArray = longArrayOf(gold, cash, wood, oil, steel)
+}
+
+/**
+ * Owns one persistent Rust world session.
+ *
+ * All mutations are synchronized because the JNI handle points to mutable native state.
+ * The caller must close the session when the game screen is disposed.
+ */
+internal class NativeGameSession private constructor(initialHandle: Long) : AutoCloseable {
+    @Volatile
+    private var handle: Long = initialHandle
+
+    private fun checkedHandle(): Long {
+        check(handle != 0L) { "Native game session is closed" }
+        return handle
+    }
+
+    @Synchronized
+    fun placeBuilding(
+        definitionId: Long,
+        x: Int,
+        y: Int,
+        rotationQuadrants: Int = 0
+    ): Long {
+        val result = NativeBridge.placeBuilding(
+            checkedHandle(), definitionId, x, y, rotationQuadrants
+        )
+        return checkedInstanceId(result, "place building")
+    }
+
+    @Synchronized
+    fun spawnUnit(
+        definitionId: Long,
+        x: Int,
+        y: Int,
+        owner: Int
+    ): Long {
+        val result = NativeBridge.spawnUnit(checkedHandle(), definitionId, x, y, owner)
+        return checkedInstanceId(result, "spawn unit")
+    }
+
+    @Synchronized
+    fun orderMove(unitId: Long, x: Int, y: Int) {
+        checkStatus(NativeBridge.orderMove(checkedHandle(), unitId, x, y), "move unit")
+    }
+
+    @Synchronized
+    fun orderAttack(unitId: Long, targetBuildingId: Long) {
+        checkStatus(
+            NativeBridge.orderAttack(checkedHandle(), unitId, targetBuildingId),
+            "attack building"
+        )
+    }
+
+    @Synchronized
+    fun advanceTick() {
+        checkStatus(NativeBridge.advanceSessionTick(checkedHandle()), "advance simulation")
+    }
+
+    @Synchronized
+    fun save(): ByteArray =
+        NativeBridge.saveSession(checkedHandle())
+            ?: throw IllegalStateException("Native session could not be saved")
+
+    @Synchronized
+    fun snapshotJson(): String =
+        NativeBridge.snapshotSession(checkedHandle())
+            ?.toString(Charsets.UTF_8)
+            ?: throw IllegalStateException("Native scene snapshot is unavailable")
+
+    @Synchronized
+    override fun close() {
+        val current = handle
+        if (current != 0L) {
+            handle = 0L
+            NativeBridge.destroySession(current)
+        }
+    }
+
+    private fun checkedInstanceId(value: Long, operation: String): Long {
+        if (value > 0L) return value
+        checkStatus(value.toInt(), operation)
+        throw IllegalStateException("Native session returned an invalid instance ID")
+    }
+
+    private fun checkStatus(status: Int, operation: String) {
+        if (status == 0) return
+        val reason = when (status) {
+            -1 -> "invalid or closed session"
+            -2 -> "destination is outside the map"
+            -3 -> "destination is occupied"
+            -4 -> "insufficient resources"
+            -5 -> "unit does not exist"
+            -6 -> "target building does not exist"
+            -7 -> "no valid path"
+            -8 -> "path search limit reached"
+            -9 -> "building definition does not exist"
+            -10 -> "unit definition does not exist"
+            else -> "native engine error ($status)"
+        }
+        throw NativeGameCommandException(operation, reason, status)
+    }
+
+    companion object {
+        fun create(
+            width: Int,
+            height: Int,
+            resources: NativeResources
+        ): NativeGameSession {
+            require(width in 1..65535 && height in 1..65535) {
+                "World dimensions must fit the native grid"
+            }
+            val handle = NativeBridge.createSession(width, height, resources.toNativeArray())
+            check(handle != 0L) { "Native game session could not be created" }
+            return NativeGameSession(handle)
+        }
+
+        fun load(saveJson: ByteArray): NativeGameSession {
+            require(saveJson.isNotEmpty() && saveJson.size <= 16 * 1024 * 1024) {
+                "Save data is empty or exceeds the supported size"
+            }
+            val handle = NativeBridge.loadSession(saveJson)
+            check(handle != 0L) { "Native save could not be restored" }
+            return NativeGameSession(handle)
+        }
+    }
+}
+
+internal class NativeGameCommandException(
+    val operation: String,
+    val reason: String,
+    val nativeStatus: Int
+) : IllegalStateException("$operation failed: $reason")
