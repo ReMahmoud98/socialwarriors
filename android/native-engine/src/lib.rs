@@ -142,10 +142,14 @@ impl World {
                 other.footprint_width, other.footprint_height,
             )
         }) || self.units.values().any(|unit| {
-            unit.position.x >= position.x
-                && unit.position.y >= position.y
-                && unit.position.x < position.x + w as i32
-                && unit.position.y < position.y + h as i32
+            let in_footprint = |point: GridPoint| {
+                point.x >= position.x
+                    && point.y >= position.y
+                    && point.x < position.x + w as i32
+                    && point.y < position.y + h as i32
+            };
+            in_footprint(unit.position)
+                || unit.movement_target.is_some_and(in_footprint)
         }) {
             return Err(EngineError::Occupied);
         }
@@ -171,7 +175,9 @@ impl World {
                 && position.y >= building.position.y
                 && position.x < building.position.x + building.footprint_width as i32
                 && position.y < building.position.y + building.footprint_height as i32
-        }) || self.units.values().any(|unit| unit.position == position) {
+        }) || self.units.values().any(|unit| {
+            unit.position == position || unit.movement_target == Some(position)
+        }) {
             return Err(EngineError::Occupied);
         }
         let remaining = self.resources.checked_sub(definition.cost)
@@ -253,6 +259,7 @@ pub fn find_path(
                 && p.x < building.position.x + building.footprint_width as i32
                 && p.y < building.position.y + building.footprint_height as i32
         }) || (p != start && world.units.values().any(|unit| unit.position == p))
+            || (p != goal && world.units.values().any(|unit| unit.movement_target == Some(p)))
     };
     if blocked(start) || blocked(goal) {
         return Err(EngineError::PathNotFound);
@@ -718,10 +725,9 @@ mod tests {
             world.order_unit_move(second, GridPoint { x: 4, y: 0 }),
             Err(EngineError::Occupied)
         );
-        assert_eq!(
-            find_path(&world, GridPoint { x: 1, y: 0 }, GridPoint { x: 4, y: 0 }, 100).unwrap().get(1),
-            Some(&GridPoint { x: 2, y: 0 })
-        );
+        world.order_unit_move(second, GridPoint { x: 5, y: 0 }).unwrap();
+        let path = find_path(&world, GridPoint { x: 1, y: 0 }, GridPoint { x: 5, y: 0 }, 100).unwrap();
+        assert!(!path.contains(&GridPoint { x: 4, y: 0 }));
     }
 
     #[test]
