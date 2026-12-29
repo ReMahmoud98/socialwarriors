@@ -30,6 +30,11 @@ jobs:
           sparse-checkout: |
             android/native-host
             android/native-engine
+            assets/sprites/0001_house_1_m.swf
+            assets/sprites/0026_command_center_1_m.swf
+            assets/sprites/0040_workshop_1_m.swf
+            assets/sprites/1002_Red_Tank_m.swf
+            assets/sprites/1007_soldier_1_m.swf
             assets/sprites/1287_avenger_mech.swf
           sparse-checkout-cone-mode: false
 
