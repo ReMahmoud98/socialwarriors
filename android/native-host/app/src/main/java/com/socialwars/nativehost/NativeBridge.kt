@@ -6,6 +6,32 @@ internal object NativeBridge {
         System.loadLibrary("social_wars_android")
     }
 
+    /** Stateful native gameplay session API. */
+    external fun createSession(
+        width: Int,
+        height: Int,
+        resources: LongArray
+    ): Long
+
+    external fun loadSession(saveJson: ByteArray): Long
+    external fun destroySession(handle: Long)
+
+    /** Returns a positive instance ID, or a negative native status code. */
+    external fun placeBuilding(
+        handle: Long, definitionId: Long, x: Int, y: Int, rotationQuadrants: Int
+    ): Long
+
+    /** Returns a positive instance ID, or a negative native status code. */
+    external fun spawnUnit(
+        handle: Long, definitionId: Long, x: Int, y: Int, owner: Int
+    ): Long
+
+    external fun orderMove(handle: Long, unitId: Long, x: Int, y: Int): Int
+    external fun orderAttack(handle: Long, unitId: Long, targetBuildingId: Long): Int
+    external fun advanceSessionTick(handle: Long): Int
+    external fun saveSession(handle: Long): ByteArray?
+    external fun snapshotSession(handle: Long): ByteArray?
+
     external fun protocolVersion(): Int
 
     /** 0 means valid; negative values follow the Rust C ABI validation contract. */
