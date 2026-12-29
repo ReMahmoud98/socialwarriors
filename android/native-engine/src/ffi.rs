@@ -6,7 +6,8 @@ use crate::atlas::pack_manifest_json;
 use crate::render::Camera;
 use crate::timeline::TimelineManifest;
 use crate::session::NativeSession;
-use crate::{GridPoint, ResourceBundle, SessionError};
+use crate::session::SessionError;
+use crate::{GridPoint, ResourceBundle};
 use crate::ENGINE_PROTOCOL_VERSION;
 
 #[repr(C)]
