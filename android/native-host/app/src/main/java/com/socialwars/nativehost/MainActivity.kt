@@ -4,11 +4,20 @@ import android.app.Activity
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
+import android.widget.Button
 import android.widget.FrameLayout
+import android.widget.LinearLayout
 import android.widget.TextView
+import java.io.File
 
 class MainActivity : Activity() {
     private lateinit var surface: SocialWarsSurface
+    private lateinit var gameSession: NativeGameSession
+    private lateinit var status: TextView
+    private var selectedUnitId: Long? = null
+    private var nextSpawnCell = 0
+
+    private val spawnCells = (0..11).map { it to 10 }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -21,23 +30,164 @@ class MainActivity : Activity() {
                 or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
             )
 
-        surface = SocialWarsSurface(this)
-        val root = FrameLayout(this).apply { addView(surface) }
-        val status = TextView(this).apply {
-            text = "SOCIAL WARS  •  NATIVE RENDERER  •  ENGINE ${NativeBridge.protocolVersion()}"
+        gameSession = createStartingSession()
+        surface = SocialWarsSurface(this, gameSession)
+        val root = FrameLayout(this).apply {
+            addView(surface, FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            ))
+        }
+        status = TextView(this).apply {
+            text = "SOCIAL WARS  •  NATIVE SESSION  •  ENGINE ${NativeBridge.protocolVersion()}"
             setTextColor(0xFFE8F0F7.toInt())
             textSize = 12f
             setPadding(18, 12, 18, 12)
-            setBackgroundColor(0x990B1724.toInt())
+            setBackgroundColor(0xCC0B1724.toInt())
         }
         root.addView(status, FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.WRAP_CONTENT,
             FrameLayout.LayoutParams.WRAP_CONTENT,
             Gravity.TOP or Gravity.START
         ))
+        surface.onCommandFeedback = { message -> status.text = message }
+        root.addView(buildControls(), FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT,
+            FrameLayout.LayoutParams.WRAP_CONTENT,
+            Gravity.BOTTOM
+        ))
         setContentView(root)
     }
 
-    override fun onResume() { super.onResume(); surface.onResume() }
-    override fun onPause() { surface.onPause(); super.onPause() }
+    private fun createStartingSession(): NativeGameSession {
+        val session = NativeGameSession.create(
+            width = 12,
+            height = 12,
+            resources = NativeResources(
+                gold = 20_000,
+                cash = 2_000,
+                wood = 2_000,
+                oil = 2_000,
+                steel = 2_000
+            )
+        )
+        try {
+            // Initial local village populated from the preserved catalogue definitions.
+            session.placeBuilding(1, 1, 1)
+            session.placeBuilding(26, 4, 2)
+            session.placeBuilding(40, 9, 1)
+            session.spawnUnit(1002, 1, 8, 1)
+            selectedUnitId = session.spawnUnit(1007, 3, 8, 1)
+            session.spawnUnit(1287, 6, 8, 1)
+            return session
+        } catch (error: Exception) {
+            session.close()
+            throw error
+        }
+    }
+
+    private fun buildControls(): View {
+        val controls = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(8, 6, 8, 8)
+            setBackgroundColor(0xDD0B1724.toInt())
+        }
+        controls.addView(makeButton("تدريب جندي") { trainSoldier() }, weightedParams())
+        controls.addView(makeButton("حركة") {
+            val unitId = selectedUnitId
+            if (unitId == null) status.text = "درّب وحدة أولاً"
+            else surface.setMoveMode(unitId)
+        }, weightedParams())
+        controls.addView(makeButton("هجوم") {
+            val unitId = selectedUnitId
+            if (unitId == null) status.text = "درّب وحدة أولاً"
+            else surface.setAttackMode(unitId)
+        }, weightedParams())
+        controls.addView(makeButton("حفظ") { saveWorld() }, weightedParams())
+        controls.addView(makeButton("استعادة") { restoreWorld() }, weightedParams())
+        return controls
+    }
+
+    private fun makeButton(label: String, action: () -> Unit): Button =
+        Button(this).apply {
+            text = label
+            textSize = 11f
+            isAllCaps = false
+            setPadding(4, 4, 4, 4)
+            setOnClickListener { action() }
+        }
+
+    private fun weightedParams() = LinearLayout.LayoutParams(
+        0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
+    ).apply {
+        marginStart = 2
+        marginEnd = 2
+    }
+
+    private fun trainSoldier() {
+        try {
+            var created: Long? = null
+            while (nextSpawnCell < spawnCells.size && created == null) {
+                val (x, y) = spawnCells[nextSpawnCell++]
+                created = runCatching {
+                    surface.spawnUnit(1007, x, y, 1)
+                }.getOrNull()
+            }
+            selectedUnitId = created
+            status.text = if (created != null) {
+                "تم تدريب الجندي ${created}; اختر الحركة أو الهجوم"
+            } else {
+                "لا توجد خلية تدريب خالية أو الموارد غير كافية"
+            }
+        } catch (error: Exception) {
+            status.text = error.message ?: "تعذر تدريب الوحدة"
+        }
+    }
+
+    private fun saveWorld() {
+        try {
+            File(filesDir, SAVE_FILE).writeBytes(surface.saveSession())
+            status.text = "تم حفظ عالمك على الجهاز"
+        } catch (error: Exception) {
+            status.text = error.message ?: "تعذر حفظ العالم"
+        }
+    }
+
+    private fun restoreWorld() {
+        val file = File(filesDir, SAVE_FILE)
+        if (!file.isFile) {
+            status.text = "لا يوجد حفظ سابق"
+            return
+        }
+        try {
+            val restored = NativeGameSession.load(file.readBytes())
+            gameSession = restored
+            selectedUnitId = null
+            nextSpawnCell = 0
+            surface.replaceSession(restored)
+            status.text = "تم استعادة العالم؛ درّب وحدة لإصدار الأوامر"
+        } catch (error: Exception) {
+            status.text = error.message ?: "تعذر استعادة العالم"
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        surface.onResume()
+    }
+
+    override fun onPause() {
+        surface.onPause()
+        super.onPause()
+    }
+
+    override fun onDestroy() {
+        if (::gameSession.isInitialized) gameSession.close()
+        super.onDestroy()
+    }
+
+    private companion object {
+        const val SAVE_FILE = "socialwars-native-world.json"
+    }
 }
