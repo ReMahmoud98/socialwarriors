@@ -267,6 +267,24 @@ internal class SocialWarsRenderer(
         }
     }
 
+    fun placeBuildingAt(
+        screenX: Float,
+        screenY: Float,
+        definitionId: Long,
+        rotationQuadrants: Int = 0
+    ): String {
+        val position = screenToWorldCell(screenX, screenY)
+            ?: return "تعذر تحديد مكان البناء"
+        return try {
+            val instanceId = gameSession.placeBuilding(
+                definitionId, position.first, position.second, rotationQuadrants
+            )
+            "تم وضع المبنى ${instanceId} في ${position.first}, ${position.second}"
+        } catch (error: Exception) {
+            error.message ?: "تعذر وضع المبنى"
+        }
+    }
+
     fun orderAttackAt(screenX: Float, screenY: Float, unitId: Long): String {
         updateNativeSessionScene(System.nanoTime())
         val tappedCell = screenToWorldCell(screenX, screenY)
