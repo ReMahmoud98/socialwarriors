@@ -5,6 +5,8 @@ use crate::assets::AssetManifest;
 use crate::atlas::pack_manifest_json;
 use crate::render::Camera;
 use crate::timeline::TimelineManifest;
+use crate::session::NativeSession;
+use crate::{GridPoint, ResourceBundle, SessionError};
 use crate::ENGINE_PROTOCOL_VERSION;
 
 #[repr(C)]
@@ -144,6 +146,242 @@ pub unsafe extern "C" fn sw_native_atlas_layout_json(
     // SAFETY: output capacity is checked and pointer validity is part of the C ABI contract.
     unsafe { std::ptr::copy_nonoverlapping(encoded.as_ptr(), output, required) };
     isize::try_from(required).unwrap_or(-3)
+}
+
+
+
+/// Opaque, stateful gameplay session handle.
+pub struct SWNativeSession {
+    inner: NativeSession,
+}
+
+fn session_error_code(error: SessionError) -> i32 {
+    match error {
+        SessionError::Engine(crate::EngineError::OutOfBounds) => -2,
+        SessionError::Engine(crate::EngineError::Occupied) => -3,
+        SessionError::Engine(crate::EngineError::InsufficientResources) => -4,
+        SessionError::Engine(crate::EngineError::UnitMissing) => -5,
+        SessionError::Engine(crate::EngineError::TargetMissing) => -6,
+        SessionError::Engine(crate::EngineError::PathNotFound) => -7,
+        SessionError::Engine(crate::EngineError::PathSearchLimit) => -8,
+        SessionError::BuildingDefinitionMissing => -9,
+        SessionError::UnitDefinitionMissing => -10,
+        _ => -11,
+    }
+}
+
+fn write_ffi_bytes(data: &[u8], output: *mut u8, output_capacity: usize) -> isize {
+    if data.is_empty() || data.len() > 16 * 1024 * 1024
+        || (output.is_null() && output_capacity != 0)
+    {
+        return -1;
+    }
+    let required = match isize::try_from(data.len()) {
+        Ok(value) => value,
+        Err(_) => return -1,
+    };
+    if output.is_null() || output_capacity < data.len() {
+        return required;
+    }
+    // SAFETY: caller promises output_capacity writable bytes; required size is checked above.
+    unsafe { std::ptr::copy_nonoverlapping(data.as_ptr(), output, data.len()) };
+    required
+}
+
+/// Create a world using the embedded Social Wars 1.5.4 catalogue and ordered patches.
+/// Returns null when input resources, dimensions, catalogue loading, or allocation fails.
+#[no_mangle]
+pub extern "C" fn sw_native_session_create(
+    width: u32,
+    height: u32,
+    gold: i64,
+    cash: i64,
+    wood: i64,
+    oil: i64,
+    steel: i64,
+) -> *mut SWNativeSession {
+    if width == 0 || height == 0 || width > u16::MAX as u32 || height > u16::MAX as u32
+        || [gold, cash, wood, oil, steel].iter().any(|value| *value < 0)
+    {
+        return std::ptr::null_mut();
+    }
+    let resources = ResourceBundle { gold, cash, wood, oil, steel };
+    match NativeSession::new(width as u16, height as u16, resources) {
+        Ok(inner) => Box::into_raw(Box::new(SWNativeSession { inner })),
+        Err(_) => std::ptr::null_mut(),
+    }
+}
+
+/// Restore a native session from a versioned save payload.
+///
+/// # Safety
+/// save_json must point to save_len readable bytes.
+#[no_mangle]
+pub unsafe extern "C" fn sw_native_session_load(
+    save_json: *const u8,
+    save_len: usize,
+) -> *mut SWNativeSession {
+    if save_json.is_null() || save_len == 0 || save_len > 16 * 1024 * 1024 {
+        return std::ptr::null_mut();
+    }
+    // SAFETY: input validity is part of this function's C ABI contract.
+    let input = unsafe { std::slice::from_raw_parts(save_json, save_len) };
+    let Ok(json) = std::str::from_utf8(input) else { return std::ptr::null_mut() };
+    match NativeSession::from_save(json) {
+        Ok(inner) => Box::into_raw(Box::new(SWNativeSession { inner })),
+        Err(_) => std::ptr::null_mut(),
+    }
+}
+
+/// Destroy a session handle created by create or load.
+///
+/// # Safety
+/// session must be null or a live handle returned by a session create/load function.
+#[no_mangle]
+pub unsafe extern "C" fn sw_native_session_destroy(session: *mut SWNativeSession) {
+    if !session.is_null() {
+        // SAFETY: ownership was transferred to the caller by Box::into_raw.
+        drop(unsafe { Box::from_raw(session) });
+    }
+}
+
+/// Place a catalogue building; writes its instance ID on success.
+///
+/// # Safety
+/// session and output_instance_id must be valid pointers.
+#[no_mangle]
+pub unsafe extern "C" fn sw_native_session_place_building(
+    session: *mut SWNativeSession,
+    definition_id: i64,
+    x: i32,
+    y: i32,
+    rotation_quadrants: u8,
+    output_instance_id: *mut u64,
+) -> i32 {
+    if session.is_null() || output_instance_id.is_null() { return -1; }
+    // SAFETY: pointer validity is part of this function's C ABI contract.
+    let session = unsafe { &mut *session };
+    match session.inner.place_building(
+        definition_id, GridPoint { x, y }, rotation_quadrants,
+    ) {
+        Ok(id) => {
+            // SAFETY: output pointer validity is part of this function's C ABI contract.
+            unsafe { *output_instance_id = id; }
+            0
+        }
+        Err(error) => session_error_code(error),
+    }
+}
+
+/// Spawn a catalogue unit and charge its configured cost; writes its instance ID.
+///
+/// # Safety
+/// session and output_instance_id must be valid pointers.
+#[no_mangle]
+pub unsafe extern "C" fn sw_native_session_spawn_unit(
+    session: *mut SWNativeSession,
+    definition_id: i64,
+    x: i32,
+    y: i32,
+    owner: u8,
+    output_instance_id: *mut u64,
+) -> i32 {
+    if session.is_null() || output_instance_id.is_null() { return -1; }
+    // SAFETY: pointer validity is part of this function's C ABI contract.
+    let session = unsafe { &mut *session };
+    match session.inner.spawn_unit(definition_id, GridPoint { x, y }, owner) {
+        Ok(id) => {
+            // SAFETY: output pointer validity is part of this function's C ABI contract.
+            unsafe { *output_instance_id = id; }
+            0
+        }
+        Err(error) => session_error_code(error),
+    }
+}
+
+/// Order a unit to move to a world-grid destination.
+///
+/// # Safety
+/// session must be a live session handle.
+#[no_mangle]
+pub unsafe extern "C" fn sw_native_session_order_move(
+    session: *mut SWNativeSession,
+    unit_id: u64,
+    x: i32,
+    y: i32,
+) -> i32 {
+    if session.is_null() { return -1; }
+    // SAFETY: pointer validity is part of this function's C ABI contract.
+    let session = unsafe { &mut *session };
+    session.inner.order_unit_move(unit_id, GridPoint { x, y })
+        .map_or_else(session_error_code, |_| 0)
+}
+
+/// Order a unit to attack a building instance.
+///
+/// # Safety
+/// session must be a live session handle.
+#[no_mangle]
+pub unsafe extern "C" fn sw_native_session_order_attack(
+    session: *mut SWNativeSession,
+    unit_id: u64,
+    target_building_id: u64,
+) -> i32 {
+    if session.is_null() { return -1; }
+    // SAFETY: pointer validity is part of this function's C ABI contract.
+    let session = unsafe { &mut *session };
+    session.inner.order_unit_attack(unit_id, target_building_id)
+        .map_or_else(session_error_code, |_| 0)
+}
+
+/// Advance one deterministic simulation tick.
+///
+/// # Safety
+/// session must be a live session handle.
+#[no_mangle]
+pub unsafe extern "C" fn sw_native_session_advance_tick(session: *mut SWNativeSession) -> i32 {
+    if session.is_null() { return -1; }
+    // SAFETY: pointer validity is part of this function's C ABI contract.
+    let session = unsafe { &mut *session };
+    session.inner.advance_tick().map_or_else(session_error_code, |_| 0)
+}
+
+/// Serialize the current versioned world save. Null output with capacity zero queries size.
+///
+/// # Safety
+/// session must be live. Non-null output must provide output_capacity writable bytes.
+#[no_mangle]
+pub unsafe extern "C" fn sw_native_session_save_json(
+    session: *const SWNativeSession,
+    output: *mut u8,
+    output_capacity: usize,
+) -> isize {
+    if session.is_null() || (output.is_null() && output_capacity != 0) { return -1; }
+    // SAFETY: pointer validity is part of this function's C ABI contract.
+    let session = unsafe { &*session };
+    match session.inner.save_json() {
+        Ok(json) => write_ffi_bytes(json.as_bytes(), output, output_capacity),
+        Err(_) => -2,
+    }
+}
+
+/// Return the scene/resource snapshot for the Android renderer and HUD.
+///
+/// # Safety
+/// session must be live. Non-null output must provide output_capacity writable bytes.
+#[no_mangle]
+pub unsafe extern "C" fn sw_native_session_snapshot_json(
+    session: *const SWNativeSession,
+    output: *mut u8,
+    output_capacity: usize,
+) -> isize {
+    if session.is_null() || (output.is_null() && output_capacity != 0) { return -1; }
+    // SAFETY: pointer validity is part of this function's C ABI contract.
+    let session = unsafe { &*session };
+    match session.inner.snapshot_json() {
+        Ok(json) => write_ffi_bytes(&json, output, output_capacity),
+        Err(_) => -2,
+    }
 }
 
 #[cfg(test)]
