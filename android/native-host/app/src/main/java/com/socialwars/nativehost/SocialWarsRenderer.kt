@@ -11,7 +11,18 @@ import javax.microedition.khronos.opengles.GL10
 import kotlin.math.max
 import kotlin.math.min
 
-internal class SocialWarsRenderer(private val context: Context) : GLSurfaceView.Renderer {
+internal class SocialWarsRenderer(
+    private val context: Context,
+    private val gameSession: NativeGameSession
+) : GLSurfaceView.Renderer {
+    private data class NativeSceneSprite(
+        val instanceId: Long,
+        val spriteKey: String,
+        val worldX: Float,
+        val worldY: Float,
+        val layer: Int,
+        val animation: String
+    )
     private companion object {
         const val MAX_TIMELINE_SPRITES = 500
         const val MAX_RUNTIME_ASSETS = 6
@@ -63,6 +74,9 @@ internal class SocialWarsRenderer(private val context: Context) : GLSurfaceView.
     private var timelinePlayer: NativeTimelinePlayer? = null
     private var timelineStartNanos = 0L
     private var runtimeSpriteAssets: List<RuntimeSpriteAsset> = emptyList()
+    private var nativeSceneSprites: List<NativeSceneSprite> = emptyList()
+    private var lastSessionSnapshotNanos = 0L
+    private var lastSimulationTickNanos = 0L
     private val vertexShader = """
         attribute vec2 aPosition;
         attribute vec4 aColor;
@@ -81,7 +95,7 @@ internal class SocialWarsRenderer(private val context: Context) : GLSurfaceView.
     private var width = 1
     private var height = 1
     private var centerX = 6f
-    private var centerY = 5f
+    private var centerY = 6f
     private var zoom = 1f
     private val tileWidth = 64f
     private val tileHeight = 32f
@@ -135,11 +149,11 @@ internal class SocialWarsRenderer(private val context: Context) : GLSurfaceView.
     override fun onDrawFrame(gl: GL10?) {
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
         if (program == 0) return
-        val vertices = ArrayList<Float>(12 * 10 * 6 * 6)
-        val worldX = FloatArray(13 * 11)
-        val worldY = FloatArray(13 * 11)
+        val vertices = ArrayList<Float>(12 * 12 * 6 * 6)
+        val worldX = FloatArray(13 * 13)
+        val worldY = FloatArray(13 * 13)
         var pointIndex = 0
-        for (x in 0..12) for (y in 0..10) {
+        for (x in 0..12) for (y in 0..12) {
             worldX[pointIndex] = x.toFloat()
             worldY[pointIndex] = y.toFloat()
             pointIndex++
@@ -148,10 +162,10 @@ internal class SocialWarsRenderer(private val context: Context) : GLSurfaceView.
             centerX, centerY, zoom, width, height, tileWidth, tileHeight, worldX, worldY
         ) ?: return
         fun gridPoint(x: Int, y: Int): FloatArray {
-            val index = (x * 11 + y) * 2
+            val index = (x * 13 + y) * 2
             return floatArrayOf(projected[index] / width * 2f - 1f, 1f - projected[index + 1] / height * 2f)
         }
-        for (y in 0 until 10) for (x in 0 until 12) {
+        for (y in 0 until 12) for (x in 0 until 12) {
             val shade = if ((x + y) % 2 == 0) 0.19f else 0.22f
             val color = floatArrayOf(shade, shade + 0.10f, shade + 0.08f, 1f)
             val p0 = gridPoint(x, y)
@@ -195,24 +209,22 @@ internal class SocialWarsRenderer(private val context: Context) : GLSurfaceView.
         GLES20.glDisableVertexAttribArray(positionHandle)
         if (runtimeSpriteAssets.isNotEmpty()) {
             val now = System.nanoTime()
-            val previewAnchors = arrayOf(
-                1.8f to 1.8f, 7.0f to 2.4f, 3.2f to 6.5f,
-                8.7f to 7.5f, 5.3f to 4.7f, 10.0f to 2.0f
-            )
-            runtimeSpriteAssets.forEachIndexed { index, asset ->
-                val anchor = previewAnchors[index % previewAnchors.size]
+            updateNativeSessionScene(now)
+            val assetsByKey = runtimeSpriteAssets.associateBy { it.source.spriteKey }
+            for (item in nativeSceneSprites) {
+                val asset = assetsByKey[item.spriteKey] ?: continue
                 val instances = asset.timelinePlayer
                     ?.frameAt(now - asset.startNanos)
                     .orEmpty()
                 if (instances.isNotEmpty()) {
                     drawTimelineBatch(
-                        instances, anchor.first, anchor.second,
+                        instances, item.worldX, item.worldY,
                         asset.textureIds, asset.regionsById
                     )
                 } else {
                     asset.regionsById.values.firstOrNull()?.let { region ->
                         drawAtlasSprite(
-                            region, anchor.first, anchor.second,
+                            region, item.worldX, item.worldY,
                             asset.textureIds
                         )
                     }
@@ -233,6 +245,47 @@ internal class SocialWarsRenderer(private val context: Context) : GLSurfaceView.
         GLES20.glDisableVertexAttribArray(colorHandle)
     }
 
+
+    private fun updateNativeSessionScene(nowNanos: Long) {
+        if (lastSimulationTickNanos == 0L ||
+            nowNanos - lastSimulationTickNanos >= 500_000_000L
+        ) {
+            lastSimulationTickNanos = nowNanos
+            try {
+                gameSession.advanceTick()
+            } catch (_: Exception) {
+                // Keep the last valid scene if a simulation tick is rejected.
+            }
+        }
+        if (lastSessionSnapshotNanos != 0L &&
+            nowNanos - lastSessionSnapshotNanos < 150_000_000L
+        ) return
+
+        lastSessionSnapshotNanos = nowNanos
+        try {
+            val root = org.json.JSONObject(gameSession.snapshotJson())
+            val records = root.getJSONArray("items")
+            val updated = ArrayList<NativeSceneSprite>(records.length())
+            for (index in 0 until records.length()) {
+                val item = records.getJSONObject(index)
+                updated.add(
+                    NativeSceneSprite(
+                        instanceId = item.getLong("instance_id"),
+                        spriteKey = item.getString("sprite_key"),
+                        worldX = item.getDouble("world_x").toFloat(),
+                        worldY = item.getDouble("world_y").toFloat(),
+                        layer = item.optInt("layer", 0),
+                        animation = item.optString("animation", "idle")
+                    )
+                )
+            }
+            nativeSceneSprites = updated.sortedWith(
+                compareBy<NativeSceneSprite> { it.worldY }.thenBy { it.layer }
+            )
+        } catch (_: Exception) {
+            // Retain the last fully parsed snapshot; never clear the scene on partial JSON.
+        }
+    }
 
     private fun loadRuntimeSpriteCatalog(): Boolean {
         val catalog = NativeSpriteCatalog.load(context.assets) ?: return false
