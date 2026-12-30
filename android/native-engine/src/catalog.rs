@@ -84,6 +84,11 @@ impl NativeCatalog {
                 .map_err(|_| CatalogError::InvalidMinimumLevel {
                     index, reason: "min_level must fit a non-negative 16-bit value".to_owned(),
                 })?;
+            let build_time_value = number(item.get("build_time")).unwrap_or(0);
+            let build_time_seconds = u64::try_from(build_time_value)
+                .map_err(|_| CatalogError::InvalidBuildTime {
+                    index, reason: "build_time must be a non-negative value".to_owned(),
+                })?;
             let experience_reward_value = number(item.get("xp")).unwrap_or(0);
             let experience_reward = u64::try_from(experience_reward_value)
                 .map_err(|_| CatalogError::InvalidExperience {
@@ -132,8 +137,8 @@ impl NativeCatalog {
                     })?;
                 let trains_unit_ids = parse_training_ids(item.get("trains_ids"), index)?;
                 let definition = BuildingDefinition {
-                    id, name, width, height, max_health: health, min_level, experience_reward,
-                    trains_unit_ids, cost, sprite_key,
+                    id, name, width, height, max_health: health, min_level,
+                    build_time_seconds, experience_reward, trains_unit_ids, cost, sprite_key,
                     collect_amount, collect_resource, collect_experience,
                     activation_seconds, max_collects,
                 };
@@ -306,6 +311,7 @@ pub enum CatalogError {
     InvalidExperience { index: usize, reason: String },
     InvalidTraining { index: usize, reason: String },
     InvalidMinimumLevel { index: usize, reason: String },
+    InvalidBuildTime { index: usize, reason: String },
     UnknownTrainingUnit { building_id: i64, unit_id: i64 },
     InvalidLevels(String),
     DuplicateId { id: i64, kind: &'static str },
@@ -360,6 +366,8 @@ mod tests {
         assert_eq!(catalog.buildings.get(&26).unwrap().min_level, 1);
         assert_eq!(catalog.buildings.get(&30).unwrap().trains_unit_ids, vec![1007]);
         assert_eq!(catalog.buildings.get(&40).unwrap().min_level, 5);
+        assert_eq!(catalog.buildings.get(&2).unwrap().build_time_seconds, 5);
+        assert_eq!(catalog.buildings.get(&6).unwrap().build_time_seconds, 1800);
         let soldier = catalog.units.get(&1007).unwrap();
         assert_eq!(soldier.experience_reward, 3);
         assert_eq!(soldier.min_level, 1);
