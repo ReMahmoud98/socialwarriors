@@ -395,6 +395,62 @@ fn advance_level_progression(
         }
 
         #[test]
+        fn player_building_waits_for_source_duration_and_persists_completion() {
+            let mut session = NativeSession::new(12, 12, rich_resources()).unwrap();
+            let now = current_unix_seconds() + 1_000;
+            let factory = session.place_building_at(
+                2, GridPoint { x: 2, y: 2 }, 0, now,
+            ).unwrap();
+            assert_eq!(session.world.experience, 0);
+
+            assert!(matches!(
+                session.collect_building(factory, now + 1),
+                Err(SessionError::Engine(EngineError::BuildingUnderConstruction {
+                    remaining_seconds: 4,
+                }))
+            ));
+
+            let save = session.save_json().unwrap();
+            let mut restored = NativeSession::from_save(&save).unwrap();
+            let snapshot: serde_json::Value =
+                serde_json::from_slice(&restored.snapshot_json().unwrap()).unwrap();
+            assert_eq!(snapshot["constructing_buildings"].as_array().unwrap().len(), 1);
+
+            let collected = restored.collect_building(factory, now + 5).unwrap();
+            assert_eq!(collected.amount, 150);
+            assert_eq!(collected.experience, 7);
+            assert_eq!(restored.world.experience, 12); // 5 build XP + 7 collection XP.
+            assert_eq!(
+                restored.world.buildings[&factory].construction_xp_pending,
+                false
+            );
+
+            let saved_again = restored.save_json().unwrap();
+            let reloaded = NativeSession::from_save(&saved_again).unwrap();
+            assert_eq!(reloaded.world.experience, 12);
+            assert_eq!(reloaded.world.level, 1);
+        }
+
+        #[test]
+        fn training_facility_cannot_train_until_its_construction_finishes() {
+            let mut session = NativeSession::new(12, 12, rich_resources()).unwrap();
+            let now = current_unix_seconds() + 1_000;
+            session.place_building_at(
+                30, GridPoint { x: 1, y: 1 }, 0, now,
+            ).unwrap();
+
+            assert!(matches!(
+                session.train_unit(1007, GridPoint { x: 6, y: 6 }, 1, now + 1),
+                Err(SessionError::TrainingFacilityMissing(1007))
+            ));
+            let trained = session.train_unit(
+                1007, GridPoint { x: 6, y: 6 }, 1, now + 5,
+            ).unwrap();
+            assert!(trained > 0);
+            assert_eq!(session.world.level, 1);
+        }
+
+        #[test]
         fn catalogue_buildings_collect_their_declared_resource_and_limits() {
             let mut session = NativeSession::new(12, 12, rich_resources()).unwrap();
             let base_time = 1_700_000_000_u64;
