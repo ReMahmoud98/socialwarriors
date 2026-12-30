@@ -175,23 +175,23 @@ impl NativeSession {
                 let result = session.collect_building(stoneage).unwrap();
                 assert_eq!(result.resource, crate::ResourceKind::Steel);
             }
-            assert_eq!(
-                session.collect_building(stoneage).unwrap_err(),
-                SessionError::Engine(EngineError::CollectionLimitReached)
-            );
+            assert!(matches!(
+                session.collect_building(stoneage),
+                Err(SessionError::Engine(EngineError::CollectionLimitReached))
+            ));
 
             let house = session.place_building(1, GridPoint { x: 8, y: 2 }, 0).unwrap();
-            assert_eq!(
-                session.collect_building(house).unwrap_err(),
-                SessionError::Engine(EngineError::NothingToCollect)
-            );
+            assert!(matches!(
+                session.collect_building(house),
+                Err(SessionError::Engine(EngineError::NothingToCollect))
+            ));
 
             let save = session.save_json().unwrap();
             let mut restored = NativeSession::from_save(&save).unwrap();
-            assert_eq!(
-                restored.collect_building(stoneage).unwrap_err(),
-                SessionError::Engine(EngineError::CollectionLimitReached)
-            );
+            assert!(matches!(
+                restored.collect_building(stoneage),
+                Err(SessionError::Engine(EngineError::CollectionLimitReached))
+            ));
         }
 
         #[test]
