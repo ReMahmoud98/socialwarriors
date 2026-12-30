@@ -26,6 +26,7 @@ struct SessionSnapshot<'a> {
     level: u16,
     level_name: &'a str,
     experience_to_next_level: Option<u64>,
+    available_training_units: &'a [i64],
     items: &'a [RenderItem],
     combat_events: &'a [CombatEvent],
 }
@@ -173,6 +174,13 @@ impl NativeSession {
         let current_level = self.catalog.levels
             .get(self.world.level.saturating_sub(1) as usize);
         let next_level = self.catalog.levels.get(self.world.level as usize);
+        let mut available_training_units: Vec<i64> = self.world.buildings.values()
+            .filter_map(|building| self.catalog.buildings.get(&building.definition_id))
+            .flat_map(|definition| definition.trains_unit_ids.iter().copied())
+            .filter(|unit_id| self.catalog.units.contains_key(unit_id))
+            .collect();
+        available_training_units.sort_unstable();
+        available_training_units.dedup();
         let snapshot = SessionSnapshot {
             schema_version: 2,
             tick: self.world.tick,
@@ -185,6 +193,7 @@ impl NativeSession {
             experience_to_next_level: next_level.map(|level| {
                 level.experience_required.saturating_sub(self.world.experience)
             }),
+            available_training_units: &available_training_units,
             items: &items,
             combat_events: &self.last_combat_events,
         };
@@ -339,6 +348,19 @@ fn advance_level_progression(
             let second = restored.collect_building(factory, now + 1).unwrap();
             assert_eq!(second.amount, 150);
             assert_eq!(restored.world.experience, 19);
+        }
+
+        #[test]
+        fn snapshot_exposes_only_units_supported_by_placed_training_buildings() {
+            let mut session = NativeSession::new(12, 12, rich_resources()).unwrap();
+            session.place_building(26, GridPoint { x: 1, y: 1 }, 0).unwrap();
+            session.place_building(30, GridPoint { x: 6, y: 1 }, 0).unwrap();
+
+            let snapshot: serde_json::Value =
+                serde_json::from_slice(&session.snapshot_json().unwrap()).unwrap();
+            let available = snapshot["available_training_units"].as_array().unwrap();
+            let ids: Vec<i64> = available.iter().map(|value| value.as_i64().unwrap()).collect();
+            assert_eq!(ids, vec![1001, 1007]);
         }
 
         #[test]
