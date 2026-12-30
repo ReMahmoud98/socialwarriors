@@ -106,6 +106,7 @@ internal class SocialWarsRenderer(
     private var lastSimulationTickNanos = 0L
     private var lastResourceStatus: String? = null
     var onWorldStatus: ((String) -> Unit)? = null
+    var onCombatSound: ((String) -> Unit)? = null
     private val vertexShader = """
         attribute vec2 aPosition;
         attribute vec4 aColor;
@@ -473,11 +474,21 @@ internal class SocialWarsRenderer(
                 destroyed -> "fx/b.fireExplosion.swf"
                 attackerKey.contains("1002_Red_Tank") ||
                     attackerKey.contains("1006_red_bazooka_jeep") -> "fx/b.missile.swf"
-                attackerKey.contains("1008_bazooka") ||
-                    attackerKey.contains("1007_soldier") -> "fx/b.bazookaSmall.swf"
+                attackerKey.contains("1008_bazooka") -> "fx/b.bazookaSmall.swf"
                 attackerKey.contains("1287_avenger_mech") -> "fx/b.blueExplosion.swf"
                 else -> "fx/p.bullet.swf"
             }
+            val soundName = when {
+                attackerKey.contains("1245_reptile_gun") -> "misil.mp3"
+                destroyed -> "explo1.mp3"
+                attackerKey.contains("1002_Red_Tank") ||
+                    attackerKey.contains("1006_red_bazooka_jeep") -> "misil.mp3"
+                attackerKey.contains("1008_bazooka") -> "antitank.mp3"
+                attackerKey.contains("1287_avenger_mech") -> "laserRobot.mp3"
+                attackerKey.contains("1007_soldier") -> "gunloop_1.mp3"
+                else -> "RobotShot1.mp3"
+            }
+            onCombatSound?.invoke(soundName)
 
             val targetX = event.optInt("target_x", 0).toFloat()
             val targetY = event.optInt("target_y", 0).toFloat()
