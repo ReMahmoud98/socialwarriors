@@ -245,6 +245,22 @@ impl World {
         })
     }
 
+    pub fn place_building_at(
+        &mut self,
+        definition: &BuildingDefinition,
+        position: GridPoint,
+        rotation_quadrants: u8,
+        placed_at_unix_seconds: u64,
+    ) -> Result<u64, EngineError> {
+        if placed_at_unix_seconds == 0 {
+            return Err(EngineError::InvalidTimestamp);
+        }
+        let instance_id = self.place_building(definition, position, rotation_quadrants)?;
+        let building = self.buildings.get_mut(&instance_id).ok_or(EngineError::BuildingMissing)?;
+        building.last_collected_at = placed_at_unix_seconds;
+        Ok(instance_id)
+    }
+
     pub fn place_building(
         &mut self,
         definition: &BuildingDefinition,
