@@ -5,10 +5,22 @@ use crate::{BuildingDefinition, ResourceBundle, ResourceKind, UnitDefinition};
 use serde_json::Value;
 use std::collections::BTreeMap;
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LevelDefinition {
+    /// Original catalogue level number, starting at one.
+    pub number: u16,
+    pub name: String,
+    /// Cumulative experience needed to enter this level.
+    pub experience_required: u64,
+    pub reward_resource: Option<ResourceKind>,
+    pub reward_amount: i64,
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct NativeCatalog {
     pub buildings: BTreeMap<i64, BuildingDefinition>,
     pub units: BTreeMap<i64, UnitDefinition>,
+    pub levels: Vec<LevelDefinition>,
 }
 
 impl NativeCatalog {
@@ -48,6 +60,7 @@ impl NativeCatalog {
         let items = root.get("items").and_then(Value::as_array)
             .ok_or(CatalogError::MissingItems)?;
         let mut catalog = Self::default();
+        catalog.levels = parse_levels(root.get("levels"))?;
 
         for (index, item) in items.iter().enumerate() {
             let kind = item.get("type").and_then(Value::as_str).unwrap_or_default();
@@ -142,6 +155,67 @@ impl NativeCatalog {
     }
 }
 
+fn parse_levels(value: Option<&Value>) -> Result<Vec<LevelDefinition>, CatalogError> {
+    let Some(value) = value else { return Ok(Vec::new()) };
+    let entries = value.as_array().ok_or_else(|| {
+        CatalogError::InvalidLevels("levels must be an array".to_owned())
+    })?;
+    let mut levels = Vec::with_capacity(entries.len());
+    let mut previous_experience = None;
+
+    for (index, entry) in entries.iter().enumerate() {
+        let number = u16::try_from(index + 1).map_err(|_| {
+            CatalogError::InvalidLevels("level count exceeds the supported range".to_owned())
+        })?;
+        let name = entry.get("name").and_then(Value::as_str)
+            .filter(|name| !name.trim().is_empty())
+            .ok_or_else(|| CatalogError::InvalidLevels(format!("level {number} has no name")))?
+            .to_owned();
+        let experience_required = number_value(entry.get("exp_required"))
+            .and_then(|value| u64::try_from(value).ok())
+            .ok_or_else(|| CatalogError::InvalidLevels(format!(
+                "level {number} has an invalid experience threshold"
+            )))?;
+        if previous_experience.is_some_and(|previous| experience_required < previous) {
+            return Err(CatalogError::InvalidLevels(format!(
+                "level {number} has a decreasing experience threshold"
+            )));
+        }
+        previous_experience = Some(experience_required);
+
+        let reward_amount = number_value(entry.get("reward_amount")).unwrap_or(0);
+        if reward_amount < 0 {
+            return Err(CatalogError::InvalidLevels(format!(
+                "level {number} has a negative reward"
+            )));
+        }
+        let reward_resource = if reward_amount == 0 {
+            None
+        } else {
+            let code = entry.get("reward_type").and_then(Value::as_str).unwrap_or_default();
+            Some(ResourceKind::from_catalog_code(code).ok_or_else(|| {
+                CatalogError::InvalidLevels(format!(
+                    "level {number} has unsupported reward type '{code}'"
+                ))
+            })?)
+        };
+        levels.push(LevelDefinition {
+            number,
+            name,
+            experience_required,
+            reward_resource,
+            reward_amount,
+        });
+    }
+
+    Ok(levels)
+}
+
+fn number_value(value: Option<&Value>) -> Option<i64> {
+    let value = value?;
+    value.as_i64().or_else(|| value.as_str()?.parse::<i64>().ok())
+}
+
 fn number(value: Option<&Value>) -> Option<i64> {
     let value = value?;
     value.as_i64().or_else(|| value.as_str()?.parse::<i64>().ok())
@@ -184,6 +258,7 @@ pub enum CatalogError {
     MissingField { index: usize, field: &'static str },
     InvalidCost { index: usize, reason: String },
     InvalidCollect { index: usize, reason: String },
+    InvalidLevels(String),
     DuplicateId { id: i64, kind: &'static str },
     NoUsableDefinitions,
 }
@@ -293,6 +368,11 @@ mod tests {
         let catalog = NativeCatalog::preserved_154().unwrap();
         assert_eq!(catalog.buildings.len(), 470);
         assert_eq!(catalog.units.len(), 429);
+        assert_eq!(catalog.levels.len(), 100);
+        assert_eq!(catalog.levels[0].name, "Slave");
+        assert_eq!(catalog.levels[1].experience_required, 40);
+        assert_eq!(catalog.levels[1].reward_resource, Some(ResourceKind::Wood));
+        assert_eq!(catalog.levels[1].reward_amount, 250);
     }
 
     #[test]
