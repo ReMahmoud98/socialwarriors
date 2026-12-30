@@ -438,3 +438,7 @@ The Android host session layer now exposes the native catalogue's preserved goal
 ## Offline goal-progress bounds
 
 The offline adapter now rejects `set_goals` indices outside the number of goal records in the preserved source catalogue. This prevents malformed or oversized indices from extending the save's goal-progress array arbitrarily. The stored progress payload remains source-compatible and opaque; this validation does not invent completion triggers, completion semantics, or reward claims.
+
+### SWF vector style-reference validation
+
+The vector-shape extractor now rejects a shape when its edge records reference a fill or line style index that is not present in the accumulated style table. Previously, such records could be emitted with a generic `invalid-style-index` paint placeholder, leaving downstream renderers to interpret malformed geometry. The extractor now reports the affected shape as unsupported with a specific reason. A synthetic regression case covers an undefined fill-style reference; the test suite was not run.
