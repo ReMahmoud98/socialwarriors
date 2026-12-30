@@ -46,8 +46,9 @@ internal class NativeGameSession private constructor(initialHandle: Long) : Auto
         y: Int,
         rotationQuadrants: Int = 0
     ): Long {
+        val placedAtUnixSeconds = System.currentTimeMillis() / 1_000L
         val result = NativeBridge.placeBuilding(
-            checkedHandle(), definitionId, x, y, rotationQuadrants
+            checkedHandle(), definitionId, x, y, rotationQuadrants, placedAtUnixSeconds
         )
         return checkedInstanceId(result, "place building")
     }
