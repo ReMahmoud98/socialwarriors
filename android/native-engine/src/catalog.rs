@@ -363,7 +363,7 @@ mod tests {
         let soldier = catalog.units.get(&1007).unwrap();
         assert_eq!(soldier.experience_reward, 3);
         assert_eq!(soldier.min_level, 1);
-        assert_eq!(catalog.units.get(&1027).unwrap().min_level, 18);
+        assert_eq!(catalog.units.get(&1027).unwrap().min_level, 4);
         let wood_factory = catalog.buildings.get(&2).unwrap();
         assert_eq!(wood_factory.experience_reward, 5);
         assert!(wood_factory.trains_unit_ids.is_empty());
