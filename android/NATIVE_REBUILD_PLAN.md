@@ -58,6 +58,8 @@ order, and plays weapon-specific original bullet, rocket, laser, smoke, water an
 matching original MP3 hit sounds. Optional background and battle music can be switched from the UI. Memory ceilings bound atlas pixels, vector pixels, vector texture count, and bitmap-fill
 copies for ARMv7. This is still a curated subset rather than all 862 SWFs; the expanded pack covers the entire original build-store building list and the trainable-unit definitions referenced by those store buildings.
 
+The Android host now includes a persistent interface-scale setting (80–140%) that rebuilds the control palette with the selected touch-target scale, plus separate sound-effects mute and persisted background/battle music mode preferences. Successful player actions (construction, training, building upgrades, worker assignment, collection, relocation, and issued unit orders) schedule a debounced local save; Android backgrounding still performs an immediate atomic save. These are source-level integrations and remain pending Android device validation.
+
 The native Android world is now 20x20. Its starter village uses original catalogue entries for
 resource factories and fields, market, hospital, command centre, garage, academy, hangars,
 defences, nuclear/allied/Stoneage structures, grape/corn fields, rocket launcher, field hospital,
@@ -74,6 +76,8 @@ costs. These checks are code/data checks, not physical-device gameplay validatio
 Combat events include the target footprint and world location so the renderer can place original
 FX after a target is destroyed. The FX package uses a separate fx/ character-ID namespace and
 independent memory ceilings from the building/unit atlases.
+
+The native Android controls also expose building/production monitoring, level-aware building catalogue filtering, population-capacity indicators and training guards, searchable inventory and upgrade lists, upgrade confirmation, and worker production status refresh. Ready resource collections can activate the collection command directly from the status monitor. These convenience layers do not replace native-engine validation and are still pending on-device interaction checks.
 
 This remains an evolving native gameplay slice, not yet full Social Wars parity. The native
 session imports the original 100-entry level table, persists the player's level, advances levels from
