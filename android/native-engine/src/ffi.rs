@@ -579,6 +579,34 @@ mod tests {
     }
 
     #[test]
+    fn exposes_building_collection_results_through_c_abi() {
+        let session = sw_native_session_create(
+            12, 12, 100_000, 100_000, 100_000, 100_000, 100_000
+        );
+        assert!(!session.is_null());
+        let mut building_id = 0u64;
+        assert_eq!(
+            unsafe { sw_native_session_place_building(session, 2, 2, 2, 0, &mut building_id) },
+            0
+        );
+
+        let mut amount = 0i64;
+        let mut resource_code = 0u8;
+        let mut remaining = 0i64;
+        let status = unsafe {
+            sw_native_session_collect_building(
+                session, building_id, &mut amount, &mut resource_code, &mut remaining,
+            )
+        };
+        assert_eq!(status, 0);
+        assert_eq!(amount, 150);
+        assert_eq!(resource_code, 3);
+        assert_eq!(remaining, -1);
+
+        unsafe { sw_native_session_destroy(session); }
+    }
+
+    #[test]
     fn rejects_null_pointers_and_invalid_camera() {
         let source = sample_camera();
         let mut output = NativeScreenPoint::default();
