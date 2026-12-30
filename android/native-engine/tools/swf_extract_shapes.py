@@ -11,7 +11,7 @@ import argparse
 import hashlib
 import json
 import struct
-from collections import defaultdict
+from collections import defaultdict, deque
 from pathlib import Path
 from typing import Any
 
@@ -250,32 +250,44 @@ def point_key(point: tuple[int, int]) -> tuple[int, int]:
 
 
 def stitch_edges(edges: list[dict[str, Any]]) -> list[list[list[Any]]]:
-    """Join fill-boundary edges into closed M/L/Q/Z contours."""
-    remaining = list(edges)
+    """Join fill-boundary edges into contours in linear time."""
+    adjacency: dict[tuple[int, int], deque[int]] = defaultdict(deque)
+    for index, edge in enumerate(edges):
+        adjacency[point_key(tuple(edge["start"]))].append(index)
+
+    used: set[int] = set()
     contours: list[list[list[Any]]] = []
-    while remaining:
-        first = remaining.pop(0)
+    for seed, first in enumerate(edges):
+        if seed in used:
+            continue
+        used.add(seed)
         start = tuple(first["start"])
         current = tuple(first["end"])
         commands: list[list[Any]] = [["M", start[0], start[1]]]
-        if first["control"] is None:
-            commands.append(["L", current[0], current[1]])
-        else:
-            control = first["control"]
-            commands.append(["Q", control[0], control[1], current[0], current[1]])
-        steps = 0
-        while current != start and remaining and steps <= len(edges):
-            next_index = next((i for i, edge in enumerate(remaining)
-                               if point_key(tuple(edge["start"])) == current), None)
-            if next_index is None:
-                break
-            edge = remaining.pop(next_index)
-            current = tuple(edge["end"])
+
+        def append_edge(edge: dict[str, Any], end: tuple[int, int]) -> None:
             if edge["control"] is None:
-                commands.append(["L", current[0], current[1]])
+                commands.append(["L", end[0], end[1]])
             else:
                 control = edge["control"]
-                commands.append(["Q", control[0], control[1], current[0], current[1]])
+                commands.append(["Q", control[0], control[1], end[0], end[1]])
+
+        append_edge(first, current)
+        steps = 0
+        while current != start and steps <= len(edges):
+            candidates = adjacency.get(current)
+            next_index = None
+            while candidates:
+                candidate = candidates.popleft()
+                if candidate not in used:
+                    next_index = candidate
+                    break
+            if next_index is None:
+                break
+            used.add(next_index)
+            edge = edges[next_index]
+            current = tuple(edge["end"])
+            append_edge(edge, current)
             steps += 1
         if current == start:
             commands.append(["Z"])
