@@ -609,6 +609,8 @@ mod tests {
         let attacker = world.units.get(&soldier_id).unwrap().clone();
         let event = resolve_attack(&mut world, &attacker, &soldier, fort_id).unwrap();
         assert_eq!(event.damage, 50);
+        assert_eq!((event.target_x, event.target_y), (2, 2));
+        assert_eq!((event.target_width, event.target_height), (1, 1));
         assert!(!event.target_destroyed);
         let event = resolve_attack(&mut world, &attacker, &soldier, fort_id).unwrap();
         assert!(event.target_destroyed);
