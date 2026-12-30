@@ -106,6 +106,24 @@ internal class NativeAudioAssets(context: Context) : AutoCloseable {
         }
     }
 
+    @Synchronized
+    fun pauseForBackground() {
+        if (!closed) runCatching { mediaPlayer?.pause() }
+    }
+
+    @Synchronized
+    fun resumeAfterForeground() {
+        if (closed || !musicEnabled) return
+        val player = mediaPlayer
+        if (player != null) {
+            runCatching {
+                if (!player.isPlaying) player.start()
+            }
+        } else {
+            prepareMusic(requestedMusic)
+        }
+    }
+
     private fun loadManifest(): Map<String, AudioRecord> {
         val bytes = try {
             appContext.assets.open(audioRoot + "manifest.json").use { input ->
