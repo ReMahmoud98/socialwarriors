@@ -252,6 +252,21 @@ Java_com_socialwars_nativehost_NativeBridge_spawnUnit(
     return status == 0 ? static_cast<jlong>(instanceId) : static_cast<jlong>(status);
 }
 
+extern "C" JNIEXPORT jlong JNICALL
+Java_com_socialwars_nativehost_NativeBridge_trainUnit(
+    JNIEnv *, jclass, jlong handle, jlong definitionId, jint x, jint y,
+    jint owner, jlong nowUnixSeconds) {
+    SWNativeSession *session = sessionFromHandle(handle);
+    if (session == nullptr || owner < 0 || owner > 255 || nowUnixSeconds <= 0) return -1;
+    uint64_t instanceId = 0;
+    const int32_t status = sw_native_session_train_unit(
+        session, static_cast<int64_t>(definitionId), x, y,
+        static_cast<uint8_t>(owner), static_cast<uint64_t>(nowUnixSeconds),
+        &instanceId
+    );
+    return status == 0 ? static_cast<jlong>(instanceId) : static_cast<jlong>(status);
+}
+
 extern "C" JNIEXPORT jint JNICALL
 Java_com_socialwars_nativehost_NativeBridge_orderMove(
     JNIEnv *, jclass, jlong handle, jlong unitId, jint x, jint y) {
