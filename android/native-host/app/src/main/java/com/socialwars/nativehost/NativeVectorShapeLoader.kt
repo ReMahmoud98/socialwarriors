@@ -136,22 +136,27 @@ internal object NativeVectorShapeLoader {
             for (index in 0 until lines.length()) {
                 val line = lines.optJSONObject(index) ?: continue
                 val style = line.optJSONObject("paint") ?: continue
-                val color = style.optJSONObject("color") ?: continue
                 val path = makePath(line.optJSONArray("contours"), Path.FillType.WINDING) ?: continue
-                val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    this.color = colorFromJson(color)
-                    this.style = Paint.Style.STROKE
-                    strokeWidth = (style.optInt("width_twips", 20).coerceAtLeast(1)).toFloat()
-                    strokeCap = when (style.optInt("end_cap", 0)) {
-                        1 -> Paint.Cap.ROUND
-                        2 -> Paint.Cap.SQUARE
-                        else -> Paint.Cap.BUTT
-                    }
-                    strokeJoin = when (style.optInt("join", 0)) {
-                        1 -> Paint.Join.ROUND
-                        2 -> Paint.Join.BEVEL
-                        else -> Paint.Join.MITER
-                    }
+                val paint = when {
+                    style.optJSONObject("fill") != null ->
+                        makeFillPaint(style.getJSONObject("fill"), xmin, ymin)
+                    style.optJSONObject("color") != null ->
+                        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                            color = colorFromJson(style.getJSONObject("color"))
+                        }
+                    else -> null
+                } ?: continue
+                paint.style = Paint.Style.STROKE
+                paint.strokeWidth = style.optInt("width_twips", 20).coerceAtLeast(1).toFloat()
+                paint.strokeCap = when (style.optInt("end_cap", 0)) {
+                    1 -> Paint.Cap.ROUND
+                    2 -> Paint.Cap.SQUARE
+                    else -> Paint.Cap.BUTT
+                }
+                paint.strokeJoin = when (style.optInt("join", 0)) {
+                    1 -> Paint.Join.ROUND
+                    2 -> Paint.Join.BEVEL
+                    else -> Paint.Join.MITER
                 }
                 canvas.drawPath(path, paint)
             }
