@@ -97,9 +97,20 @@ impl NativeCatalog {
                     .map_err(|_| CatalogError::InvalidCollect {
                         index, reason: "max_collects must be a non-negative 32-bit value".to_owned(),
                     })?;
+                let activation_value = number(item.get("activation")).unwrap_or(0);
+                let activation_seconds = u64::try_from(activation_value)
+                    .map_err(|_| CatalogError::InvalidCollect {
+                        index, reason: "activation must be a non-negative duration".to_owned(),
+                    })?;
+                let collect_xp_value = number(item.get("collect_xp")).unwrap_or(0);
+                let collect_experience = u64::try_from(collect_xp_value)
+                    .map_err(|_| CatalogError::InvalidCollect {
+                        index, reason: "collect_xp must be a non-negative value".to_owned(),
+                    })?;
                 let definition = BuildingDefinition {
                     id, name, width, height, max_health: health, cost, sprite_key,
-                    collect_amount, collect_resource, max_collects,
+                    collect_amount, collect_resource, collect_experience,
+                    activation_seconds, max_collects,
                 };
                 if catalog.buildings.insert(id, definition).is_some() {
                     return Err(CatalogError::DuplicateId { id, kind: "building" });
@@ -221,11 +232,21 @@ mod tests {
         assert_eq!(wood_factory.collect_amount, 150);
         assert_eq!(wood_factory.collect_resource, Some(ResourceKind::Wood));
         assert_eq!(wood_factory.max_collects, 0);
+        assert_eq!(wood_factory.activation_seconds, 1);
+        assert_eq!(wood_factory.collect_experience, 7);
 
         let stoneage = catalog.buildings.get(&66).unwrap();
         assert_eq!(stoneage.collect_amount, 1800);
         assert_eq!(stoneage.collect_resource, Some(ResourceKind::Steel));
         assert_eq!(stoneage.max_collects, 25);
+        assert_eq!(stoneage.activation_seconds, 21_600);
+        assert_eq!(stoneage.collect_experience, 20);
+
+        let cash_wonder = catalog.buildings.get(&176).unwrap();
+        assert_eq!(cash_wonder.collect_amount, 1);
+        assert_eq!(cash_wonder.collect_resource, Some(ResourceKind::Cash));
+        assert_eq!(cash_wonder.max_collects, 100);
+        assert_eq!(cash_wonder.activation_seconds, 86_400);
 
         let house = catalog.buildings.get(&1).unwrap();
         assert_eq!(house.collect_amount, 0);
