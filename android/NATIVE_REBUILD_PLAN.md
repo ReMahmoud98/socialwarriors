@@ -363,3 +363,6 @@ ceiling, and its displayed capacity estimate includes the starting allowance bef
 housing, population-cap buildings, and the per-level allowance. The estimate is clamped to the
 source maximum. It remains informational: the engine still does not block training against this
 estimate until all original population exceptions and special unit cases are verified.
+The training palette now has live unit-name search as well. Search results remain restricted to
+units currently exposed by completed training facilities, and the list refreshes when the palette
+opens so both the search and facility-unlock state reflect the live native world.
