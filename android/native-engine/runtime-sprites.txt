@@ -64,3 +64,8 @@
 1061_baby_robot_m.swf
 1062_bumblebee_m.swf
 1013_truck_1_m.swf
+0023_wall_1_m.swf
+0024_wall_2_m.swf
+0025_wall_3_m.swf
+0078_wall_4_m.swf
+0079_wall_5_m.swf
