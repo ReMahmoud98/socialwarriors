@@ -79,6 +79,11 @@ impl NativeCatalog {
                 .ok_or(CatalogError::MissingField { index, field: "img_name" })?;
             let sprite_key = format!("sprites/{sprite_name}.swf");
             let cost = parse_cost(item.get("costs"), index)?;
+            let experience_reward_value = number(item.get("xp")).unwrap_or(0);
+            let experience_reward = u64::try_from(experience_reward_value)
+                .map_err(|_| CatalogError::InvalidExperience {
+                    index, reason: "xp must be a non-negative value".to_owned(),
+                })?;
             let health = number(item.get("life"))
                 .and_then(|value| u32::try_from(value).ok())
                 .filter(|value| *value > 0)
@@ -121,7 +126,7 @@ impl NativeCatalog {
                         index, reason: "collect_xp must be a non-negative value".to_owned(),
                     })?;
                 let definition = BuildingDefinition {
-                    id, name, width, height, max_health: health, cost, sprite_key,
+                    id, name, width, height, max_health: health, experience_reward, cost, sprite_key,
                     collect_amount, collect_resource, collect_experience,
                     activation_seconds, max_collects,
                 };
@@ -140,7 +145,7 @@ impl NativeCatalog {
                     .unwrap_or(0);
                 let definition = UnitDefinition {
                     id, name, max_health: health, damage, attack_range,
-                    move_per_tick, cost, sprite_key,
+                    move_per_tick, experience_reward, cost, sprite_key,
                 };
                 if catalog.units.insert(id, definition).is_some() {
                     return Err(CatalogError::DuplicateId { id, kind: "unit" });
@@ -258,6 +263,7 @@ pub enum CatalogError {
     MissingField { index: usize, field: &'static str },
     InvalidCost { index: usize, reason: String },
     InvalidCollect { index: usize, reason: String },
+    InvalidExperience { index: usize, reason: String },
     InvalidLevels(String),
     DuplicateId { id: i64, kind: &'static str },
     NoUsableDefinitions,
@@ -293,17 +299,22 @@ mod tests {
         assert_eq!((house.width, house.height, house.max_health), (2, 3, 180));
         assert_eq!(house.cost.wood, 30);
         assert_eq!(house.cost.cash, 2);
+        assert_eq!(house.experience_reward, 0);
         let tank = catalog.units.get(&1002).unwrap();
         assert_eq!((tank.damage, tank.attack_range, tank.move_per_tick), (18, 8, 6));
         assert_eq!(tank.cost.gold, 300);
         assert_eq!(tank.cost.oil, 600);
+        assert_eq!(tank.experience_reward, 0);
     }
 
 
     #[test]
     fn imports_original_building_collection_rules() {
         let catalog = NativeCatalog::preserved_154().unwrap();
+        let house = catalog.buildings.get(&1).unwrap();
+        assert_eq!(house.experience_reward, 3);
         let wood_factory = catalog.buildings.get(&2).unwrap();
+        assert_eq!(wood_factory.experience_reward, 5);
         assert_eq!(wood_factory.collect_amount, 150);
         assert_eq!(wood_factory.collect_resource, Some(ResourceKind::Wood));
         assert_eq!(wood_factory.max_collects, 0);
