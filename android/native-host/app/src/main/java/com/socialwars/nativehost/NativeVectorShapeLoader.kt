@@ -39,9 +39,10 @@ internal object NativeVectorShapeLoader {
         assets: AssetManager,
         manifestAssetPath: String,
         expectedSourceSha256: String,
-        maxTotalPixels: Long
+        maxTotalPixels: Long,
+        maxShapeCount: Int = MAX_SHAPES
     ): List<PendingVectorShape> {
-        if (maxTotalPixels <= 0L) return emptyList()
+        if (maxTotalPixels <= 0L || maxShapeCount <= 0) return emptyList()
         val bytes = try {
             assets.open(manifestAssetPath).use { stream ->
                 val data = stream.readBytes()
@@ -66,7 +67,7 @@ internal object NativeVectorShapeLoader {
         val ids = HashSet<Int>()
         var totalPixels = 0L
 
-        for (index in 0 until minOf(records.length(), MAX_SHAPES)) {
+        for (index in 0 until minOf(records.length(), MAX_SHAPES, maxShapeCount)) {
             val record = records.optJSONObject(index) ?: continue
             val characterId = record.optInt("character_id", -1)
             if (characterId < 0 || !ids.add(characterId)) continue
