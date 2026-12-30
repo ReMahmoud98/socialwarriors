@@ -188,6 +188,12 @@ fn session_error_code(error: SessionError) -> i32 {
         SessionError::Engine(crate::EngineError::ProductionTimeOverflow) => -31,
         SessionError::Engine(crate::EngineError::ProductionYieldInvalid) => -32,
         SessionError::Engine(crate::EngineError::ProductionNotReady { .. }) => -33,
+        SessionError::Engine(crate::EngineError::InvalidInventoryItem) => -34,
+        SessionError::Engine(crate::EngineError::InventoryAmountOverflow) => -35,
+        SessionError::Engine(crate::EngineError::InventoryItemMissing) => -36,
+        SessionError::Engine(crate::EngineError::InsufficientInventoryItems) => -37,
+        SessionError::Engine(crate::EngineError::UpgradeUnavailable) => -38,
+        SessionError::Engine(crate::EngineError::UpgradeCollision) => -39,
         _ => -11,
     }
 }
@@ -427,6 +433,40 @@ pub unsafe extern "C" fn sw_native_session_claim_worker_production(
         Err(SessionError::Engine(crate::EngineError::ProductionNotReady { remaining_seconds })) => {
             unsafe { *output_remaining_seconds = remaining_seconds; }
             -33
+        }
+        Err(error) => session_error_code(error),
+    }
+}
+
+/// Add a source inventory item from a trusted reward/quest transaction.
+#[no_mangle]
+pub unsafe extern "C" fn sw_native_session_add_inventory_item(
+    session: *mut SWNativeSession,
+    item_id: i64,
+    quantity: u32,
+) -> i32 {
+    if session.is_null() { return -1; }
+    // SAFETY: pointer validity is part of the C ABI contract.
+    let session = unsafe { &mut *session };
+    session.inner.add_inventory_item(item_id, quantity)
+        .map_or_else(session_error_code, |_| 0)
+}
+
+/// Upgrade one placed building to its linked source-catalogue definition.
+#[no_mangle]
+pub unsafe extern "C" fn sw_native_session_upgrade_building(
+    session: *mut SWNativeSession,
+    instance_id: u64,
+    now_unix_seconds: u64,
+    output_definition_id: *mut i64,
+) -> i32 {
+    if session.is_null() || output_definition_id.is_null() { return -1; }
+    // SAFETY: pointer validity is part of the C ABI contract.
+    let session = unsafe { &mut *session };
+    match session.inner.upgrade_building_at(instance_id, now_unix_seconds) {
+        Ok(definition_id) => {
+            unsafe { *output_definition_id = definition_id; }
+            0
         }
         Err(error) => session_error_code(error),
     }
