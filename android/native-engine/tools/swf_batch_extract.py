@@ -67,7 +67,13 @@ def resolve_candidates(source_root: Path, include_list: Path | None) -> list[Pat
 
 def extract_batch(source_root: Path, output_root: Path, max_files: int,
                   max_source_bytes: int, max_output_bytes: int,
-                  include_list: Path | None = None) -> dict[str, Any]:
+                  include_list: Path | None = None,
+                  sprite_key_prefix: str = "sprites") -> dict[str, Any]:
+    prefix = PurePosixPath(sprite_key_prefix)
+    if (prefix.is_absolute() or not sprite_key_prefix or "\\" in sprite_key_prefix
+            or any(part in ("", ".", "..") for part in prefix.parts)):
+        raise ValueError("invalid sprite key prefix")
+    sprite_key_prefix = prefix.as_posix()
     output_root.mkdir(parents=True, exist_ok=True)
     candidates = resolve_candidates(source_root, include_list)
     records: list[dict[str, Any]] = []
@@ -112,7 +118,7 @@ def extract_batch(source_root: Path, output_root: Path, max_files: int,
             os.replace(staging, destination)
             used += produced
             records.append({
-                "source": relative, "sprite_key": f"sprites/{Path(relative).name}",
+                "source": relative, "sprite_key": f"{sprite_key_prefix}/{Path(relative).name}",
                 "namespace": key, "status": "extracted",
                 "bitmap_manifest": f"{key}/bitmaps/manifest.json",
                 "timeline_manifest": f"{key}/timeline/manifest.json",
@@ -161,6 +167,8 @@ def main() -> int:
     parser.add_argument("--max-output-bytes", type=int, default=MAX_TOTAL_OUTPUT_BYTES)
     parser.add_argument("--include-list", type=Path,
                         help="Optional UTF-8 file of source-relative SWF paths, one per line")
+    parser.add_argument("--sprite-key-prefix", default="sprites",
+                        help="Namespace prefix written to runtime sprite keys")
     args = parser.parse_args()
     if not args.source.is_dir():
         parser.error(f"source directory does not exist: {args.source}")
@@ -172,7 +180,8 @@ def main() -> int:
         parser.error(f"include list does not exist: {args.include_list}")
     try:
         result = extract_batch(args.source.resolve(), args.output.resolve(), args.max_files,
-                               args.max_source_bytes, args.max_output_bytes, args.include_list)
+                               args.max_source_bytes, args.max_output_bytes, args.include_list,
+                               args.sprite_key_prefix)
     except (OSError, ValueError) as exc:
         parser.error(str(exc))
     print(f"Processed {result['processed_count']} SWFs; extracted {result['extracted_count']}; "
