@@ -41,6 +41,7 @@ internal class NativeAudioAssets(context: Context) : AutoCloseable {
     private var mediaPlayer: MediaPlayer? = null
     private var musicEnabled = false
     private var musicPreparing = false
+    private var inForeground = true
     private var requestedMusic = "BACKGROUND.mp3"
     private var closed = false
 
@@ -101,19 +102,23 @@ internal class NativeAudioAssets(context: Context) : AutoCloseable {
         if (requestedMusic != requested || mediaPlayer == null) {
             requestedMusic = requested
             prepareMusic(requested)
-        } else if (mediaPlayer?.isPlaying == false) {
+        } else if (inForeground && mediaPlayer?.isPlaying == false) {
             runCatching { mediaPlayer?.start() }
         }
     }
 
     @Synchronized
     fun pauseForBackground() {
-        if (!closed) runCatching { mediaPlayer?.pause() }
+        if (closed) return
+        inForeground = false
+        runCatching { mediaPlayer?.pause() }
     }
 
     @Synchronized
     fun resumeAfterForeground() {
-        if (closed || !musicEnabled) return
+        if (closed) return
+        inForeground = true
+        if (!musicEnabled) return
         val player = mediaPlayer
         if (player != null) {
             runCatching {
@@ -204,7 +209,7 @@ internal class NativeAudioAssets(context: Context) : AutoCloseable {
                         setVolume(0.35f, 0.35f)
                         setOnPreparedListener { player ->
                             synchronized(this@NativeAudioAssets) {
-                                if (!closed && musicEnabled && requestedMusic == name) {
+                                if (!closed && inForeground && musicEnabled && requestedMusic == name) {
                                     player.start()
                                 }
                             }
