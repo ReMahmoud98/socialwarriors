@@ -160,6 +160,17 @@ impl NativeCatalog {
             }
         }
 
+        for building in catalog.buildings.values() {
+            for unit_id in &building.trains_unit_ids {
+                if !catalog.units.contains_key(unit_id) {
+                    return Err(CatalogError::UnknownTrainingUnit {
+                        building_id: building.id,
+                        unit_id: *unit_id,
+                    });
+                }
+            }
+        }
+
         if catalog.buildings.is_empty() || catalog.units.is_empty() {
             return Err(CatalogError::NoUsableDefinitions);
         }
@@ -295,6 +306,7 @@ pub enum CatalogError {
     InvalidExperience { index: usize, reason: String },
     InvalidTraining { index: usize, reason: String },
     InvalidMinimumLevel { index: usize, reason: String },
+    UnknownTrainingUnit { building_id: i64, unit_id: i64 },
     InvalidLevels(String),
     DuplicateId { id: i64, kind: &'static str },
     NoUsableDefinitions,
