@@ -189,7 +189,7 @@ val extractRuntimeFx by tasks.registering(Exec::class) {
         "--output", outputDir.absolutePath,
         "--include-list", includeList.absolutePath,
         "--sprite-key-prefix", "fx",
-        "--max-files", "9",
+        "--max-files", "24",
         "--max-source-bytes", (16 * 1024 * 1024).toString(),
         "--max-output-bytes", (32 * 1024 * 1024).toString()
     )
