@@ -3,7 +3,7 @@
 use crate::{
     advance_simulation_tick, build_render_scene, CatalogError, CombatEvent, EngineError,
     CollectionResult, GridPoint, NativeCatalog, ResourceBundle, RenderItem, SaveError, World,
-    WorkerProductionJob, WorkerProductionResult,
+    WorkerProductionResult,
 };
 use crate::catalog::LevelDefinition;
 use serde::Serialize;
@@ -245,7 +245,7 @@ impl NativeSession {
             .ok_or(SessionError::BuildingDefinitionMissing)?;
         let resource = building_definition.collect_resource
             .filter(|_| building_definition.collect_amount > 0)
-            .filter(|_| building_definition.is_depot)
+            .filter(|_| building_definition.unit_capacity > 0)
             .ok_or(SessionError::Engine(EngineError::ProductionBuildingIneligible))?;
         if building.construction_complete_at > now_unix_seconds {
             return Err(SessionError::Engine(EngineError::BuildingUnderConstruction {
