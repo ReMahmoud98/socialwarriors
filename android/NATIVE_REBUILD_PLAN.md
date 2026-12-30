@@ -412,3 +412,11 @@ owned IDs against that source catalogue and now shows the item's original descri
 price alongside the owned quantity.
 The building-upgrade dialog now includes the target level and the source construction duration,
 formatted as hours/minutes/seconds (or "instant") before the player confirms an eligible upgrade.
+
+## Source-parity gates recorded during follow-up review
+
+The worker-yield implementation currently stores source multipliers as integer thousandths and computes each shift reward as `collect_amount * multiplier_milli / 1000`, using integer truncation. The preserved repository data reviewed so far does not independently establish whether the original client/server rounded, truncated, or carried fractional remainders across shifts. Keep this behavior explicitly provisional; do not change it to rounding or remainder accumulation until an authoritative original implementation or captured reference result is available.
+
+The current native save model has an explicit `owner` on unit instances and worker jobs, and restore validation requires those values to match. Building instances do not yet carry an owner field. Consequently, full building-ownership authorization cannot be implemented safely as a local check without first establishing legacy ownership semantics and a backward-compatible save migration. Do not infer ownership from placement, map position, or the worker assigned to a building.
+
+The same evidence requirement applies to automatic/offline production and training durations: zero or absent source timing data is not a valid basis for inventing timers. These remain blocked on authoritative source behavior rather than being approximated in the native simulation.
