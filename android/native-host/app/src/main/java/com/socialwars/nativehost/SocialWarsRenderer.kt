@@ -101,6 +101,7 @@ internal class SocialWarsRenderer(
     private var runtimeSpriteAssets: List<RuntimeSpriteAsset> = emptyList()
     private var nativeSceneSprites: List<NativeSceneSprite> = emptyList()
     private val activeCombatEffects = ArrayList<ActiveCombatEffect>()
+    private var selectedUnitInstanceId: Long? = null
     private val processedCombatEvents = LinkedHashSet<String>()
     private var lastSessionSnapshotNanos = 0L
     private var lastSimulationTickNanos = 0L
@@ -294,6 +295,7 @@ internal class SocialWarsRenderer(
                 }
             }
         }
+        drawSelectedUnitHighlight()
         GLES20.glDisableVertexAttribArray(colorHandle)
     }
 
@@ -303,9 +305,177 @@ internal class SocialWarsRenderer(
         nativeSceneSprites = emptyList()
         activeCombatEffects.clear()
         processedCombatEvents.clear()
+        selectedUnitInstanceId = null
         lastResourceStatus = null
         lastSessionSnapshotNanos = 0L
         lastSimulationTickNanos = 0L
+    }
+
+
+    fun setSelectedUnit(instanceId: Long?) {
+        selectedUnitInstanceId = instanceId
+    }
+
+    /**
+     * Hit-test the currently displayed unit animation bounds, not arbitrary grid cells.
+     * This uses the same flattened SWF transforms and scale as the renderer.
+     */
+    fun selectUnitAt(screenX: Float, screenY: Float): Long? {
+        if (!screenX.isFinite() || !screenY.isFinite()) return null
+        val now = System.nanoTime()
+        updateNativeSessionScene(now)
+        var bestId: Long? = null
+        var bestDistance = Float.POSITIVE_INFINITY
+        val padding = 12f * context.resources.displayMetrics.density
+
+        for (item in nativeSceneSprites.asReversed()) {
+            if (item.layer != 1) continue
+            val bounds = spriteHitBounds(item, now) ?: continue
+            val dx = when {
+                screenX < bounds[0] -> bounds[0] - screenX
+                screenX > bounds[2] -> screenX - bounds[2]
+                else -> 0f
+            }
+            val dy = when {
+                screenY < bounds[1] -> bounds[1] - screenY
+                screenY > bounds[3] -> screenY - bounds[3]
+                else -> 0f
+            }
+            val distance = dx * dx + dy * dy
+            if (distance <= padding * padding && distance < bestDistance) {
+                bestDistance = distance
+                bestId = item.instanceId
+            }
+        }
+        return bestId
+    }
+
+    private fun spriteHitBounds(item: NativeSceneSprite, nowNanos: Long): FloatArray? {
+        val anchor = NativeBridge.project(
+            centerX, centerY, zoom, width, height, tileWidth, tileHeight,
+            item.worldX, item.worldY
+        ) ?: return null
+        val asset = runtimeSpriteAssets.firstOrNull { it.source.spriteKey == item.spriteKey }
+        val scale = zoom.coerceIn(0.55f, 2.5f) * 0.42f
+        var minX = Double.POSITIVE_INFINITY
+        var minY = Double.POSITIVE_INFINITY
+        var maxX = Double.NEGATIVE_INFINITY
+        var maxY = Double.NEGATIVE_INFINITY
+
+        fun include(point: Pair<Double, Double>) {
+            val x = point.first / 20.0 * scale
+            val y = point.second / 20.0 * scale
+            minX = min(minX, x)
+            minY = min(minY, y)
+            maxX = max(maxX, x)
+            maxY = max(maxY, y)
+        }
+
+        if (asset != null) {
+            val instances = asset.timelinePlayer?.frameAt(nowNanos - asset.startNanos).orEmpty()
+            for (instance in instances.take(MAX_TIMELINE_SPRITES)) {
+                val region = asset.regionsById[instance.characterId]
+                val shape = asset.shapesById[instance.characterId]
+                val x0: Double
+                val y0: Double
+                val x1: Double
+                val y1: Double
+                if (region != null) {
+                    x0 = 0.0
+                    y0 = 0.0
+                    x1 = region.width * 20.0
+                    y1 = region.height * 20.0
+                } else if (shape != null) {
+                    x0 = shape.xminTwips.toDouble()
+                    y0 = shape.yminTwips.toDouble()
+                    x1 = shape.xmaxTwips.toDouble()
+                    y1 = shape.ymaxTwips.toDouble()
+                } else {
+                    continue
+                }
+                include(instance.transform.point(x0, y0))
+                include(instance.transform.point(x1, y0))
+                include(instance.transform.point(x1, y1))
+                include(instance.transform.point(x0, y1))
+            }
+            if (minX == Double.POSITIVE_INFINITY) {
+                val region = asset.regionsById.values.firstOrNull()
+                if (region != null) {
+                    minX = 0.0
+                    minY = 0.0
+                    maxX = region.width * scale.toDouble()
+                    maxY = region.height * scale.toDouble()
+                }
+            }
+        }
+
+        if (minX == Double.POSITIVE_INFINITY || minY == Double.POSITIVE_INFINITY ||
+            maxX <= minX || maxY <= minY
+        ) {
+            val fallbackHalfWidth = 22f * context.resources.displayMetrics.density
+            val fallbackHeight = 42f * context.resources.displayMetrics.density
+            return floatArrayOf(
+                anchor[0] - fallbackHalfWidth,
+                anchor[1] - fallbackHeight,
+                anchor[0] + fallbackHalfWidth,
+                anchor[1] + 8f * context.resources.displayMetrics.density
+            )
+        }
+
+        val left = anchor[0] + minX.toFloat()
+        val right = anchor[0] + maxX.toFloat()
+        val top = anchor[1] - maxY.toFloat()
+        val bottom = anchor[1] - minY.toFloat()
+        if (!left.isFinite() || !top.isFinite() || !right.isFinite() || !bottom.isFinite()) return null
+        return floatArrayOf(left, top, right, bottom)
+    }
+
+    private fun drawSelectedUnitHighlight() {
+        val selected = selectedUnitInstanceId ?: return
+        val item = nativeSceneSprites.firstOrNull {
+            it.instanceId == selected && it.layer == 1
+        } ?: return
+        val x = item.worldX
+        val y = item.worldY
+        val points = arrayOf(
+            project(x, y),
+            project(x + 1f, y),
+            project(x + 1f, y + 1f),
+            project(x, y + 1f)
+        )
+        if (points.any { it == null }) return
+        val color = floatArrayOf(1f, 0.76f, 0.22f, 0.96f)
+        val geometry = ArrayList<Float>(96)
+        line(geometry, points[0]!!, points[1]!!, color)
+        line(geometry, points[1]!!, points[2]!!, color)
+        line(geometry, points[2]!!, points[3]!!, color)
+        line(geometry, points[3]!!, points[0]!!, color)
+
+        val packed = geometry.toFloatArray()
+        val positions = FloatArray(packed.size / 6 * 2)
+        val colors = FloatArray(packed.size / 6 * 4)
+        var positionIndex = 0
+        var colorIndex = 0
+        var index = 0
+        while (index < packed.size) {
+            positions[positionIndex++] = packed[index++]
+            positions[positionIndex++] = packed[index++]
+            colors[colorIndex++] = packed[index++]
+            colors[colorIndex++] = packed[index++]
+            colors[colorIndex++] = packed[index++]
+            colors[colorIndex++] = packed[index++]
+        }
+
+        GLES20.glUseProgram(program)
+        GLES20.glEnable(GLES20.GL_BLEND)
+        GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
+        GLES20.glEnableVertexAttribArray(positionHandle)
+        GLES20.glEnableVertexAttribArray(colorHandle)
+        GLES20.glVertexAttribPointer(positionHandle, 2, GLES20.GL_FLOAT, false, 0, floatBuffer(positions))
+        GLES20.glVertexAttribPointer(colorHandle, 4, GLES20.GL_FLOAT, false, 0, floatBuffer(colors))
+        GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, positions.size / 2)
+        GLES20.glDisableVertexAttribArray(positionHandle)
+        GLES20.glDisable(GLES20.GL_BLEND)
     }
 
     fun orderMoveAt(screenX: Float, screenY: Float, unitId: Long): String {
