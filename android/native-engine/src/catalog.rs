@@ -152,8 +152,8 @@ impl NativeCatalog {
                 let properties = parse_properties(item.get("properties"), index)?;
                 let population = non_negative_u64(item.get("population")).unwrap_or(0);
                 let unit_capacity = non_negative_u32(item.get("unit_capacity")).unwrap_or(0);
-                let is_silo = properties.get("silo").and_then(number).is_some_and(|value| value > 0);
-                let is_depot = properties.get("depot").and_then(number).is_some_and(|value| value > 0);
+                let is_silo = number(properties.get("silo")).is_some_and(|value| value > 0);
+                let is_depot = number(properties.get("depot")).is_some_and(|value| value > 0);
                 let definition = BuildingDefinition {
                     id, name, width, height, max_health: health, min_level,
                     build_time_seconds, experience_reward, trains_unit_ids, upgrade_to,
