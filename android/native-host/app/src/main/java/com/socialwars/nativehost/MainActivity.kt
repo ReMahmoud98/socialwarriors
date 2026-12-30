@@ -819,7 +819,7 @@ class MainActivity : Activity() {
             fun dp(value: Int): Int = (value * density).toInt()
 
             val summary = TextView(this).apply {
-                text = "أنواع العناصر: \${ids.size}  •  إجمالي القطع: $totalQuantity"
+                text = "أنواع العناصر: ${ids.size}  •  إجمالي القطع: $totalQuantity"
                 textSize = 13f
                 setTextColor(0xFFE3D2A8.toInt())
                 setPadding(dp(12), dp(9), dp(12), dp(9))
@@ -867,7 +867,7 @@ class MainActivity : Activity() {
                 resultCount.text = if (query.isBlank()) {
                     "عرض جميع العناصر"
                 } else {
-                    "نتائج البحث: \${visibleIds.size}"
+                    "نتائج البحث: ${visibleIds.size}"
                 }
                 itemsContainer.removeAllViews()
 
