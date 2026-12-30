@@ -57,6 +57,8 @@ pub struct NativeCatalog {
     pub inventory_items: BTreeMap<i64, InventoryItemDefinition>,
     pub storage: StorageConfig,
     pub production: ProductionConfig,
+    /// Source global used in per-level population calculations.
+    pub max_population_per_level: u32,
 }
 
 impl NativeCatalog {
@@ -100,6 +102,9 @@ impl NativeCatalog {
         catalog.inventory_items = parse_inventory_items(root.get("inventory_items"))?;
         catalog.storage = parse_storage_config(root.get("globals"))?;
         catalog.production = parse_production_config(root.get("globals"))?;
+        catalog.max_population_per_level = number(
+            root.get("globals").and_then(|globals| globals.get("MAX_POPULATION_PER_LEVEL"))
+        ).and_then(|value| u32::try_from(value).ok()).unwrap_or(0);
 
         for (index, item) in items.iter().enumerate() {
             let kind = item.get("type").and_then(Value::as_str).unwrap_or_default();
@@ -181,12 +186,17 @@ impl NativeCatalog {
                 let properties = parse_properties(item.get("properties"), index)?;
                 let population = non_negative_u64(item.get("population")).unwrap_or(0);
                 let unit_capacity = non_negative_u32(item.get("unit_capacity")).unwrap_or(0);
+                let grants_population = number(properties.get("grants_population"))
+                    .is_some_and(|value| value > 0);
+                let raises_population_cap = number(properties.get("raisePopulationCap"))
+                    .is_some_and(|value| value > 0);
                 let is_silo = number(properties.get("silo")).is_some_and(|value| value > 0);
                 let is_depot = number(properties.get("depot")).is_some_and(|value| value > 0);
                 let definition = BuildingDefinition {
                     id, name, width, height, max_health: health, min_level,
                     build_time_seconds, experience_reward, trains_unit_ids, upgrade_to,
-                    upgrade_inventory_requirements, population, unit_capacity, is_silo, is_depot,
+                    upgrade_inventory_requirements, population, unit_capacity,
+                    grants_population, raises_population_cap, is_silo, is_depot,
                     cost, sprite_key, collect_amount, collect_resource, collect_experience,
                     activation_seconds, max_collects,
                 };
@@ -206,8 +216,9 @@ impl NativeCatalog {
                 let properties = parse_properties(item.get("properties"), index)?;
                 let is_worker = number(properties.get("worker")).is_some_and(|value| value > 0);
                 let is_harvester = number(properties.get("harvester")).is_some_and(|value| value > 0);
+                let population = non_negative_u32(item.get("population")).unwrap_or(0);
                 let definition = UnitDefinition {
-                    id, name, max_health: health, damage, attack_range,
+                    id, name, max_health: health, population, damage, attack_range,
                     move_per_tick, min_level, experience_reward, cost, sprite_key,
                     is_worker, is_harvester,
                 };
@@ -737,6 +748,13 @@ mod tests {
         assert_eq!(catalog.storage.limit_per_level_silo, 0.2);
         assert_eq!(catalog.storage.depot_limits["w"], vec![1, 5, 15, 25]);
         assert_eq!(catalog.buildings.get(&6).unwrap().build_time_seconds, 1800);
+        assert_eq!(catalog.max_population_per_level, 3);
+        assert_eq!(catalog.buildings.get(&1).unwrap().population, 3);
+        assert!(catalog.buildings.get(&1).unwrap().grants_population);
+        assert!(catalog.buildings.get(&175).unwrap().raises_population_cap);
+        assert!(!catalog.buildings.get(&932).unwrap().grants_population);
+        assert_eq!(catalog.units.get(&1001).unwrap().population, 1);
+        assert_eq!(catalog.units.get(&1010).unwrap().population, 3);
         let worker = catalog.units.get(&1001).unwrap();
         assert!(worker.is_worker);
         assert!(worker.is_harvester);
