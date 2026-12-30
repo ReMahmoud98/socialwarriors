@@ -58,6 +58,18 @@ class SwfInspectorTests(unittest.TestCase):
         with self.assertRaises(SwfError):
             inspect_bytes(movie(malformed))
 
+    def test_rejects_declared_decoded_size_above_limit(self) -> None:
+        data = bytearray(movie(tag(0)))
+        struct.pack_into("<I", data, 4, 256 * 1024 * 1024 + 1)
+        with self.assertRaisesRegex(SwfError, "declared SWF size"):
+            inspect_bytes(bytes(data))
+
+    def test_rejects_cws_output_larger_than_declared_body(self) -> None:
+        body = b"\\x00" + struct.pack("<HH", 24 * 256, 1) + tag(0)
+        header = b"CWS" + bytes([10]) + struct.pack("<I", len(body) + 7)
+        with self.assertRaises(SwfError):
+            inspect_bytes(header + zlib.compress(body))
+
     def test_rejects_invalid_signature(self) -> None:
         with self.assertRaises(SwfError):
             inspect_bytes(b"BAD\x09" + b"\x08\x00\x00\x00")
