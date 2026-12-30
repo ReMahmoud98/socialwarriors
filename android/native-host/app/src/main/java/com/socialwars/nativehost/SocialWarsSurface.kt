@@ -12,10 +12,11 @@ internal class SocialWarsSurface(
     private var gameSession: NativeGameSession = initialSession
     private val gameRenderer = SocialWarsRenderer(context, initialSession)
 
-    private enum class CommandMode { NONE, MOVE, ATTACK, PLACE_BUILDING, COLLECT }
+    private enum class CommandMode { NONE, MOVE, ATTACK, PLACE_BUILDING, COLLECT, WORKER_ASSIGN }
     private var commandMode = CommandMode.NONE
     private var selectedUnitId: Long? = null
     private var selectedBuildingDefinitionId: Long? = null
+    private var selectedWorkerProductionOption: Int? = null
     var onCommandFeedback: ((String) -> Unit)? = null
     var onWorldStatus: ((String) -> Unit)? = null
     var onCombatSound: ((String) -> Unit)? = null
@@ -55,6 +56,27 @@ internal class SocialWarsSurface(
         commandMode = CommandMode.ATTACK
         queueEvent { gameRenderer.setSelectedUnit(unitId) }
         onCommandFeedback?.invoke("اضغط بالقرب من المبنى المراد مهاجمته")
+    }
+
+    fun setWorkerProductionMode(workerId: Long, optionIndex: Int) {
+        selectedUnitId = workerId
+        selectedBuildingDefinitionId = null
+        selectedWorkerProductionOption = optionIndex
+        commandMode = CommandMode.WORKER_ASSIGN
+        queueEvent { gameRenderer.setSelectedUnit(workerId) }
+        onCommandFeedback?.invoke("اضغط على مصنع الموارد لإسناد العامل")
+    }
+
+    @Synchronized
+    fun claimWorkerProduction(workerId: Long) {
+        try {
+            val result = gameSession.claimWorkerProduction(workerId)
+            onCommandFeedback?.invoke(
+                "تم استلام +${result.amount} ${result.resource} من الإنتاج"
+            )
+        } catch (error: Exception) {
+            onCommandFeedback?.invoke(error.message ?: "تعذر استلام إنتاج العامل")
+        }
     }
 
     fun setCollectMode() {
@@ -169,6 +191,7 @@ internal class SocialWarsSurface(
         val mode = commandMode
         val unitId = selectedUnitId
         val buildingId = selectedBuildingDefinitionId
+        val productionOptionIndex = selectedWorkerProductionOption
         if (mode == CommandMode.NONE) {
             queueEvent {
                 val selected = gameRenderer.selectUnitAt(x, y)
@@ -185,14 +208,20 @@ internal class SocialWarsSurface(
         }
         if ((mode == CommandMode.MOVE || mode == CommandMode.ATTACK) && unitId == null) return
         if (mode == CommandMode.PLACE_BUILDING && buildingId == null) return
+        if (mode == CommandMode.WORKER_ASSIGN
+            && (unitId == null || productionOptionIndex == null)) return
         commandMode = CommandMode.NONE
         selectedBuildingDefinitionId = null
+        selectedWorkerProductionOption = null
         queueEvent {
             val result = when (mode) {
                 CommandMode.MOVE -> gameRenderer.orderMoveAt(x, y, unitId!!)
                 CommandMode.ATTACK -> gameRenderer.orderAttackAt(x, y, unitId!!)
                 CommandMode.PLACE_BUILDING -> gameRenderer.placeBuildingAt(x, y, buildingId!!)
                 CommandMode.COLLECT -> gameRenderer.collectBuildingAt(x, y)
+                CommandMode.WORKER_ASSIGN -> gameRenderer.assignWorkerAt(
+                    x, y, unitId!!, productionOptionIndex!!, 1
+                )
                 CommandMode.NONE -> ""
             }
             post { onCommandFeedback?.invoke(result) }
