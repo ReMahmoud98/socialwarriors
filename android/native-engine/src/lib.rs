@@ -106,6 +106,8 @@ pub struct BuildingDefinition {
     pub width: u16,
     pub height: u16,
     pub max_health: u32,
+    /// Original catalogue level required to place this building.
+    pub min_level: u16,
     /// Experience granted when this building is successfully placed/completed.
     pub experience_reward: u64,
     /// Original catalogue unit IDs that this building is allowed to train.
@@ -154,6 +156,8 @@ pub struct UnitDefinition {
     pub damage: u32,
     pub attack_range: u16,
     pub move_per_tick: u16,
+    /// Original catalogue level required to train this unit.
+    pub min_level: u16,
     /// Experience granted when this unit is successfully trained.
     pub experience_reward: u64,
     pub cost: ResourceBundle,
@@ -726,7 +730,7 @@ mod tests {
     fn building(id: i64, width: u16, height: u16, cost: ResourceBundle) -> BuildingDefinition {
         BuildingDefinition {
             id, name: format!("building-{id}"), width, height, max_health: 100,
-            experience_reward: 0, trains_unit_ids: Vec::new(), cost,
+            min_level: 1, experience_reward: 0, trains_unit_ids: Vec::new(), cost,
             sprite_key: format!("building/{id}"), collect_amount: 0,
             collect_resource: None, collect_experience: 0, activation_seconds: 0,
             max_collects: 0,
@@ -736,7 +740,7 @@ mod tests {
     fn unit(id: i64, damage: u32, range: u16) -> UnitDefinition {
         UnitDefinition {
             id, name: format!("unit-{id}"), max_health: 50, damage,
-            attack_range: range, move_per_tick: 1, experience_reward: 0,
+            attack_range: range, move_per_tick: 1, min_level: 1, experience_reward: 0,
             cost: ResourceBundle::default(), sprite_key: format!("unit/{id}"),
         }
     }
@@ -819,6 +823,7 @@ mod tests {
             damage: 50,
             attack_range: 1,
             move_per_tick: 2,
+            min_level: 1,
             experience_reward: 0,
             cost: ResourceBundle { gold: 10, ..Default::default() },
             sprite_key: "sprites/rifle.swf".to_owned(),
