@@ -180,3 +180,7 @@ Android platform host.
 The C ABI now also exposes validation entry points for bitmap and animation timeline manifests.
 The Android host can validate JSON and provenance before consuming any extracted file references,
 then request a deterministic atlas layout through the same native library.
+
+### Resource collection milestone
+
+The native engine now reads the source catalogue's `collect`, `collect_type`, and `max_collects` attributes. Manual collection from a placed building uses checked resource arithmetic, validates the building instance/definition, enforces finite per-building counts, and persists usage counters without invalidating older saves. The Android host has a tap-to-collect command and routes results through Rust C ABI/JNI. This does not yet include timed production, collection XP, storage limits, or level progression.
