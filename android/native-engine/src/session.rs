@@ -1004,6 +1004,8 @@ fn advance_level_progression(
             assert_eq!(snapshot["schema_version"], 9);
             assert_eq!(snapshot["inventory"]["2"], 1);
             assert_eq!(snapshot["inventory"]["17"], 2);
+            assert_eq!(snapshot["inventory_item_names"]["2"], "Wood");
+            assert_eq!(snapshot["inventory_item_names"]["17"], "Plank");
             let option = &snapshot["upgrade_options"][0];
             assert_eq!(option["source_definition_id"], 2);
             assert_eq!(option["target_definition_id"], 6);
