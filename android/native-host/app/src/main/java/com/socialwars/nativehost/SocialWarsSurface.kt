@@ -64,6 +64,12 @@ internal class SocialWarsSurface(
     }
 
     fun setPlaceBuildingMode(definitionId: Long) {
+        if (!gameSession.canBuildBuilding(definitionId)) {
+            selectedBuildingDefinitionId = null
+            commandMode = CommandMode.NONE
+            onCommandFeedback?.invoke("هذا المبنى غير متاح في مستواك الحالي")
+            return
+        }
         selectedBuildingDefinitionId = definitionId
         commandMode = CommandMode.PLACE_BUILDING
         onCommandFeedback?.invoke("اضغط على خلية فارغة لوضع المبنى")
@@ -79,7 +85,7 @@ internal class SocialWarsSurface(
         if (!gameSession.canTrainUnit(definitionId)) {
             throw NativeGameCommandException(
                 "تدريب الوحدة",
-                "لا يوجد مبنى تدريب مناسب لهذه الوحدة في قريتك",
+                "لا يمكن تدريب هذه الوحدة حالياً؛ افتحها بالمستوى المطلوب وابنِ مبناها التدريبي",
                 -21
             )
         }
