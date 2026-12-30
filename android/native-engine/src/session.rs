@@ -19,6 +19,7 @@ pub struct NativeSession {
 struct ConstructionStatus {
     instance_id: u64,
     remaining_seconds: u64,
+    total_seconds: u64,
 }
 
 #[derive(Serialize)]
@@ -296,6 +297,8 @@ impl NativeSession {
             .map(|building| ConstructionStatus {
                 instance_id: building.instance_id,
                 remaining_seconds: building.construction_complete_at - now_unix_seconds,
+                total_seconds: building.construction_complete_at
+                    .saturating_sub(building.construction_started_at),
             })
             .collect();
         let items = build_render_scene(
