@@ -420,3 +420,11 @@ The worker-yield implementation currently stores source multipliers as integer t
 The current native save model has an explicit `owner` on unit instances and worker jobs, and restore validation requires those values to match. Building instances do not yet carry an owner field. Consequently, full building-ownership authorization cannot be implemented safely as a local check without first establishing legacy ownership semantics and a backward-compatible save migration. Do not infer ownership from placement, map position, or the worker assigned to a building.
 
 The same evidence requirement applies to automatic/offline production and training durations: zero or absent source timing data is not a valid basis for inventing timers. These remain blocked on authoritative source behavior rather than being approximated in the native simulation.
+
+## Research and objective-data audit
+
+The preserved `config/main.json` contains a building entry named `Research Lab` (catalogue ID 256), but the reviewed native catalogue has no research-definition collection, technology prerequisites, research costs, research durations, or completion effects to import. The presence of the building and its display name is not sufficient evidence to implement a technology tree. Keep research progression disabled until those records or authoritative runtime behavior are recovered.
+
+The same file contains a `goals` array with objective IDs, titles, hints, descriptions, and a numeric `reward` field. These records do not include machine-readable completion predicates, objective ordering/dependency rules, reward type, or a claim/consumption protocol. The legacy text descriptions mention actions, but parsing English prose into gameplay triggers would be brittle and could award rewards incorrectly. Treat these as presentation-only source records until trigger and reward semantics are recovered; do not automatically grant the numeric reward as a resource or experience.
+
+The global configuration also exposes quest-related constants and reward arrays, but those alone do not define the full quest state machine, eligibility, progress events, or claim rules. A complete quest/campaign implementation remains blocked on the original mission definitions and transition behavior.
