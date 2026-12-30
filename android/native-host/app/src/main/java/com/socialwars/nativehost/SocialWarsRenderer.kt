@@ -525,6 +525,52 @@ internal class SocialWarsRenderer(
         }
     }
 
+    fun buildingInstanceAt(screenX: Float, screenY: Float): Long? {
+        updateNativeSessionScene(System.nanoTime())
+        val cell = screenToWorldCell(screenX, screenY)
+        val directHit = cell?.let { point ->
+            nativeSceneSprites.firstOrNull { item ->
+                item.layer == 0
+                    && point.first >= item.worldX.toInt()
+                    && point.second >= item.worldY.toInt()
+                    && point.first < item.worldX.toInt() + item.footprintWidth
+                    && point.second < item.worldY.toInt() + item.footprintHeight
+            }
+        }
+        if (directHit != null) return directHit.instanceId
+
+        val hitRadius = 48f * context.resources.displayMetrics.density
+        var closestId: Long? = null
+        var closestDistance = hitRadius * hitRadius
+        for (item in nativeSceneSprites) {
+            if (item.layer != 0) continue
+            val point = NativeBridge.project(
+                centerX, centerY, zoom, width, height, tileWidth, tileHeight,
+                item.worldX + item.footprintWidth * 0.5f,
+                item.worldY + item.footprintHeight * 0.5f
+            ) ?: continue
+            val dx = point[0] - screenX
+            val dy = point[1] - screenY
+            val distanceSquared = dx * dx + dy * dy
+            if (distanceSquared < closestDistance) {
+                closestDistance = distanceSquared
+                closestId = item.instanceId
+            }
+        }
+        return closestId
+    }
+
+    fun moveBuildingTo(screenX: Float, screenY: Float, instanceId: Long): String {
+        val destination = screenToWorldCell(screenX, screenY)
+            ?: return "تعذر تحديد الخلية الجديدة للمبنى"
+        return try {
+            gameSession.moveBuilding(instanceId, destination.first, destination.second)
+            "تم نقل المبنى #$instanceId إلى ${destination.first}, ${destination.second}"
+        } catch (error: Exception) {
+            error.message ?: "تعذر نقل المبنى المحدد"
+        }
+    }
+
     fun assignWorkerAt(
         screenX: Float,
         screenY: Float,
