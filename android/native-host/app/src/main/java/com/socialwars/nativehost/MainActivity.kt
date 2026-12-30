@@ -205,6 +205,7 @@ class MainActivity : Activity() {
                 "تم تحصيل",
                 "تم إسناد العامل",
                 "تم نقل المبنى",
+                "بدأ عمل العامل",
                 "تم استلام +"
             ).any { prefix -> message.startsWith(prefix) }) {
                 requestAutomaticSave()
@@ -1837,6 +1838,7 @@ class MainActivity : Activity() {
     override fun onPause() {
         activityResumed = false
         updateWorkerStatusRefresh()
+        automaticSaveHandler.removeCallbacks(automaticSaveTask)
         if (::audio.isInitialized) audio.pauseForBackground()
         surface.onPause()
         // Persist the current Rust world whenever Android backgrounds the Activity.
