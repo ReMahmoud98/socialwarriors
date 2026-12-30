@@ -923,6 +923,46 @@ mod tests {
     }
 
     #[test]
+    fn moving_building_preserves_instance_state_and_validates_footprint() {
+        let mut world = World::new(10, 10, ResourceBundle {
+            wood: 100, ..Default::default()
+        }).unwrap();
+        let mut factory = building(8, 2, 2, ResourceBundle {
+            wood: 10, ..Default::default()
+        });
+        factory.build_time_seconds = 60;
+        let moving_id = world.place_building_at(
+            &factory, GridPoint { x: 1, y: 1 }, 0, 100,
+        ).unwrap();
+        let blocker_id = world.place_building(
+            &building(9, 2, 2, ResourceBundle::default()),
+            GridPoint { x: 7, y: 7 }, 0,
+        ).unwrap();
+        let resources_before_move = world.resources;
+
+        world.move_building(moving_id, GridPoint { x: 3, y: 4 }).unwrap();
+        let moved = world.buildings.get(&moving_id).unwrap();
+        assert_eq!(moved.instance_id, moving_id);
+        assert_eq!(moved.definition_id, 8);
+        assert_eq!(moved.position, GridPoint { x: 3, y: 4 });
+        assert_eq!(moved.construction_started_at, 100);
+        assert_eq!(moved.construction_complete_at, 160);
+        assert!(moved.construction_xp_pending);
+        assert_eq!(moved.last_collected_at, 100);
+        assert_eq!(world.resources, resources_before_move);
+
+        assert_eq!(
+            world.move_building(moving_id, GridPoint { x: 9, y: 9 }),
+            Err(EngineError::OutOfBounds)
+        );
+        assert_eq!(
+            world.move_building(moving_id, GridPoint { x: 7, y: 7 }),
+            Err(EngineError::Occupied)
+        );
+        assert!(world.buildings.contains_key(&blocker_id));
+    }
+
+    #[test]
     fn construction_time_overflow_does_not_mutate_world_or_spend_resources() {
         let mut world = World::new(8, 8, ResourceBundle {
             wood: 100, ..Default::default()
