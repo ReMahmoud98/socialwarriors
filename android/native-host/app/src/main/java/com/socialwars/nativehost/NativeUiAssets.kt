@@ -12,7 +12,9 @@ internal object NativeUiAssets {
     private const val THUMBNAIL_ROOT = "socialwars/sprite-thumbnails/"
     private const val MAX_FILE_BYTES = 8 * 1024 * 1024
     private const val MAX_DECODED_PIXELS = 16_000_000L
+    private const val MAX_CACHED_PIXELS = 8_000_000L
     private val cache = LinkedHashMap<String, Bitmap>(96, 0.75f, true)
+    private var cachedPixels = 0L
 
     @Synchronized
     fun drawable(context: Context, relativePath: String): Drawable? =
@@ -53,7 +55,17 @@ internal object NativeUiAssets {
         ) return null
 
         val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return null
-        cache[cacheKey] = bitmap
+        val pixelCount = bitmap.width.toLong() * bitmap.height.toLong()
+        if (pixelCount <= MAX_CACHED_PIXELS) {
+            while (cachedPixels + pixelCount > MAX_CACHED_PIXELS && cache.isNotEmpty()) {
+                val eldestKey = cache.entries.iterator().next().key
+                val removed = cache.remove(eldestKey) ?: continue
+                cachedPixels -= removed.width.toLong() * removed.height.toLong()
+                // Existing views may still hold the drawable; drop only the cache reference.
+            }
+            cache[cacheKey] = bitmap
+            cachedPixels += pixelCount
+        }
         return BitmapDrawable(context.resources, bitmap)
     }
 
