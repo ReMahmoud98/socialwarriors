@@ -3,6 +3,7 @@ package com.socialwars.nativehost
 import android.app.Activity
 import android.app.AlertDialog
 import android.os.Bundle
+import android.util.AtomicFile
 import android.text.Editable
 import android.text.TextWatcher
 import android.view.Gravity
@@ -15,7 +16,11 @@ import android.widget.LinearLayout
 import android.widget.HorizontalScrollView
 import android.widget.ScrollView
 import android.widget.TextView
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
+import java.io.IOException
 
 class MainActivity : Activity() {
     private lateinit var surface: SocialWarsSurface
@@ -189,17 +194,14 @@ class MainActivity : Activity() {
 
     private fun restoreOrCreateStartingSession(): NativeGameSession {
         val file = File(filesDir, SAVE_FILE)
-        if (file.isFile) {
-            if (file.length() in 1L..(16L * 1024L * 1024L)) {
-                runCatching { NativeGameSession.load(file.readBytes()) }
-                    .onSuccess {
-                        restoredAtStartup = true
-                        return it
-                    }
-                    .onFailure {
-                        startupSaveRejected = true
-                    }
-            } else {
+        val backup = File(filesDir, "$SAVE_FILE.bak")
+        if (file.isFile || backup.isFile) {
+            runCatching {
+                NativeGameSession.load(readWorldSaveAtomically())
+            }.onSuccess {
+                restoredAtStartup = true
+                return it
+            }.onFailure {
                 startupSaveRejected = true
             }
         }
@@ -904,8 +906,8 @@ class MainActivity : Activity() {
 
     private fun saveWorld() {
         try {
-            File(filesDir, SAVE_FILE).writeBytes(surface.saveSession())
-            status.text = "تم حفظ عالمك على الجهاز"
+            persistWorldAtomically(surface.saveSession())
+            status.text = "تم حفظ عالمك بأمان على الجهاز"
         } catch (error: Exception) {
             status.text = error.message ?: "تعذر حفظ العالم"
         }
@@ -913,16 +915,13 @@ class MainActivity : Activity() {
 
     private fun restoreWorld() {
         val file = File(filesDir, SAVE_FILE)
-        if (!file.isFile) {
+        val backup = File(filesDir, "$SAVE_FILE.bak")
+        if (!file.isFile && !backup.isFile) {
             status.text = "لا يوجد حفظ سابق"
             return
         }
-        if (file.length() <= 0L || file.length() > 16L * 1024L * 1024L) {
-            status.text = "ملف الحفظ فارغ أو أكبر من الحد المسموح"
-            return
-        }
         try {
-            val restored = NativeGameSession.load(file.readBytes())
+            val restored = NativeGameSession.load(readWorldSaveAtomically())
             gameSession = restored
             selectedUnitId = null
             nextSpawnCell = 0
@@ -930,6 +929,42 @@ class MainActivity : Activity() {
             status.text = "تم استعادة العالم؛ درّب وحدة لإصدار الأوامر"
         } catch (error: Exception) {
             status.text = error.message ?: "تعذر استعادة العالم"
+        }
+    }
+
+    private fun persistWorldAtomically(bytes: ByteArray) {
+        if (bytes.isEmpty() || bytes.size > MAX_SAVE_BYTES) {
+            throw IOException("حجم ملف الحفظ خارج الحدود المسموح بها")
+        }
+        val atomicFile = AtomicFile(File(filesDir, SAVE_FILE))
+        var output: FileOutputStream? = null
+        try {
+            output = atomicFile.startWrite()
+            output.write(bytes)
+            atomicFile.finishWrite(output)
+        } catch (error: Exception) {
+            output?.let { stream -> atomicFile.failWrite(stream) }
+            throw error
+        }
+    }
+
+    private fun readWorldSaveAtomically(): ByteArray {
+        val atomicFile = AtomicFile(File(filesDir, SAVE_FILE))
+        atomicFile.openRead().use { input ->
+            val output = ByteArrayOutputStream()
+            val buffer = ByteArray(8 * 1024)
+            var total = 0
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                total += count
+                if (total > MAX_SAVE_BYTES) {
+                    throw IOException("ملف الحفظ أكبر من الحد المسموح")
+                }
+                output.write(buffer, 0, count)
+            }
+            if (total == 0) throw IOException("ملف الحفظ فارغ")
+            return output.toByteArray()
         }
     }
 
@@ -945,7 +980,7 @@ class MainActivity : Activity() {
         // Persist the current Rust world whenever Android backgrounds the Activity.
         runCatching {
             if (::surface.isInitialized && ::gameSession.isInitialized) {
-                File(filesDir, SAVE_FILE).writeBytes(surface.saveSession())
+                persistWorldAtomically(surface.saveSession())
             }
         }.onFailure { error ->
             if (::status.isInitialized) {
@@ -963,5 +998,6 @@ class MainActivity : Activity() {
 
     private companion object {
         const val SAVE_FILE = "socialwars-native-world.json"
+        const val MAX_SAVE_BYTES = 16 * 1024 * 1024
     }
 }
