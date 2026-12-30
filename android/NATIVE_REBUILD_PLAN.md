@@ -27,59 +27,60 @@ Ruffle or a Flash runtime.
 
 ## Current implementation status
 
-The independent Rust engine imports the original 1.5.4 catalogue and all five preservation
-patches (470 buildings and 429 units). It supports validated construction, resource spending,
-training costs, deterministic A* movement, reserved move destinations, attack orders, range-aware
-combat, simulation ticks, and versioned save/load. Scene snapshots carry source sprite keys,
-world positions, footprints, and idle/move/attack intent. The native session is exposed through a
-C ABI and JNI wrapper to Android.
+The independent Rust engine imports the original 1.5.4 catalogue and all five preservation patches
+(470 buildings and 429 units). It supports validated construction, resource spending, training
+costs, deterministic A* movement, reserved move destinations, attack orders, range-aware combat,
+simulation ticks, and versioned save/load. Scene snapshots carry source sprite keys, world
+positions, footprints, and idle/move/attack intent. A persistent native session is exposed through
+C ABI and JNI to Android.
 
-The source collection contains 862 SWF sprite files (about 357 MiB), hundreds of UI/background
-images, and additional audio/font resources. The build intentionally does not package the entire
-historical collection. Instead, a selected 30-source SWF set is extracted into separate
-source-hash namespaces. The selection spans original resource factories, houses, command centre,
-market, hospital, academy, hangars, turrets, bunker, nuclear plant, allied building, workers,
-soldiers, tanks, bazooka units, APC, aircraft, helicopter, ship, general, and Avenger Mech.
-Each source has its own bitmap, timeline, and vector-shape manifests; character IDs are never
-merged between SWF files.
+The original collection contains 862 SWF sprite files (about 357 MiB), hundreds of UI/background
+images, and audio/font resources. The build intentionally avoids copying this entire collection
+into the app. Instead, 41 selected original SWFs are extracted into independent source-hash
+namespaces. The selection covers the original houses, command centre, resource factories/fields,
+market, hospital, academy, hangars, turrets, bunker, nuclear plant, allied/Stoneage structures,
+rocket launcher, chained assets, trees, general, workers, soldiers, tanks, jeeps, bazooka, APC,
+aircraft, helicopter, ship, Avenger Mech, and Reptile Gun. Each SWF has its own bitmap, timeline,
+and vector-shape manifests; character IDs are never merged across sources.
 
 The SWF tools inspect FWS/CWS/ZWS without executing ActionScript. They extract JPEG2/JPEG3/JPEG4
-and lossless bitmaps with alpha provenance, root and nested timelines, and DefineShape/2/3/4
-geometry including solid/gradient/bitmap-fill descriptors and quadratic curves. The Android host
-rasterizes the supported solid and gradient vector fills into bounded GPU textures and draws
-them in timeline order when no bitmap atlas region exists. Unsupported shape records and fills
-remain explicitly recorded; bitmap-filled vectors, morph shapes, full clip/filter semantics, and
-pixel-identical Flash rendering are still open.
+and lossless bitmaps with alpha provenance, root/nested timelines, and DefineShape/2/3/4 geometry
+including solid, gradient and bitmap-fill descriptors plus quadratic curves. Android rasterizes
+supported vector fills (including atlas-backed bitmap fills) to bounded textures and draws them in
+timeline order where no bitmap-region record exists. Unsupported shape records remain recorded;
+morph shapes, advanced clip/filter behavior, and exact Flash pixel parity remain open.
 
-The Android GLES2 host now loads the selected original SWFs and a curated package of 42 original
-English UI/campaign images. It validates source hashes, builds per-file bitmap atlases, advances
-nested SWF timelines independently, batches contiguous bitmap quads, and renders supported vector
-shapes in the original display-list order. Memory ceilings bound atlas pixels, vector pixels, and
-vector texture count for ARMv7. The sprite package is still intentionally a curated subset rather
-than all 862 source files.
+The Android GLES2 host loads the curated 41-source sprite pack and 42 original English UI/campaign
+images. It validates source hashes, builds per-source bitmap atlases, advances nested SWF timelines
+independently, batches contiguous bitmap quads, and renders supported vector shapes in display-list
+order. Memory ceilings bound atlas pixels, vector pixels, vector texture count, and bitmap-fill
+copies for ARMv7. This is still a curated subset rather than all 862 SWFs.
 
-The native Android scene is now 16x16 and populated from original catalogue entries: resource
-factories, market, hospital, command centre, garage, academy, hangars, defences, nuclear plant,
-allied building, and multiple land/air/naval units. The HUD uses selected original resource artwork
-for gold, cash, wood, oil, and steel. The control bar uses original recruitment/building UI art and
-offers scrollable catalogue-driven unit-training and building-placement palettes, move, attack,
-cancel, save, and restore actions.
-Touch coordinates are converted to grid cells and building hit testing respects footprints.
-World state is restored at startup and saved when Android backgrounds the app.
+The native Android world is now 20x20. Its starter village uses original catalogue entries for
+resource factories and fields, market, hospital, command centre, garage, academy, hangars,
+defences, nuclear/allied/Stoneage structures, grape/corn fields, rocket launcher, field hospital,
+Skylander/Reptile academies, chained assets and apple/pear trees. Land, air and naval catalogue
+units are represented, including the Reptile Gun. The HUD uses original resource-pack icons for
+gold, cash, wood, oil and steel. Scrollable catalogue palettes expose original unit training and
+building placement, plus move/attack/cancel/save/restore controls. The native session restores at
+startup and saves when Android backgrounds the Activity.
 
-This remains an evolving native gameplay slice, not yet a full Social Wars parity build. The current
-focus is expanding the original asset categories and filling rendering gaps. Production/economy
-timers, upgrades/research, full UI/navigation and campaign screens, richer AI, audio playback,
-bitmap-filled vector shapes, morph animations, exact sprite registration/depth, and target-device
-visual verification remain open. Ruffle remains available as a fallback.
+Starter layout coordinates were checked for building overlap, unit/building collisions, unit
+stacking and map bounds; starter resource balances were checked against the selected catalogue
+costs. These checks are code/data checks, not physical-device gameplay validation.
+
+This remains an evolving native gameplay slice, not yet full Social Wars parity. Production and
+economy timers, upgrades/research, complete mission/campaign flow, richer AI, audio, remaining
+morph/filter/font support, exact sprite registration/depth and target-device visual verification
+remain open. Ruffle remains available as a fallback.
 
 ## Work streams
 
 ### A. Asset conversion
 The SWF scanner, bitmap/timeline/vector-shape extractors, bounded batch pipeline, namespaced
 provenance manifests, GLES2 atlases, nested timeline playback, and supported vector-fill rasterization
-are in place. The selected 30-source catalogue set and curated original UI image pack are integrated.
-Next add bitmap-filled vector rendering, morph-shape support, more catalogue categories, fonts/audio,
+are in place. The selected 41-source catalogue set and curated 42-image original UI/campaign pack are integrated.
+Initial bitmap-filled vector rendering is in place. Next add morph-shape support, more catalogue categories, fonts/audio,
 and improved SWF filter/clip semantics. Preserve paths, hashes, and IDs; never merge character IDs.
 
 ### B. Simulation
@@ -90,7 +91,7 @@ storage queues, construction timers/upgrades, research, target/AI rules, rewards
 progression, and later authoritative server support for online battles.
 
 ### C. Rendering and interaction
-The Android GLES2 host now renders a larger 16x16 catalogue-backed world, per-source bitmap atlases,
+The Android GLES2 host now renders a 20x20 catalogue-backed world, per-source bitmap atlases,
 nested SWF timelines, supported vector-shape textures, and selected original UI/resource art. It
 includes ordered sprite batching, building-footprint hit testing, construction/training/move/attack
 controls, a resource HUD, and persistence. Next refine sprite registration/depth, exact animation
