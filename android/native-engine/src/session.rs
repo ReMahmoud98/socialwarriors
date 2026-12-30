@@ -345,6 +345,7 @@ impl NativeSession {
             .map(|definition| definition.id)
             .collect();
         let placed_silos: Vec<SiloStatus> = self.world.buildings.values()
+            .filter(|instance| instance.construction_complete_at == 0)
             .filter_map(|instance| {
                 let definition = self.catalog.buildings.get(&instance.definition_id)?;
                 if !definition.is_silo { return None; }
