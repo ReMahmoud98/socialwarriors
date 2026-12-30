@@ -76,13 +76,14 @@ FX after a target is destroyed. The FX package uses a separate fx/ character-ID 
 independent memory ceilings from the building/unit atlases.
 
 This remains an evolving native gameplay slice, not yet full Social Wars parity. The native
-session now imports the original 100-entry level table, persists the player's level, advances levels
-from cumulative experience, grants the matching source-catalogue resource reward once, and exposes
-level/next-threshold data to the Android HUD. Legacy saves without a level derive it from existing
-experience without replaying historical rewards. Production accumulation and storage limits,
-construction timers/upgrades, research, complete mission/campaign flow, richer AI, remaining
-morph/filter/font support, exact sprite registration/depth and target-device visual verification
-remain open. A first original MP3 sound pack is now wired to UI/build/train/combat actions, with
+session imports the original 100-entry level table, persists the player's level, advances levels from
+cumulative experience, grants the matching source-catalogue resource reward once, and exposes
+level/next-threshold data to the Android HUD. Original `xp` rewards are imported for buildings and
+units; successful native placement, training, and resource collection award their configured XP and
+apply level rewards atomically. Legacy saves without a level derive it from existing experience
+without replaying historical rewards. Production accumulation and storage limits, construction
+timers/upgrades, research, complete mission/campaign flow, richer AI, remaining morph/filter/font
+support, exact sprite registration/depth and target-device visual verification remain open. A first original MP3 sound pack is now wired to UI/build/train/combat actions, with
 optional background and battle music; full sound coverage and sound mixing remain open. Ruffle
 remains available as a fallback.
 
@@ -96,9 +97,9 @@ Initial bitmap-filled vector rendering is in place. Next add morph-shape support
 and improved SWF filter/clip semantics. Preserve paths, hashes, and IDs; never merge character IDs.
 
 ### B. Simulation
-Construction/resource checks, training costs, pathfinding, manual move orders, attack orders,
-footprint/range checks, deterministic tick-based combat, and source-catalogue level progression and
-level-up rewards are implemented in Rust. A persistent session now connects the catalogue and world
+Construction/resource checks, training costs and XP, pathfinding, manual move orders, attack
+orders, footprint/range checks, deterministic tick-based combat, and source-catalogue level
+progression and level-up rewards are implemented in Rust. A persistent session now connects the catalogue and world
 state to Android through JNI. Next add production and storage queues, construction timers/upgrades,
 research, target/AI rules, remaining reward systems, campaign progression, and later authoritative
 server support for online battles.
