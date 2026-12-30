@@ -158,6 +158,7 @@ internal class NativeGameSession private constructor(initialHandle: Long) : Auto
             -15 -> "resource balance would overflow"
             -16 -> "building definition does not match the instance"
             -17 -> "collection counter overflow"
+            -18 -> "building collection is cooling down"
             -19 -> "invalid collection timestamp"
             -20 -> "experience overflow"
             else -> "native engine error ($status)"
