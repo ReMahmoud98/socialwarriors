@@ -558,10 +558,6 @@ class MainActivity : Activity() {
             togglePalette(0)
             surface.setCollectMode()
         }, weightedParams())
-        commands.addView(makeButton("ترقية") {
-            togglePalette(0)
-            showUpgradeDialog()
-        }, weightedParams())
         commands.addView(makeButton("إلغاء") {
             togglePalette(0)
             surface.cancelCommandMode()
@@ -642,13 +638,11 @@ class MainActivity : Activity() {
             val labels = ArrayList<String>(options.length())
             val ready = BooleanArray(options.length())
             val sourceIds = LongArray(options.length())
-            val targetNames = ArrayList<String>(options.length())
             for (index in 0 until options.length()) {
                 val option = options.getJSONObject(index)
                 val sourceId = option.optLong("source_instance_id")
                 val targetName = option.optString("target_name", "ترقية")
                 sourceIds[index] = sourceId
-                targetNames.add(targetName)
                 val unlocked = option.optBoolean("unlocked", false)
                 val affordable = option.optBoolean("can_afford", false)
                 val hasItems = option.optBoolean("has_required_inventory", false)
