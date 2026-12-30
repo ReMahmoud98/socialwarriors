@@ -30,3 +30,14 @@
 1027_helicopter_1_m.swf
 0092_apple_tree_m.swf
 0093_pear_tree_m.swf
+0066_stoneage_marvel_m.swf
+0108_grape_field_m.swf
+0109_corn_field_m.swf
+0128_rocket_launcher_m.swf
+0134_field_hospital_m.swf
+0168_skylander_hangar_m.swf
+252_skyscraper.swf
+283_reptile_gun_hangar.swf
+1245_reptile_gun.swf
+10051_chained_assault_pack.swf
+10053_chained_spider_bot.swf
