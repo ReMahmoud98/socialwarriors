@@ -2,6 +2,7 @@ package com.socialwars.nativehost
 
 import android.content.res.AssetManager
 import android.graphics.Bitmap
+import android.graphics.BitmapShader
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
@@ -33,14 +34,50 @@ internal object NativeVectorShapeLoader {
     private const val MAX_MANIFEST_BYTES = 24 * 1024 * 1024
     private const val MAX_SHAPES = 512
     private const val MAX_SHAPE_DIMENSION = 2048
+    private const val MAX_BITMAP_FILL_PIXELS = 1_500_000L
     private const val TWIPS_PER_PIXEL = 20.0
+
+    private class BitmapFillCache(
+        private val pages: List<Bitmap>,
+        private val regions: Map<Int, AtlasSpriteRegion>
+    ) {
+        private val bitmaps = HashMap<Int, Bitmap>()
+        private var totalPixels = 0L
+
+        fun get(characterId: Int): Bitmap? {
+            bitmaps[characterId]?.let { return it }
+            val region = regions[characterId] ?: return null
+            val page = pages.getOrNull(region.pageIndex) ?: return null
+            if (page.isRecycled || region.width <= 0 || region.height <= 0 ||
+                region.x < 0 || region.y < 0 ||
+                region.x + region.width > page.width ||
+                region.y + region.height > page.height
+            ) return null
+            val pixels = region.width.toLong() * region.height.toLong()
+            if (pixels > MAX_BITMAP_FILL_PIXELS - totalPixels) return null
+            val bitmap = Bitmap.createBitmap(
+                page, region.x, region.y, region.width, region.height
+            )
+            bitmaps[characterId] = bitmap
+            totalPixels += pixels
+            return bitmap
+        }
+
+        fun recycle() {
+            bitmaps.values.forEach { if (!it.isRecycled) it.recycle() }
+            bitmaps.clear()
+            totalPixels = 0L
+        }
+    }
 
     fun load(
         assets: AssetManager,
         manifestAssetPath: String,
         expectedSourceSha256: String,
         maxTotalPixels: Long,
-        maxShapeCount: Int = MAX_SHAPES
+        maxShapeCount: Int = MAX_SHAPES,
+        bitmapAtlasPages: List<Bitmap> = emptyList(),
+        bitmapAtlasRegions: Map<Int, AtlasSpriteRegion> = emptyMap()
     ): List<PendingVectorShape> {
         if (maxTotalPixels <= 0L || maxShapeCount <= 0) return emptyList()
         val bytes = try {
@@ -66,7 +103,9 @@ internal object NativeVectorShapeLoader {
         val result = ArrayList<PendingVectorShape>()
         val ids = HashSet<Int>()
         var totalPixels = 0L
+        val bitmapFillCache = BitmapFillCache(bitmapAtlasPages, bitmapAtlasRegions)
 
+        try {
         for (index in 0 until minOf(records.length(), MAX_SHAPES, maxShapeCount)) {
             val record = records.optJSONObject(index) ?: continue
             val characterId = record.optInt("character_id", -1)
@@ -84,7 +123,7 @@ internal object NativeVectorShapeLoader {
             if (pixels > maxTotalPixels - totalPixels) continue
 
             val bitmap = try {
-                rasterize(record, width, height, xmin, ymin)
+                rasterize(record, width, height, xmin, ymin, bitmapFillCache)
             } catch (_: Exception) {
                 null
             } ?: continue
@@ -98,6 +137,9 @@ internal object NativeVectorShapeLoader {
             if (totalPixels >= maxTotalPixels) break
         }
         return result
+        } finally {
+            bitmapFillCache.recycle()
+        }
     }
 
     private fun rasterize(
@@ -105,7 +147,8 @@ internal object NativeVectorShapeLoader {
         width: Int,
         height: Int,
         xmin: Int,
-        ymin: Int
+        ymin: Int,
+        bitmapFillCache: BitmapFillCache
     ): Bitmap? {
         val fills = record.optJSONArray("fills") ?: JSONArray()
         val lines = record.optJSONArray("lines") ?: JSONArray()
@@ -128,7 +171,7 @@ internal object NativeVectorShapeLoader {
             for (index in 0 until fills.length()) {
                 val fill = fills.optJSONObject(index) ?: continue
                 val paintJson = fill.optJSONObject("paint") ?: continue
-                val paint = makeFillPaint(paintJson, xmin, ymin) ?: continue
+                val paint = makeFillPaint(paintJson, xmin, ymin, bitmapFillCache) ?: continue
                 val path = makePath(fill.optJSONArray("contours"), fillType) ?: continue
                 canvas.drawPath(path, paint)
             }
@@ -139,7 +182,7 @@ internal object NativeVectorShapeLoader {
                 val path = makePath(line.optJSONArray("contours"), Path.FillType.WINDING) ?: continue
                 val paint = when {
                     style.optJSONObject("fill") != null ->
-                        makeFillPaint(style.getJSONObject("fill"), xmin, ymin)
+                        makeFillPaint(style.getJSONObject("fill"), xmin, ymin, bitmapFillCache)
                     style.optJSONObject("color") != null ->
                         Paint(Paint.ANTI_ALIAS_FLAG).apply {
                             color = colorFromJson(style.getJSONObject("color"))
@@ -207,7 +250,8 @@ internal object NativeVectorShapeLoader {
     private fun makeFillPaint(
         fill: JSONObject,
         xmin: Int,
-        ymin: Int
+        ymin: Int,
+        bitmapFillCache: BitmapFillCache
     ): Paint? {
         val type = fill.optString("type")
         val paint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -252,7 +296,22 @@ internal object NativeVectorShapeLoader {
                     paint.shader = shader
                 }
             }
-            else -> return null // Bitmap fills are linked in the manifest; texture sampling is handled separately.
+            "bitmap-fill" -> {
+                val bitmapId = fill.optInt("bitmap_id", -1)
+                val bitmap = bitmapFillCache.get(bitmapId) ?: return null
+                val mode = fill.optInt("mode", 0x40)
+                val tileMode = when (mode) {
+                    0x41, 0x43 -> Shader.TileMode.CLAMP
+                    else -> Shader.TileMode.REPEAT
+                }
+                val shader = BitmapShader(bitmap, tileMode, tileMode)
+                fill.optJSONObject("matrix")?.let { matrixJson ->
+                    shader.setLocalMatrix(swfMatrix(matrixJson, xmin, ymin))
+                }
+                paint.isFilterBitmap = mode == 0x40 || mode == 0x41
+                paint.shader = shader
+            }
+            else -> return null
         }
         paint.style = Paint.Style.FILL
         return paint
