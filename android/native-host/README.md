@@ -58,7 +58,7 @@ This is a first playable-slice implementation, not a claim of full Social Wars p
 Production/research, placement-mode UI, full effects/audio, original profile migration, and
 physical-device validation remain open.
 
-Only the curated 30-source SWF set and 28 selected original English UI/campaign images are packaged
+Only the curated 30-source SWF set and 42 selected original English UI/campaign images are packaged
 from the much larger original asset collection. The full 862-SWF source set is about 357 MiB and is
 not copied wholesale into the APK. The broader SWF catalogue extraction task remains opt-in.
 
