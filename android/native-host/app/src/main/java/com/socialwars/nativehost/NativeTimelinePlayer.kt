@@ -55,6 +55,15 @@ internal class NativeTimelinePlayer private constructor(
     val sourceSha256: String
 ) {
     private val rootFrameCount = root.optInt("frame_count", 0)
+    val playbackDurationNanos: Long
+        get() {
+            val largestNestedTimeline = sprites.values.maxOfOrNull {
+                it.optInt("frame_count", 0)
+            } ?: 0
+            val frames = max(rootFrameCount, largestNestedTimeline).coerceAtLeast(1)
+            val estimate = (frames.toDouble() / frameRate.coerceAtLeast(1.0) * 1_000_000_000.0).toLong()
+            return estimate.coerceIn(450_000_000L, 3_000_000_000L)
+        }
     private var cachedElapsedFrame = -1L
     private var cachedInstances: List<TimelineBitmapInstance> = emptyList()
 
