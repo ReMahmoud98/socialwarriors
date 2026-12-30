@@ -121,12 +121,12 @@ that validates the unit level and a currently placed eligible facility, plus pat
 move orders, attack orders, footprint/range checks, deterministic tick-based combat, and
 source-catalogue level progression and level-up rewards are implemented in Rust. Starter-village
 seeding retains a separate setup path so existing initial content is not blocked by player unlock
-rules. A persistent session connects the catalogue and world state to Android through JNI. Source-timed player construction and completion XP are now
-implemented; next add production and storage rules, training queues, executable upgrade
-transactions and timers, inventory ownership/consumption, research, ownership checks, target/AI
-rules, remaining reward systems,
-campaign progression, and
-later authoritative server support for online battles.
+rules. A persistent session connects the catalogue and world state to Android through JNI. Source-timed player construction and completion XP, worker shift assignment/claiming, checked
+inventory grant/consumption and persistent ownership, source-linked building upgrades with timers,
+and source-driven Android build/training catalogues are implemented. Remaining economy work includes
+worker-yield rounding parity, automatic production/idle progression, exact storage caps/silo rules,
+training queues, research, ownership checks, full campaign/reward progression, richer AI and later
+authoritative server support for online battles.
 
 ### C. Rendering and interaction
 The Android GLES2 host now renders a 20x20 catalogue-backed world, per-source bitmap atlases,
@@ -139,15 +139,17 @@ scalable native screens. No game-engine framework is introduced.
 
 ### D. Persistence and compatibility
 Define versioned native save schemas. Import legacy profile/map/catalogue data without losing
-unknown values. Keep migration reversible where practical. The level, collection, construction
-timestamps and completion flags are persisted with defaults for older saves. Inventory contents,
-upgrade transaction state and legacy inventory migration remain pending before executable upgrades.
+unknown values. Keep migration reversible where practical. The level, collection, construction timestamps, completion flags, worker-production jobs, and
+native inventory quantities are persisted with backwards-compatible defaults. Building upgrades
+commit against the existing building instance and persist the target definition, placement, costs,
+required item consumption and construction timer. Importing inventory from older legacy profile/map
+saves and full legacy profile migration remain open.
 
 ### E. Android delivery
 The ARMv7/ARM64 native host compile workflow is in place; APK packaging is opt-in and remains
-disabled on pushes. The host stores/recovers native saves in app-private storage. A bounded task
-packages selected original UI images separately from the selected SWF runtime set. Next add legacy
-profile/save migration, native audio playback, asset-pack versioning/updates, and device validation.
+disabled on pushes. The host stores/recovers native saves in app-private storage. Bounded tasks package the curated original UI images, matching thumbnails, runtime SWF catalog,
+FX and audio assets separately. Next add full legacy profile/map migration, asset-pack
+versioning/updates, broader sound coverage and device validation.
 Only package reviewed subsets while the full original collection remains larger than the practical
 APK memory/package budget.
 
@@ -226,14 +228,12 @@ rules, not automatic production or a storage-cap implementation. Device validati
 
 ### Worker-production metadata milestone
 
-The native catalogue now imports the source worker/harvester flags for units and validates the
-four original worker schedules from `COLLECT_MINUTES` and `COLLECT_MULTIPLIER`. Durations are
-stored as seconds and multipliers as integer thousandths to avoid floating-point drift in the
-runtime contract. Native session snapshots expose the current worker roster and schedule options;
-the Android HUD reports the player-owned worker count. This is metadata and roster visibility only:
-worker-to-depot assignment, job completion/claim behavior, exact fractional-yield rounding, and
-background production remain pending. The source storage metadata is still exposed without
-inventing a silo-capacity formula that has not yet been verified.
+The first worker milestone imported source worker/harvester flags, the four source schedules,
+and roster visibility. This has since been extended: eligible workers can now be assigned to
+completed resource producers, shift timestamps and rewards persist, completed jobs can be claimed,
+and workers are released on claim or stale-job cleanup. Fixed-point yields currently round down;
+exact source rounding and background/idle accumulation remain pending. Source storage metadata is
+still exposed without enforcing an unverified silo-capacity formula.
 
 ### Native definition consistency repair
 
