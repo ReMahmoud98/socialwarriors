@@ -65,11 +65,11 @@ class MainActivity : Activity() {
             setBackgroundColor(0xCC0B1724.toInt())
         }
         val resourceArtwork = listOf(
-            "ذهب" to "expansion_gold.jpg",
+            "ذهب" to "res_packs/res_g_1.png",
             "نقد" to "expansion_cash.jpg",
-            "خشب" to "collect_w0.jpg",
-            "نفط" to "collect_o0.jpg",
-            "فولاذ" to "collect_s0.jpg"
+            "خشب" to "res_packs/res_w_1.png",
+            "نفط" to "res_packs/res_o_1.png",
+            "فولاذ" to "res_packs/res_s_1.png"
         )
         resourceArtwork.forEach { (label, assetPath) ->
             val item = LinearLayout(this).apply {
