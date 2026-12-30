@@ -275,68 +275,45 @@ class MainActivity : Activity() {
             setBackgroundColor(0xDD0B1724.toInt())
         }
 
+        val sourceCatalog = org.json.JSONObject(gameSession.catalogJson())
+        val initialSnapshot = org.json.JSONObject(gameSession.snapshotJson())
+        val availableTrainingIds = HashSet<Long>()
+        initialSnapshot.optJSONArray("available_training_units")?.let { available ->
+            for (index in 0 until available.length()) {
+                available.optLong(index, -1L).takeIf { it > 0L }?.let(availableTrainingIds::add)
+            }
+        }
+
         val trainingItems = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        val unitOptions = listOf(
-            Triple("جندي", 1007L, "button_popupRecruitment.png"),
-            Triple("عامل", 1001L, "button_popupRecruitment.png"),
-            Triple("دبابة", 1002L, "button_popupRecruitment.png"),
-            Triple("بازوكا", 1008L, "button_popupRecruitment.png"),
-            Triple("جنرال", 1017L, "button_popupRecruitment.png"),
-            Triple("ناقل", 1010L, "button_popupRecruitment.png"),
-            Triple("طائرة", 1015L, "button_popupRecruitment.png"),
-            Triple("ميك", 1287L, "button_popupRoboticCenter.png"),
-            Triple("سفينة", 1019L, "button_popupRecruitment.png"),
-            Triple("مروحية", 1027L, "button_popupRecruitment.png"),
-            Triple("جيب", 1006L, "button_popupRecruitment.png"),
-            Triple("Reptile", 1245L, "button_popupRoboticCenter.png"),
-            Triple("قاذف لهب", 1046L, "button_popupRecruitment.png"),
-            Triple("مسعف", 1050L, "button_popupRecruitment.png"),
-            Triple("مهندس", 1051L, "button_popupRecruitment.png"),
-            Triple("هاون", 1060L, "button_popupRecruitment.png"),
-            Triple("سكارليت", 1009L, "button_popupRecruitment.png"),
-            Triple("جندي II", 1020L, "button_popupRecruitment.png"),
-            Triple("جندي III", 1021L, "button_popupRecruitment.png"),
-            Triple("دبابة ثقيلة", 1016L, "button_popupRecruitment.png"),
-            Triple("ميغا تانك", 1037L, "button_popupRecruitment.png"),
-            Triple("GunBot", 1061L, "button_popupRoboticCenter.png"),
-            Triple("MegaBot", 1062L, "button_popupRoboticCenter.png"),
-            Triple("شاحنة", 1013L, "button_popupRecruitment.png")
-        )
-        val unitSpriteKeys = mapOf(
-            1007L to "1007_soldier_1_m",
-            1001L to "1001_worker_m",
-            1002L to "1002_Red_Tank_m",
-            1008L to "1008_bazooka_1_m",
-            1017L to "1017_good_boy",
-            1010L to "1010_apc_m",
-            1015L to "1015_aircraft_1_m",
-            1287L to "1287_avenger_mech",
-            1019L to "1019_ship_m2",
-            1027L to "1027_helicopter_1_m",
-            1006L to "1006_red_bazooka_jeep_m",
-            1245L to "1245_reptile_gun",
-            1046L to "1046_flamethrower_m",
-            1050L to "1050_medic_m",
-            1051L to "1051_mechanic_m",
-            1060L to "1060_mortar_m",
-            1009L to "1009_good_girl_m",
-            1020L to "1020_soldier_2_m",
-            1021L to "1021_soldier_3_m",
-            1016L to "1016_cannon_1_m",
-            1037L to "1037_megatank",
-            1061L to "1061_baby_robot_m",
-            1062L to "1062_bumblebee_m",
-            1013L to "1013_truck_1_m"
-        )
-        unitOptions.forEach { (label, definitionId, assetPath) ->
+        val unitRecords = sourceCatalog.optJSONArray("units")
+        val availableUnits = if (unitRecords == null) emptyList() else {
+            (0 until unitRecords.length()).mapNotNull { index ->
+                unitRecords.optJSONObject(index)
+            }.filter { record ->
+                availableTrainingIds.contains(record.optLong("id", -1L))
+            }.sortedBy { record -> record.optString("name") }
+        }
+        availableUnits.forEach { record ->
+            val definitionId = record.optLong("id", -1L)
+            val label = record.optString("name", "وحدة $definitionId")
+            val spriteKey = record.optString("sprite_key")
+                .removePrefix("sprites/")
+                .removeSuffix(".swf")
             trainingItems.addView(
-                paletteButton(label, assetPath, unitSpriteKeys[definitionId].orEmpty()) {
+                paletteButton(label, "button_popupRecruitment.png", spriteKey) {
                     trainUnit(definitionId, label)
                 }
             )
+        }
+        if (availableUnits.isEmpty()) {
+            trainingItems.addView(TextView(this).apply {
+                text = "لا توجد وحدات متاحة للتدريب؛ تحقق من المباني التدريبية"
+                setTextColor(0xFFE8F0F7.toInt())
+                setPadding(14, 12, 14, 12)
+            })
         }
         val trainingPalette = HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
@@ -348,104 +325,45 @@ class MainActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        val buildingOptions = listOf(
-            Triple("بيت", 1L, "button_generic_openBuilding.png"),
-            Triple("خشب", 2L, "button_generic_openBuilding.png"),
-            Triple("نفط", 3L, "button_generic_openBuilding.png"),
-            Triple("صلب", 4L, "button_generic_openBuilding.png"),
-            Triple("ذهب", 5L, "button_generic_openBuilding.png"),
-            Triple("سوق", 18L, "button_generic_openBuilding.png"),
-            Triple("برج", 22L, "button_generic_openBuilding.png"),
-            Triple("مستشفى", 28L, "button_generic_openBuilding.png"),
-            Triple("أكاديمية", 30L, "button_popupRecruitment.png"),
-            Triple("بيت II", 47L, "button_generic_openBuilding.png"),
-            Triple("مخبأ", 50L, "button_generic_openBuilding.png"),
-            Triple("حظيرة", 37L, "button_popupDragonCenter.png"),
-            Triple("مروحية", 54L, "button_popupDragonCenter.png"),
-            Triple("حلفاء", 61L, "button_offerBuilding_10061_redBaron_button.png"),
-            Triple("نووي", 89L, "button_popupRoboticCenter.png"),
-            Triple("تفاح", 92L, "button_generic_openBuilding.png"),
-            Triple("كمثرى", 93L, "button_generic_openBuilding.png"),
-            Triple("Stoneage", 66L, "button_popupRoboticCenter.png"),
-            Triple("عنب", 108L, "button_generic_openBuilding.png"),
-            Triple("ذرة", 109L, "button_generic_openBuilding.png"),
-            Triple("قاذف", 128L, "button_popupRoboticCenter.png"),
-            Triple("ميداني", 134L, "button_generic_openBuilding.png"),
-            Triple("Skylander", 168L, "button_popupDragonCenter.png"),
-            Triple("Reptile Academy", 283L, "button_popupRoboticCenter.png"),
-            Triple("Assault", 10051L, "button_popupRoboticCenter.png"),
-            Triple("Spider Bot", 10053L, "button_popupRoboticCenter.png"),
-            Triple("Skyscraper", 252L, "button_generic_openBuilding.png"),
-            Triple("سجن", 19L, "button_generic_openBuilding.png"),
-            Triple("مختبر تحكم", 118L, "button_popupRoboticCenter.png"),
-            Triple("مهبط طائرات", 122L, "button_popupDragonCenter.png"),
-            Triple("قلعة حمراء", 123L, "button_generic_openBuilding.png"),
-            Triple("Cash Wonder", 176L, "button_generic_openBuilding.png"),
-            Triple("ميناء Orc", 203L, "button_generic_openBuilding.png"),
-            Triple("برلمان", 253L, "button_generic_openBuilding.png"),
-            Triple("ميناء صغير", 907L, "button_generic_openBuilding.png"),
-            Triple("ميناء", 908L, "button_generic_openBuilding.png"),
-            Triple("محطة فضاء", 909L, "button_generic_openBuilding.png"),
-            Triple("مطار الخصم", 126L, "button_generic_openBuilding.png"),
-            Triple("جدار I", 23L, "button_generic_openBuilding.png"),
-            Triple("جدار II", 24L, "button_generic_openBuilding.png"),
-            Triple("جدار III", 25L, "button_generic_openBuilding.png"),
-            Triple("جدار IV", 78L, "button_generic_openBuilding.png"),
-            Triple("جدار V", 79L, "button_generic_openBuilding.png")
-        )
-        val buildingSpriteKeys = mapOf(
-            1L to "0001_house_1_m",
-            2L to "0002_depot_wood_1_m",
-            3L to "0003_depot_oil_1_m",
-            4L to "0004_depot_steel_1_m",
-            5L to "0005_depot_gold_1_m",
-            18L to "0018_market_1_m",
-            22L to "0022_tower_1_m",
-            28L to "0028_hospital_1_m",
-            30L to "0030_academy_1_m",
-            47L to "0047_house_2_m",
-            50L to "0050_bunker_1_m",
-            37L to "0037_hangar_1_m",
-            54L to "0054_copter_hangar_1_m",
-            61L to "0061_allies_building_m",
-            89L to "0089_nuclear_plant_m",
-            92L to "0092_apple_tree_m",
-            93L to "0093_pear_tree_m",
-            66L to "0066_stoneage_marvel_m",
-            108L to "0108_grape_field_m",
-            109L to "0109_corn_field_m",
-            128L to "0128_rocket_launcher_m",
-            134L to "0134_field_hospital_m",
-            168L to "0168_skylander_hangar_m",
-            283L to "283_reptile_gun_hangar",
-            10051L to "10051_chained_assault_pack",
-            10053L to "10053_chained_spider_bot",
-            252L to "252_skyscraper",
-            19L to "0019_prision_m",
-            118L to "0118_laboratory_m",
-            122L to "0122_helipuerto_m",
-            123L to "0123_red_fortress_m",
-            176L to "0176_maravilla_m",
-            203L to "0203_orc_harbour",
-            253L to "253_parliament",
-            907L to "10007_port_1",
-            908L to "10008_harbour",
-            909L to "0199_space_station",
-            126L to "0126_enemy_airport_m",
-            23L to "0023_wall_1_m",
-            24L to "0024_wall_2_m",
-            25L to "0025_wall_3_m",
-            78L to "0078_wall_4_m",
-            79L to "0079_wall_5_m"
-        )
-        buildingOptions.forEach { (label, definitionId, assetPath) ->
+        val buildingRecords = sourceCatalog.optJSONArray("buildings")
+        val storeBuildings = if (buildingRecords == null) emptyList() else {
+            (0 until buildingRecords.length()).mapNotNull { index ->
+                buildingRecords.optJSONObject(index)
+            }.filter { record ->
+                record.optBoolean("in_store", false)
+            }.sortedWith(
+                compareBy<org.json.JSONObject> { it.optInt("category_id") }
+                    .thenBy { it.optInt("subcategory_id") }
+                    .thenBy { it.optInt("display_order") }
+                    .thenBy { it.optLong("id") }
+            )
+        }
+        storeBuildings.forEach { record ->
+            val definitionId = record.optLong("id", -1L)
+            val sourceName = record.optString("name", "مبنى $definitionId")
+            val requiredLevel = record.optInt("min_level", 1)
+            val label = if (requiredLevel > initialSnapshot.optInt("level", 1)) {
+                "$sourceName • مستوى $requiredLevel"
+            } else {
+                sourceName
+            }
+            val spriteKey = record.optString("sprite_key")
+                .removePrefix("sprites/")
+                .removeSuffix(".swf")
             buildingItems.addView(
-                paletteButton(label, assetPath, buildingSpriteKeys[definitionId].orEmpty()) {
+                paletteButton(label, "button_generic_openBuilding.png", spriteKey) {
                     if (surface.setPlaceBuildingMode(definitionId)) {
-                        status.text = "اختر مكان: $label"
+                        status.text = "اختر مكان: $sourceName"
                     }
                 }
             )
+        }
+        if (storeBuildings.isEmpty()) {
+            buildingItems.addView(TextView(this).apply {
+                text = "تعذر تحميل مباني المتجر الأصلي"
+                setTextColor(0xFFE8F0F7.toInt())
+                setPadding(14, 12, 14, 12)
+            })
         }
         val buildingPalette = HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
