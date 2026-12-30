@@ -41,8 +41,12 @@ class BatchExtractionTests(unittest.TestCase):
             for namespace in namespaces:
                 self.assertTrue((output / namespace / "bitmaps" / "manifest.json").is_file())
                 self.assertTrue((output / namespace / "timeline" / "manifest.json").is_file())
+                shape_manifest = output / namespace / "shapes" / "manifest.json"
+                self.assertTrue(shape_manifest.is_file())
+                self.assertEqual(json.loads(shape_manifest.read_text(encoding="utf-8"))["shape_count"], 0)
             saved = json.loads((output / "catalog.json").read_text(encoding="utf-8"))
             self.assertEqual(saved["extracted_count"], 2)
+            self.assertEqual(saved["shape_count"], 0)
 
 
     def test_include_list_selects_assets_and_exports_namespaced_manifest_paths(self):
