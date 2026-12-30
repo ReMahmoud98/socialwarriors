@@ -30,7 +30,7 @@ internal class SocialWarsRenderer(
     )
     private companion object {
         const val MAX_TIMELINE_SPRITES = 500
-        const val MAX_RUNTIME_ASSETS = 93
+        const val MAX_RUNTIME_ASSETS = 300
         const val MAX_RUNTIME_SPRITE_ATLAS_PIXELS = 10_000_000L
         const val MAX_RUNTIME_FX_ATLAS_PIXELS = 2_000_000L
         const val MAX_RUNTIME_VECTOR_PIXELS = 2_500_000L
