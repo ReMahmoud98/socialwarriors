@@ -137,6 +137,21 @@ jobs:
             assets/fx/p.bullet.swf
             assets/fx/p.missileM.swf
             assets/fx/p.nuclear.swf
+            assets/fx/b.bazooka.swf
+            assets/fx/b.electricalExplosion.swf
+            assets/fx/b.fireBomb.swf
+            assets/fx/b.laser.swf
+            assets/fx/b.laserBlue.swf
+            assets/fx/b.nuclearMushrom.swf
+            assets/fx/b.smokeSmall.swf
+            assets/fx/p.bulletRifle.swf
+            assets/fx/p.bulletAir.swf
+            assets/fx/p.bulletBig.swf
+            assets/fx/p.blueLaserShot.swf
+            assets/fx/p.missileS.swf
+            assets/fx/p.redMissile.swf
+            assets/fx/p.tankMissile.swf
+            assets/fx/p.water.swf
             assets/sounds/click1.mp3
             assets/sounds/clicck4.mp3
             assets/sounds/construcc.mp3
