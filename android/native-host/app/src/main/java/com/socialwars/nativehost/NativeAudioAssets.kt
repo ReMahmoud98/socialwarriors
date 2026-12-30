@@ -40,6 +40,7 @@ internal class NativeAudioAssets(context: Context) : AutoCloseable {
 
     private var mediaPlayer: MediaPlayer? = null
     private var musicEnabled = false
+    private var effectsEnabled = true
     private var musicPreparing = false
     private var inForeground = true
     private var requestedMusic = "BACKGROUND.mp3"
@@ -69,7 +70,7 @@ internal class NativeAudioAssets(context: Context) : AutoCloseable {
 
     @Synchronized
     fun play(name: String) {
-        if (closed || name == "BACKGROUND.mp3" || name == "battle_1.mp3") return
+        if (closed || !effectsEnabled || name == "BACKGROUND.mp3" || name == "battle_1.mp3") return
         val sampleId = soundIds[name]
         if (sampleId == null) {
             if (records.containsKey(name)) {
@@ -83,6 +84,16 @@ internal class NativeAudioAssets(context: Context) : AutoCloseable {
         }
         soundPool.play(sampleId, 0.85f, 0.85f, 1, 0, 1f)
     }
+
+    @Synchronized
+    fun setEffectsEnabled(enabled: Boolean) {
+        if (closed) return
+        effectsEnabled = enabled
+        if (!enabled) pendingPlays.clear()
+    }
+
+    @Synchronized
+    fun areEffectsEnabled(): Boolean = effectsEnabled && !closed
 
     @Synchronized
     fun toggleMusic(): Boolean {
