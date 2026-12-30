@@ -31,6 +31,7 @@ internal class SocialWarsRenderer(
         const val MAX_RUNTIME_ASSETS = 16
         const val MAX_RUNTIME_ATLAS_PIXELS = 12_000_000L
         const val MAX_RUNTIME_VECTOR_PIXELS = 2_500_000L
+        const val MAX_RUNTIME_VECTOR_SHAPES = 384
     }
     private data class RuntimeSpriteAsset(
         val source: NativeSpriteSource,
@@ -409,6 +410,7 @@ internal class SocialWarsRenderer(
         val loadedAssets = ArrayList<RuntimeSpriteAsset>()
         var totalPixels = 0L
         var totalVectorPixels = 0L
+        var totalVectorShapes = 0
 
         for (source in catalog.sources.values.take(MAX_RUNTIME_ASSETS)) {
             val atlas = NativeAssetLoader.load(context.assets, source.bitmapManifestPath) ?: continue
@@ -468,7 +470,8 @@ internal class SocialWarsRenderer(
                 context.assets,
                 source.shapeManifestPath,
                 source.sourceSha256,
-                (MAX_RUNTIME_VECTOR_PIXELS - totalVectorPixels).coerceAtLeast(0L)
+                (MAX_RUNTIME_VECTOR_PIXELS - totalVectorPixels).coerceAtLeast(0L),
+                MAX_RUNTIME_VECTOR_SHAPES - totalVectorShapes
             )
             val shapesById = LinkedHashMap<Int, RuntimeVectorShape>()
             for (pendingShape in pendingShapes) {
@@ -510,6 +513,7 @@ internal class SocialWarsRenderer(
                     ymaxTwips = pendingShape.ymaxTwips
                 )
                 totalVectorPixels += bitmapWidth.toLong() * bitmapHeight.toLong()
+                totalVectorShapes++
             }
 
             loadedAssets.add(
