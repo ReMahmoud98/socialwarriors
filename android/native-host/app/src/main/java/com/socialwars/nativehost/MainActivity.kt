@@ -595,16 +595,16 @@ class MainActivity : Activity() {
         }
         commands.addView(makeButton("وحدات", "button_popupRecruitment.png") {
             togglePalette(1)
-        }, weightedParams())
+        }, commandParams())
         commands.addView(makeButton("مباني", "button_generic_openBuilding.png") {
             togglePalette(2)
-        }, weightedParams())
+        }, commandParams())
         commands.addView(makeButton("عمال") {
             togglePalette(3)
-        }, weightedParams())
+        }, commandParams())
         commands.addView(makeButton("اقتصاد") {
             togglePalette(4)
-        }, weightedParams())
+        }, commandParams())
         commands.addView(makeButton("حركة") {
             val unitId = selectedUnitId
             if (unitId == null) status.text = "درّب وحدة أولاً"
@@ -612,7 +612,7 @@ class MainActivity : Activity() {
                 togglePalette(0)
                 surface.setMoveMode(unitId)
             }
-        }, weightedParams())
+        }, commandParams())
         commands.addView(makeButton("هجوم") {
             val unitId = selectedUnitId
             if (unitId == null) status.text = "درّب وحدة أولاً"
@@ -620,20 +620,28 @@ class MainActivity : Activity() {
                 togglePalette(0)
                 surface.setAttackMode(unitId)
             }
-        }, weightedParams())
+        }, commandParams())
         commands.addView(makeButton("تحصيل") {
             togglePalette(0)
             surface.setCollectMode()
-        }, weightedParams())
+        }, commandParams())
         commands.addView(makeButton("إلغاء") {
             togglePalette(0)
             surface.cancelCommandMode()
-        }, weightedParams())
-        commands.addView(makeButton("موسيقى") { toggleMusic() }, weightedParams())
-        commands.addView(makeButton("حفظ") { saveWorld() }, weightedParams())
-        commands.addView(makeButton("استعادة") { restoreWorld() }, weightedParams())
+        }, commandParams())
+        commands.addView(makeButton("موسيقى") { toggleMusic() }, commandParams())
+        commands.addView(makeButton("حفظ") { saveWorld() }, commandParams())
+        commands.addView(makeButton("استعادة") { restoreWorld() }, commandParams())
 
-        controls.addView(commands, LinearLayout.LayoutParams(
+        val commandScroll = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            overScrollMode = View.OVER_SCROLL_NEVER
+            addView(commands, HorizontalScrollView.LayoutParams(
+                HorizontalScrollView.LayoutParams.WRAP_CONTENT,
+                HorizontalScrollView.LayoutParams.WRAP_CONTENT
+            ))
+        }
+        controls.addView(commandScroll, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
         ))
         controls.addView(trainingPalette, LinearLayout.LayoutParams(
@@ -871,9 +879,11 @@ class MainActivity : Activity() {
         action: () -> Unit
     ): Button = Button(this).apply {
         text = label
-        textSize = 10f
+        textSize = 11f
         isAllCaps = false
-        setPadding(3, 3, 3, 3)
+        minHeight = (44 * resources.displayMetrics.density).toInt()
+        minWidth = (64 * resources.displayMetrics.density).toInt()
+        setPadding(4, 3, 4, 3)
         originalUiAsset?.let { path ->
             NativeUiAssets.drawable(this@MainActivity, path)?.let { background = it }
         }
@@ -881,6 +891,14 @@ class MainActivity : Activity() {
             audio.play("click1.mp3")
             action()
         }
+    }
+
+    private fun commandParams() = LinearLayout.LayoutParams(
+        (80 * resources.displayMetrics.density).toInt(),
+        LinearLayout.LayoutParams.WRAP_CONTENT
+    ).apply {
+        marginStart = 2
+        marginEnd = 2
     }
 
     private fun weightedParams() = LinearLayout.LayoutParams(
