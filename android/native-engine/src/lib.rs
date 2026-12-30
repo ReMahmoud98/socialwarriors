@@ -236,6 +236,9 @@ pub struct World {
     pub units: BTreeMap<u64, UnitInstance>,
     #[serde(default)]
     pub worker_jobs: BTreeMap<u64, WorkerProductionJob>,
+    /// Player-owned catalogue inventory items and their quantities.
+    #[serde(default)]
+    pub inventory: BTreeMap<i64, u32>,
     pub next_instance_id: u64,
     pub tick: u64,
 }
@@ -248,6 +251,7 @@ impl World {
             buildings: BTreeMap::new(),
             units: BTreeMap::new(),
             worker_jobs: BTreeMap::new(),
+            inventory: BTreeMap::new(),
             next_instance_id: 1,
             tick: 0,
         })
@@ -783,6 +787,12 @@ pub enum EngineError {
     ProductionTimeOverflow,
     ProductionYieldInvalid,
     ProductionNotReady { remaining_seconds: u64 },
+    InvalidInventoryItem,
+    InventoryAmountOverflow,
+    InventoryItemMissing,
+    InsufficientInventoryItems,
+    UpgradeUnavailable,
+    UpgradeCollision,
     TargetMissing,
     UnitMissing,
     UnitDefinitionMissing,
