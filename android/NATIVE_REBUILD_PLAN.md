@@ -267,6 +267,10 @@ claiming exact parity. The source silo-capacity formula is still not sufficientl
 resource-cap enforcement remains open; no guessed silo formula has been shipped. Automated device
 validation, construction/production rendering polish, and broader economy parity remain pending.
 
+### Worker production multiplier precision guard
+
+The preserved source configuration defines worker shifts at 5, 60, 240, and 480 minutes, with multipliers 0.25, 1, 2, and 3. The native catalogue parser now rejects a multiplier that cannot be represented exactly in thousandths instead of silently rounding it during import. This protects deterministic fixed-point calculations if source data changes. It does not establish whether the original runtime rounds final resource yields up, down, or by another rule; exact yield parity and offline accumulation remain open.
+
 ### Worker-save timestamp validation repair
 
 Restored worker-production jobs now reject zero start timestamps and completion timestamps that are not strictly later than their start. This matches the timestamp requirements enforced when a new shift is assigned and prevents malformed persisted jobs from entering the live session. This is a source-level validation repair; no tests, builds, or device validation were run.
