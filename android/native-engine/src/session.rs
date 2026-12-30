@@ -2,7 +2,7 @@
 
 use crate::{
     advance_simulation_tick, build_render_scene, CatalogError, CombatEvent, EngineError,
-    GridPoint, NativeCatalog, ResourceBundle, RenderItem, SaveError, World,
+    CollectionResult, GridPoint, NativeCatalog, ResourceBundle, RenderItem, SaveError, World,
 };
 use serde::Serialize;
 
@@ -51,6 +51,19 @@ impl NativeSession {
         let definition = self.catalog.buildings.get(&definition_id)
             .ok_or(SessionError::BuildingDefinitionMissing)?;
         self.world.place_building(definition, position, rotation_quadrants)
+            .map_err(SessionError::Engine)
+    }
+
+    pub fn collect_building(
+        &mut self,
+        building_id: u64,
+    ) -> Result<CollectionResult, SessionError> {
+        let definition_id = self.world.buildings.get(&building_id)
+            .ok_or(SessionError::Engine(EngineError::BuildingMissing))?
+            .definition_id;
+        let definition = self.catalog.buildings.get(&definition_id)
+            .ok_or(SessionError::BuildingDefinitionMissing)?;
+        self.world.collect_building(building_id, definition)
             .map_err(SessionError::Engine)
     }
 
@@ -144,6 +157,41 @@ impl NativeSession {
             assert_eq!(snapshot["tick"], 1);
             assert_eq!(snapshot["items"].as_array().unwrap().len(), 2);
             assert!(building_id > 0 && unit_id > 0);
+        }
+
+        #[test]
+        fn catalogue_buildings_collect_their_declared_resource_and_limits() {
+            let mut session = NativeSession::new(12, 12, rich_resources()).unwrap();
+            let wood_factory = session.place_building(2, GridPoint { x: 2, y: 2 }, 0).unwrap();
+            let first = session.collect_building(wood_factory).unwrap();
+            assert_eq!(first.amount, 150);
+            assert_eq!(first.resource, crate::ResourceKind::Wood);
+            assert_eq!(first.remaining, None);
+            let second = session.collect_building(wood_factory).unwrap();
+            assert_eq!(second.amount, 150);
+
+            let stoneage = session.place_building(66, GridPoint { x: 5, y: 2 }, 0).unwrap();
+            for _ in 0..25 {
+                let result = session.collect_building(stoneage).unwrap();
+                assert_eq!(result.resource, crate::ResourceKind::Steel);
+            }
+            assert_eq!(
+                session.collect_building(stoneage).unwrap_err(),
+                SessionError::Engine(EngineError::CollectionLimitReached)
+            );
+
+            let house = session.place_building(1, GridPoint { x: 8, y: 2 }, 0).unwrap();
+            assert_eq!(
+                session.collect_building(house).unwrap_err(),
+                SessionError::Engine(EngineError::NothingToCollect)
+            );
+
+            let save = session.save_json().unwrap();
+            let mut restored = NativeSession::from_save(&save).unwrap();
+            assert_eq!(
+                restored.collect_building(stoneage).unwrap_err(),
+                SessionError::Engine(EngineError::CollectionLimitReached)
+            );
         }
 
         #[test]
