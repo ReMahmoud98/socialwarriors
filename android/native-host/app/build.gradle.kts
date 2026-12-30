@@ -122,7 +122,7 @@ val extractRuntimeSprites by tasks.registering(Exec::class) {
         "--source", sourceDir.absolutePath,
         "--output", outputDir.absolutePath,
         "--include-list", includeList.absolutePath,
-        "--max-files", "64",
+        "--max-files", "69",
         "--max-source-bytes", (32 * 1024 * 1024).toString(),
         "--max-output-bytes", (96 * 1024 * 1024).toString()
     )
