@@ -374,3 +374,7 @@ write asks AtomicFile to restore its prior copy. Reads use the same recovery-awa
 the existing 16 MiB save ceiling while streaming, rather than trusting only the base file length.
 This reduces the chance that an interrupted background save destroys the last usable world. No
 save migration behavior or gameplay data format was changed.
+The versioned native catalogue payload also carries all 90 original inventory definitions (name,
+cash price, droppable flag, drop metadata and description). The Android inventory dialog resolves
+owned IDs against that source catalogue and now shows the item's original description and cash
+price alongside the owned quantity.
