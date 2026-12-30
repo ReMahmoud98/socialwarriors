@@ -451,6 +451,24 @@ class MainActivity : Activity() {
             addView(buildingItems)
         }
 
+        val workerPalette = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            visibility = View.GONE
+        }
+        var openPalette = 0
+        fun togglePalette(requested: Int) {
+            openPalette = if (openPalette == requested) 0 else requested
+            trainingPalette.visibility = if (openPalette == 1) View.VISIBLE else View.GONE
+            buildingPalette.visibility = if (openPalette == 2) View.VISIBLE else View.GONE
+            workerPalette.visibility = if (openPalette == 3) View.VISIBLE else View.GONE
+            status.text = when (openPalette) {
+                1 -> "اختر وحدة من صور Social Wars الأصلية"
+                2 -> "اختر مبنى أو مورداً من الكتالوج الأصلي"
+                3 -> "حدد عاملاً واختر مدة العمل أو استلم الإنتاج"
+                else -> "الخريطة جاهزة"
+            }
+        }
+
         val workerItems = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -480,25 +498,7 @@ class MainActivity : Activity() {
                 surface.claimWorkerProduction(workerId)
             }
         }, weightedParams())
-        val workerPalette = HorizontalScrollView(this).apply {
-            isHorizontalScrollBarEnabled = false
-            visibility = View.GONE
-            addView(workerItems)
-        }
-
-        var openPalette = 0
-        fun togglePalette(requested: Int) {
-            openPalette = if (openPalette == requested) 0 else requested
-            trainingPalette.visibility = if (openPalette == 1) View.VISIBLE else View.GONE
-            buildingPalette.visibility = if (openPalette == 2) View.VISIBLE else View.GONE
-            workerPalette.visibility = if (openPalette == 3) View.VISIBLE else View.GONE
-            status.text = when (openPalette) {
-                1 -> "اختر وحدة من صور Social Wars الأصلية"
-                2 -> "اختر مبنى أو مورداً من الكتالوج الأصلي"
-                3 -> "حدد عاملاً واختر مدة العمل أو استلم الإنتاج"
-                else -> "الخريطة جاهزة"
-            }
-        }
+        workerPalette.addView(workerItems)
 
         val commands = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
