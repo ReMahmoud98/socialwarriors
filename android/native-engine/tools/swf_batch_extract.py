@@ -93,7 +93,7 @@ def extract_batch(source_root: Path, output_root: Path, max_files: int,
             shapes_dir = staging / "shapes"
             shapes_dir.mkdir(parents=True, exist_ok=True)
             (shapes_dir / "manifest.json").write_text(
-                json.dumps(shapes, indent=2, ensure_ascii=False) + "\\n",
+                json.dumps(shapes, indent=2, ensure_ascii=False) + "\n",
                 encoding="utf-8",
             )
             timeline_dir = staging / "timeline"
