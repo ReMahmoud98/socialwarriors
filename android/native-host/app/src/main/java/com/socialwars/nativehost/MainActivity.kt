@@ -211,7 +211,7 @@ class MainActivity : Activity() {
             session.spawnUnit(1017, 8, 10, 1)    // General Mike
             session.spawnUnit(1019, 9, 10, 1)    // Ship
             session.spawnUnit(1027, 10, 10, 1)   // Helicopter
-            selectedUnitId = session.spawnUnit(1245, 17, 14, 1) // Reptile Gun
+            session.spawnUnit(1245, 7, 19, 1)  // Reptile Gun
             return session
         } catch (error: Exception) {
             session.close()
