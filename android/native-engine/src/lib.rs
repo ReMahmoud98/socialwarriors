@@ -816,6 +816,7 @@ mod tests {
             damage: 50,
             attack_range: 1,
             move_per_tick: 2,
+            experience_reward: 0,
             cost: ResourceBundle { gold: 10, ..Default::default() },
             sprite_key: "sprites/rifle.swf".to_owned(),
         };
