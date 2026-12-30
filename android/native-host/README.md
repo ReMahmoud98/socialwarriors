@@ -27,8 +27,8 @@ shows its exact corresponding original thumbnail from assets/thumbs, matched to 
 key, and uses the original building/recruitment button art. The current curated runtime includes
 41 sprite SWFs and 41 matched thumbnails, plus 42 selected UI/campaign images.
 
-Nine original projectile/impact effects are extracted separately under the fx/ namespace:
-bazooka, bullet, missile, smoke, fire/blue explosions, and nuclear impacts. Rust combat snapshots
+Twenty-four original projectile/impact/environment effects are extracted separately under the fx/ namespace:
+bazooka, rifle/air bullets, tank missiles, laser, smoke, fire/electrical/blue explosions, nuclear impacts and water effects. Rust combat snapshots
 carry the target world location and footprint; the renderer plays the matching one-shot SWF
 timeline at the impact point. FX atlases and vector textures have smaller independent budgets so
 they cannot consume the building/unit texture allocation.
