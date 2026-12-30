@@ -194,6 +194,7 @@ fn session_error_code(error: SessionError) -> i32 {
         SessionError::Engine(crate::EngineError::InsufficientInventoryItems) => -37,
         SessionError::Engine(crate::EngineError::UpgradeUnavailable) => -38,
         SessionError::Engine(crate::EngineError::UpgradeCollision) => -39,
+        SessionError::Engine(crate::EngineError::BuildingNotPurchasable) => -40,
         _ => -11,
     }
 }
