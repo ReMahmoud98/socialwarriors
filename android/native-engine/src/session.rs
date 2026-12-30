@@ -106,6 +106,7 @@ struct SessionSnapshot<'a> {
     worker_production_jobs: &'a [WorkerJobStatus],
     production_options: &'a [crate::catalog::ProductionOption],
     inventory: &'a std::collections::BTreeMap<i64, u32>,
+    inventory_catalog: &'a std::collections::BTreeMap<i64, crate::catalog::InventoryItemDefinition>,
     upgrade_options: &'a [UpgradeOption<'a>],
     storage: StorageSnapshot<'a>,
     items: &'a [RenderItem],
@@ -140,13 +141,16 @@ impl NativeSession {
             return Err(SessionError::InvalidLevelState(world.level));
         }
         validate_worker_production_state(&world, &catalog)?;
+        validate_inventory_state(&world, &catalog)?;
         Ok(Self { world, catalog, last_combat_events: Vec::new() })
     }
 
     /// Grant catalogue inventory from a validated quest, collection, or reward transaction.
     /// The native session does not infer rewards; callers must provide the exact source item ID.
     pub fn add_inventory_item(&mut self, item_id: i64, quantity: u32) -> Result<(), SessionError> {
-        if item_id <= 0 || quantity == 0 {
+        if item_id <= 0 || quantity == 0
+            || !self.catalog.inventory_items.contains_key(&item_id)
+        {
             return Err(SessionError::Engine(EngineError::InvalidInventoryItem));
         }
         let current = self.world.inventory.get(&item_id).copied().unwrap_or(0);
@@ -162,7 +166,9 @@ impl NativeSession {
         item_id: i64,
         quantity: u32,
     ) -> Result<(), SessionError> {
-        if item_id <= 0 || quantity == 0 {
+        if item_id <= 0 || quantity == 0
+            || !self.catalog.inventory_items.contains_key(&item_id)
+        {
             return Err(SessionError::Engine(EngineError::InvalidInventoryItem));
         }
         let available = self.world.inventory.get(&item_id).copied()
@@ -784,6 +790,7 @@ impl NativeSession {
             worker_production_jobs: &worker_production_jobs,
             production_options: &self.catalog.production.options,
             inventory: &self.world.inventory,
+            inventory_catalog: &self.catalog.inventory_items,
             upgrade_options: &upgrade_options,
             storage: StorageSnapshot {
                 base_resource_limits: self.catalog.storage.base_resource_limits.clone(),
@@ -798,6 +805,18 @@ impl NativeSession {
     }
 
     pub fn tick(&self) -> u64 { self.world.tick }
+}
+
+fn validate_inventory_state(
+    world: &World,
+    catalog: &NativeCatalog,
+) -> Result<(), SessionError> {
+    for item_id in world.inventory.keys() {
+        if !catalog.inventory_items.contains_key(item_id) {
+            return Err(SessionError::InvalidInventoryState(*item_id));
+        }
+    }
+    Ok(())
 }
 
 fn validate_worker_production_state(
@@ -1411,6 +1430,7 @@ pub enum SessionError {
     UnitLevelLocked { required: u16, current: u16 },
     TrainingFacilityMissing(i64),
     InvalidWorkerProductionState(u64),
+    InvalidInventoryState(i64),
 }
 
 impl std::fmt::Display for SessionError {
