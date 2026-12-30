@@ -727,6 +727,8 @@ class MainActivity : Activity() {
                 val option = options.getJSONObject(index)
                 val sourceId = option.optLong("source_instance_id")
                 val targetName = option.optString("target_name", "ترقية")
+                val targetLevel = option.optInt("target_min_level", 1)
+                val buildSeconds = option.optLong("target_build_time_seconds", 0L)
                 sourceIds[index] = sourceId
                 val unlocked = option.optBoolean("unlocked", false)
                 val affordable = option.optBoolean("can_afford", false)
@@ -765,8 +767,22 @@ class MainActivity : Activity() {
                     }
                     entries.joinToString("، ")
                 }
+                val durationText = if (buildSeconds > 0L) {
+                    val hours = buildSeconds / 3_600L
+                    val minutes = (buildSeconds % 3_600L) / 60L
+                    val seconds = buildSeconds % 60L
+                    listOfNotNull(
+                        hours.takeIf { it > 0 }?.let { "$it ساعة" },
+                        minutes.takeIf { it > 0 }?.let { "$it دقيقة" },
+                        seconds.takeIf { it > 0 }?.let { "$it ثانية" }
+                    ).joinToString(" ")
+                } else {
+                    "فورية"
+                }
                 labels.add(
                     "مبنى #$sourceId → $targetName\n" +
+                        "المستوى المطلوب: $targetLevel\n" +
+                        "مدة الإنشاء: $durationText\n" +
                         "التكلفة: ${costText.ifBlank { "بدون موارد" }}\n" +
                         "المتطلبات: $requiredText\n" +
                         "الحالة: $state"
