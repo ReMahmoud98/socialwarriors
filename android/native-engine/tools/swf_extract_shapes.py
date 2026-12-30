@@ -240,10 +240,7 @@ def read_fill_array_from_single(reader: BitReader, version: int) -> dict[str, An
             "interpolation_mode": interpolation, "stops": stops,
         }
         if kind == 0x13:
-            reader.align()
-            value = struct.unpack_from("<h", reader.data, reader.offset)[0]
-            reader.bit = (reader.offset + 2) * 8
-            result["focal_point"] = value / 256.0
+            result["focal_point"] = read_si16(reader) / 256.0
         return result
     if 0x40 <= kind <= 0x43:
         return {"type": "bitmap-fill", "bitmap_id": read_ui16(reader),
