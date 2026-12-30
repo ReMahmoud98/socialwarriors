@@ -173,6 +173,10 @@ pub struct World {
     pub resources: ResourceBundle,
     #[serde(default)]
     pub experience: u64,
+    /// Current original Social Wars level. Zero is reserved for legacy saves
+    /// that predate level persistence and is reconciled when a session loads.
+    #[serde(default)]
+    pub level: u16,
     pub buildings: BTreeMap<u64, BuildingInstance>,
     pub units: BTreeMap<u64, UnitInstance>,
     pub next_instance_id: u64,
@@ -183,7 +187,7 @@ impl World {
     pub fn new(width: u16, height: u16, resources: ResourceBundle) -> Result<Self, EngineError> {
         if width == 0 || height == 0 { return Err(EngineError::InvalidWorldSize); }
         Ok(Self {
-            width, height, resources, experience: 0,
+            width, height, resources, experience: 0, level: 1,
             buildings: BTreeMap::new(),
             units: BTreeMap::new(),
             next_instance_id: 1,
