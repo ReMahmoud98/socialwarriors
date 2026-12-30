@@ -58,10 +58,7 @@ internal class NativeAudioAssets(context: Context) : AutoCloseable {
                 if (closed || status != 0) return@synchronized
                 readySoundIds.add(sampleId)
                 val name = namesBySoundId[sampleId] ?: return@synchronized
-                val pending = pendingPlays.remove(name) ?: 0
-                repeat(min(pending, 3)) {
-                    pool.play(sampleId, 0.85f, 0.85f, 1, 0, 1f)
-                }
+                playPending(name, sampleId, pool)
             }
         }
         executor.execute {
@@ -150,6 +147,14 @@ internal class NativeAudioAssets(context: Context) : AutoCloseable {
             if (closed) return
             soundIds[name] = sampleId
             namesBySoundId[sampleId] = name
+            if (sampleId in readySoundIds) playPending(name, sampleId, soundPool)
+        }
+    }
+
+    private fun playPending(name: String, sampleId: Int, pool: SoundPool) {
+        val pending = pendingPlays.remove(name) ?: 0
+        repeat(min(pending, 3)) {
+            pool.play(sampleId, 0.85f, 0.85f, 1, 0, 1f)
         }
     }
 
