@@ -105,3 +105,7 @@ Original game assets can be reused only where the project has the necessary righ
 The GPL license of the preservation launcher does not automatically relicense the original Social
 Wars artwork, music, or other game content. Keep original assets separate from engine source and
 record their source and permissions.
+
+### Catalogue-backed collection
+
+Building records now retain the original `collect`, `collect_type`, and `max_collects` values. The session can collect from an existing building, add the correct resource with checked arithmetic, enforce finite per-instance collection counts, and report the reward via C ABI. A zero maximum is treated as unlimited. Per-building collection counts are serialized with a backwards-compatible default for saves created before this field existed. Timed production, collection XP, storage capacities, and level progression remain future work.
