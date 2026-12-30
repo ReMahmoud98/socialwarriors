@@ -1207,13 +1207,6 @@ class MainActivity : Activity() {
                 .create()
             dialog?.show()
         } catch (error: Exception) {
-                            status.text = error.message ?: "تعذر تنفيذ الترقية"
-                        }
-                    }
-                }
-                .setNegativeButton("إغلاق", null)
-                .show()
-        } catch (error: Exception) {
             status.text = error.message ?: "تعذر تحميل ترقيات المباني"
         }
     }
