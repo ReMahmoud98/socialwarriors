@@ -244,6 +244,15 @@ Java_com_socialwars_nativehost_NativeBridge_placeBuilding(
     return status == 0 ? static_cast<jlong>(instanceId) : static_cast<jlong>(status);
 }
 
+extern "C" JNIEXPORT jint JNICALL
+Java_com_socialwars_nativehost_NativeBridge_moveBuilding(
+    JNIEnv *, jclass, jlong handle, jlong instanceId, jint x, jint y) {
+    if (instanceId <= 0) return -1;
+    return sw_native_session_move_building(
+        sessionFromHandle(handle), static_cast<uint64_t>(instanceId), x, y
+    );
+}
+
 extern "C" JNIEXPORT jlong JNICALL
 Java_com_socialwars_nativehost_NativeBridge_spawnUnit(
     JNIEnv *, jclass, jlong handle, jlong definitionId, jint x, jint y, jint owner) {
