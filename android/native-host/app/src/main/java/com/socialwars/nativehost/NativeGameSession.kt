@@ -251,6 +251,34 @@ internal class NativeGameSession private constructor(initialHandle: Long) : Auto
     }
 
     @Synchronized
+    fun canAffordBuilding(definitionId: Long): Boolean =
+        canAffordCatalogEntry(definitionId, "buildings")
+
+    @Synchronized
+    fun canAffordUnit(definitionId: Long): Boolean =
+        canAffordCatalogEntry(definitionId, "units")
+
+    private fun canAffordCatalogEntry(definitionId: Long, collectionName: String): Boolean {
+        if (definitionId <= 0L) return false
+        val definitions = org.json.JSONObject(catalogJson())
+            .optJSONArray(collectionName) ?: return false
+        var selected: org.json.JSONObject? = null
+        for (index in 0 until definitions.length()) {
+            val candidate = definitions.optJSONObject(index) ?: continue
+            if (candidate.optLong("id", -1L) == definitionId) {
+                selected = candidate
+                break
+            }
+        }
+        val cost = selected?.optJSONObject("cost") ?: return false
+        val balances = org.json.JSONObject(snapshotJson())
+            .optJSONObject("resources") ?: return false
+        return listOf("gold", "cash", "wood", "oil", "steel").all { resource ->
+            balances.optLong(resource, -1L) >= cost.optLong(resource, 0L)
+        }
+    }
+
+    @Synchronized
     fun advanceTick() {
         checkStatus(NativeBridge.advanceSessionTick(checkedHandle()), "advance simulation")
     }
