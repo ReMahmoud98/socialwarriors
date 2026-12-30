@@ -18,6 +18,7 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.HorizontalScrollView
 import android.widget.ScrollView
+import android.widget.SeekBar
 import android.widget.TextView
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -30,6 +31,9 @@ class MainActivity : Activity() {
     private lateinit var audio: NativeAudioAssets
     private lateinit var status: TextView
     private lateinit var resourcesHud: LinearLayout
+    private var rootContainer: FrameLayout? = null
+    private var controlsPanel: View? = null
+    private var uiScale = 1f
     private var workerStatusView: TextView? = null
     private val workerStatusHandler = Handler(Looper.getMainLooper())
     private var workerStatusPanelOpen = false
@@ -39,6 +43,18 @@ class MainActivity : Activity() {
             if (!activityResumed || !workerStatusPanelOpen) return
             refreshWorkerStatusDisplay()
             workerStatusHandler.postDelayed(this, WORKER_STATUS_REFRESH_INTERVAL_MS)
+        }
+    }
+    private val automaticSaveHandler = Handler(Looper.getMainLooper())
+    private val automaticSaveTask = Runnable {
+        runCatching {
+            if (::surface.isInitialized && ::gameSession.isInitialized) {
+                persistWorldAtomically(surface.saveSession())
+            }
+        }.onFailure { error ->
+            if (::status.isInitialized) {
+                status.text = error.message ?: "تعذر الحفظ التلقائي"
+            }
         }
     }
     private lateinit var experienceValueView: TextView
@@ -56,6 +72,9 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        uiScale = getSharedPreferences(SETTINGS_FILE, MODE_PRIVATE)
+            .getFloat(UI_SCALE_KEY, DEFAULT_UI_SCALE)
+            .coerceIn(MIN_UI_SCALE, MAX_UI_SCALE)
         window.decorView.systemUiVisibility = (
             View.SYSTEM_UI_FLAG_FULLSCREEN
                 or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
@@ -84,6 +103,7 @@ class MainActivity : Activity() {
                 FrameLayout.LayoutParams.MATCH_PARENT
             ))
         }
+        rootContainer = root
         status = TextView(this).apply {
             text = "SOCIAL WARS  •  NATIVE SESSION  •  ENGINE ${NativeBridge.protocolVersion()}"
             setTextColor(0xFFE8F0F7.toInt())
@@ -178,6 +198,17 @@ class MainActivity : Activity() {
         surface.onCommandFeedback = { message ->
             status.text = message
             refreshWorkerStatusDisplay()
+            if (listOf(
+                "تم وضع المبنى",
+                "تم إصدار أمر الحركة",
+                "تم إصدار أمر الهجوم",
+                "تم تحصيل",
+                "تم إسناد العامل",
+                "تم نقل المبنى",
+                "تم استلام +"
+            ).any { prefix -> message.startsWith(prefix) }) {
+                requestAutomaticSave()
+            }
             when {
                 message.startsWith("تم وضع المبنى") -> audio.play("construcc.mp3")
                 message.startsWith("تم إصدار أمر الحركة") -> audio.play("100_enabled2.mp3")
@@ -186,7 +217,9 @@ class MainActivity : Activity() {
             }
         }
         surface.onWorldStatus = { message -> updateResourceHud(message) }
-        root.addView(buildControls(), FrameLayout.LayoutParams(
+        val initialControls = buildControls()
+        controlsPanel = initialControls
+        root.addView(initialControls, FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT,
             FrameLayout.LayoutParams.WRAP_CONTENT,
             Gravity.BOTTOM
@@ -332,9 +365,9 @@ class MainActivity : Activity() {
         }
         var unitSearchQuery = ""
         val trainingSummary = TextView(this).apply {
-            textSize = 11f
+            textSize = 11f * uiScale
             setTextColor(0xFFD5E0EA.toInt())
-            setPadding(10, 6, 10, 6)
+            setPadding((10 * uiScale).toInt(), (6 * uiScale).toInt(), (10 * uiScale).toInt(), (6 * uiScale).toInt())
             setBackgroundColor(0xAA0B1724.toInt())
         }
         val unitRecords = sourceCatalog.optJSONArray("units")
@@ -396,7 +429,7 @@ class MainActivity : Activity() {
         renderTrainingItems()
         val trainingSearch = EditText(this).apply {
             hint = "ابحث عن وحدة متاحة للتدريب"
-            textSize = 11f
+            textSize = 11f * uiScale
             singleLine = true
             setTextColor(0xFFE8F0F7.toInt())
             setHintTextColor(0xFF9BAAB8.toInt())
@@ -545,7 +578,7 @@ class MainActivity : Activity() {
         }
         val buildingSearch = EditText(this).apply {
             hint = "ابحث عن مبنى أو فئة"
-            textSize = 11f
+            textSize = 11f * uiScale
             singleLine = true
             setTextColor(0xFFE8F0F7.toInt())
             setHintTextColor(0xFF9BAAB8.toInt())
@@ -697,6 +730,10 @@ class MainActivity : Activity() {
         economyItems.addView(makeButton("متابعة") {
             togglePalette(0)
             showBuildingStatusDialog()
+        }, weightedParams())
+        economyItems.addView(makeButton("إعدادات") {
+            togglePalette(0)
+            showSettingsDialog()
         }, weightedParams())
         economyPalette.addView(economyItems)
 
@@ -1504,6 +1541,7 @@ class MainActivity : Activity() {
                                 try {
                                     val targetId = gameSession.upgradeBuilding(sourceIds[index])
                                     status.text = "بدأت ترقية المبنى إلى " + targetId
+                                    requestAutomaticSave()
                                     refreshWorkerStatusDisplay()
                                     audio.play("construcc.mp3")
                                     dialog?.dismiss()
@@ -1607,7 +1645,7 @@ class MainActivity : Activity() {
     ): View = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         gravity = Gravity.CENTER
-        setPadding(3, 2, 3, 2)
+        setPadding((3 * uiScale).toInt(), (2 * uiScale).toInt(), (3 * uiScale).toInt(), (2 * uiScale).toInt())
         val thumbnail = ImageView(this@MainActivity).apply {
             NativeUiAssets.spriteThumbnail(this@MainActivity, spriteKey)?.let {
                 setImageDrawable(it)
@@ -1617,24 +1655,24 @@ class MainActivity : Activity() {
             setBackgroundColor(0x550B1724)
         }
         addView(thumbnail, LinearLayout.LayoutParams(
-            (100 * resources.displayMetrics.density).toInt(),
-            (58 * resources.displayMetrics.density).toInt()
+            (100 * resources.displayMetrics.density * uiScale).toInt(),
+            (58 * resources.displayMetrics.density * uiScale).toInt()
         ))
         if (!details.isNullOrBlank()) {
             addView(TextView(this@MainActivity).apply {
                 text = details
-                textSize = 11f
+                textSize = 11f * uiScale
                 gravity = Gravity.CENTER
                 setTextColor(0xFFD5E0EA.toInt())
-                setPadding(3, 2, 3, 2)
+                setPadding((3 * uiScale).toInt(), (2 * uiScale).toInt(), (3 * uiScale).toInt(), (2 * uiScale).toInt())
                 maxLines = 2
             }, LinearLayout.LayoutParams(
-                (104 * resources.displayMetrics.density).toInt(),
+                (104 * resources.displayMetrics.density * uiScale).toInt(),
                 LinearLayout.LayoutParams.WRAP_CONTENT
             ))
         }
         addView(makeButton(label, originalUiAsset, action), LinearLayout.LayoutParams(
-            (104 * resources.displayMetrics.density).toInt(),
+            (104 * resources.displayMetrics.density * uiScale).toInt(),
             LinearLayout.LayoutParams.WRAP_CONTENT
         ))
     }
@@ -1645,11 +1683,11 @@ class MainActivity : Activity() {
         action: () -> Unit
     ): Button = Button(this).apply {
         text = label
-        textSize = 12f
+        textSize = 12f * uiScale
         isAllCaps = false
-        minHeight = (48 * resources.displayMetrics.density).toInt()
-        minWidth = (64 * resources.displayMetrics.density).toInt()
-        setPadding(4, 3, 4, 3)
+        minHeight = (48 * resources.displayMetrics.density * uiScale).toInt()
+        minWidth = (64 * resources.displayMetrics.density * uiScale).toInt()
+        setPadding((4 * uiScale).toInt(), (3 * uiScale).toInt(), (4 * uiScale).toInt(), (3 * uiScale).toInt())
         originalUiAsset?.let { path ->
             NativeUiAssets.drawable(this@MainActivity, path)?.let { background = it }
         }
@@ -1660,7 +1698,7 @@ class MainActivity : Activity() {
     }
 
     private fun commandParams() = LinearLayout.LayoutParams(
-        (80 * resources.displayMetrics.density).toInt(),
+        (80 * resources.displayMetrics.density * uiScale).toInt(),
         LinearLayout.LayoutParams.WRAP_CONTENT
     ).apply {
         marginStart = 2
@@ -1682,6 +1720,7 @@ class MainActivity : Activity() {
                     val created = surface.spawnUnit(definitionId, x, y, 1)
                     selectedUnitId = created
                     status.text = "تم تدريب $unitLabel #$created"
+                    requestAutomaticSave()
                     audio.play("101_imready.mp3")
                     return
                 } catch (error: NativeGameCommandException) {
@@ -1723,6 +1762,7 @@ class MainActivity : Activity() {
 
     private fun saveWorld() {
         try {
+            automaticSaveHandler.removeCallbacks(automaticSaveTask)
             persistWorldAtomically(surface.saveSession())
             status.text = "تم حفظ عالمك بأمان على الجهاز"
         } catch (error: Exception) {
@@ -1731,6 +1771,7 @@ class MainActivity : Activity() {
     }
 
     private fun restoreWorld() {
+        automaticSaveHandler.removeCallbacks(automaticSaveTask)
         val file = File(filesDir, SAVE_FILE)
         val backup = File(filesDir, "$SAVE_FILE.bak")
         if (!file.isFile && !backup.isFile) {
@@ -1814,9 +1855,95 @@ class MainActivity : Activity() {
     override fun onDestroy() {
         workerStatusPanelOpen = false
         workerStatusHandler.removeCallbacks(workerStatusRefreshTask)
+        automaticSaveHandler.removeCallbacks(automaticSaveTask)
         if (::audio.isInitialized) audio.close()
         if (::gameSession.isInitialized) gameSession.close()
         super.onDestroy()
+    }
+
+    private fun showSettingsDialog() {
+        val density = resources.displayMetrics.density
+        fun dp(value: Int): Int = (value * density).toInt()
+        val currentScale = uiScale.coerceIn(MIN_UI_SCALE, MAX_UI_SCALE)
+        val label = TextView(this).apply {
+            text = "حجم الأزرار ولوحات الاختيار: " + (currentScale * 100).toInt() + "%"
+            textSize = 14f
+            setTextColor(0xFFE8F0F7.toInt())
+            setPadding(dp(8), dp(8), dp(8), dp(4))
+        }
+        val description = TextView(this).apply {
+            text = "غيّر الحجم لتسهيل اللمس والقراءة على شاشة هاتفك. يتم حفظ اختيارك تلقائياً."
+            textSize = 12f
+            setTextColor(0xFFB6C4D1.toInt())
+            setPadding(dp(8), dp(2), dp(8), dp(8))
+        }
+        val seekBar = SeekBar(this).apply {
+            max = ((MAX_UI_SCALE - MIN_UI_SCALE) * 100).toInt()
+            progress = ((currentScale - MIN_UI_SCALE) * 100).toInt().coerceIn(0, max)
+        }
+        seekBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(bar: SeekBar?, progress: Int, fromUser: Boolean) {
+                val selected = (MIN_UI_SCALE * 100 + progress).toInt()
+                label.text = "حجم الأزرار ولوحات الاختيار: " + selected + "%"
+            }
+            override fun onStartTrackingTouch(bar: SeekBar?) = Unit
+            override fun onStopTrackingTouch(bar: SeekBar?) = Unit
+        })
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(6), dp(16), dp(4))
+            addView(description)
+            addView(label)
+            addView(seekBar, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ))
+            addView(TextView(this@MainActivity).apply {
+                text = "80% أصغر  •  100% افتراضي  •  140% أكبر"
+                textSize = 11f
+                setTextColor(0xFF9EAFBE.toInt())
+                gravity = Gravity.CENTER
+                setPadding(0, dp(4), 0, dp(6))
+            })
+        }
+        AlertDialog.Builder(this)
+            .setTitle("إعدادات الواجهة")
+            .setView(content)
+            .setPositiveButton("تطبيق") { _, _ ->
+                val selectedScale = (MIN_UI_SCALE * 100 + seekBar.progress).toInt() / 100f
+                applyInterfaceScale(selectedScale)
+            }
+            .setNeutralButton("الافتراضي") { _, _ ->
+                applyInterfaceScale(DEFAULT_UI_SCALE)
+            }
+            .setNegativeButton("إغلاق", null)
+            .show()
+    }
+
+    private fun applyInterfaceScale(requestedScale: Float) {
+        uiScale = requestedScale.coerceIn(MIN_UI_SCALE, MAX_UI_SCALE)
+        getSharedPreferences(SETTINGS_FILE, MODE_PRIVATE)
+            .edit()
+            .putFloat(UI_SCALE_KEY, uiScale)
+            .apply()
+        val root = rootContainer
+        val currentPanel = controlsPanel
+        if (root != null && currentPanel != null) {
+            val index = root.indexOfChild(currentPanel)
+            val params = currentPanel.layoutParams
+            if (index >= 0 && params != null) {
+                root.removeView(currentPanel)
+                val replacement = buildControls()
+                controlsPanel = replacement
+                root.addView(replacement, index, params)
+            }
+        }
+        status.text = "تم حفظ حجم الواجهة: " + (uiScale * 100).toInt() + "%"
+    }
+
+    private fun requestAutomaticSave() {
+        automaticSaveHandler.removeCallbacks(automaticSaveTask)
+        automaticSaveHandler.postDelayed(automaticSaveTask, AUTOMATIC_SAVE_DELAY_MS)
     }
 
     private fun updateWorkerStatusRefresh() {
@@ -1830,5 +1957,11 @@ class MainActivity : Activity() {
         const val SAVE_FILE = "socialwars-native-world.json"
         const val MAX_SAVE_BYTES = 16 * 1024 * 1024
         const val WORKER_STATUS_REFRESH_INTERVAL_MS = 1_000L
+        const val AUTOMATIC_SAVE_DELAY_MS = 1_200L
+        const val SETTINGS_FILE = "socialwars-native-settings"
+        const val UI_SCALE_KEY = "ui_scale"
+        const val DEFAULT_UI_SCALE = 1.0f
+        const val MIN_UI_SCALE = 0.8f
+        const val MAX_UI_SCALE = 1.4f
     }
 }
