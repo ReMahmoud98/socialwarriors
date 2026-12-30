@@ -141,7 +141,7 @@ mod tests {
         }).unwrap();
         let house = BuildingDefinition {
             id: 1, name: "House".to_owned(), width: 2, height: 2, max_health: 180, min_level: 1, build_time_seconds: 0,
-            cost: ResourceBundle::default, sprite_key: "sprites/house.swf".to_owned(),
+            cost: ResourceBundle::default(), sprite_key: "sprites/house.swf".to_owned(),
             experience_reward: 0, trains_unit_ids: Vec::new(), upgrade_to: None,
             upgrade_inventory_requirements: std::collections::BTreeMap::new(), collect_amount: 0, collect_resource: None, collect_experience: 0,
             activation_seconds: 0, max_collects: 0,
@@ -158,7 +158,7 @@ mod tests {
         let mut world = World::new(8, 8, ResourceBundle::default()).unwrap();
         let house = BuildingDefinition {
             id: 1, name: "House".to_owned(), width: 1, height: 1, max_health: 100, min_level: 1, build_time_seconds: 0,
-            cost: ResourceBundle::default, sprite_key: "house".to_owned(),
+            cost: ResourceBundle::default(), sprite_key: "house".to_owned(),
             experience_reward: 0, trains_unit_ids: Vec::new(), upgrade_to: None,
             upgrade_inventory_requirements: std::collections::BTreeMap::new(), collect_amount: 0, collect_resource: None, collect_experience: 0,
             activation_seconds: 0, max_collects: 0,
