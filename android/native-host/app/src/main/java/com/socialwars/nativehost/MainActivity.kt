@@ -1168,15 +1168,25 @@ class MainActivity : Activity() {
                     if (!canUpgrade) {
                         status.text = "لا يمكن تنفيذ هذه الترقية: " + state
                     } else {
-                        try {
-                            val targetId = gameSession.upgradeBuilding(sourceIds[index])
-                            status.text = "بدأت ترقية المبنى إلى " + targetId
-                            refreshWorkerStatusDisplay()
-                            audio.play("construcc.mp3")
-                            dialog?.dismiss()
-                        } catch (error: Exception) {
-                            status.text = error.message ?: "تعذر تنفيذ الترقية"
-                        }
+                        AlertDialog.Builder(this)
+                            .setTitle("تأكيد الترقية")
+                            .setMessage(
+                                "سيتم خصم الموارد والعناصر المطلوبة وبدء الترقية بعد التأكيد.\n\n" +
+                                    label
+                            )
+                            .setPositiveButton("تأكيد الترقية") { _, _ ->
+                                try {
+                                    val targetId = gameSession.upgradeBuilding(sourceIds[index])
+                                    status.text = "بدأت ترقية المبنى إلى " + targetId
+                                    refreshWorkerStatusDisplay()
+                                    audio.play("construcc.mp3")
+                                    dialog?.dismiss()
+                                } catch (error: Exception) {
+                                    status.text = error.message ?: "تعذر تنفيذ الترقية"
+                                }
+                            }
+                            .setNegativeButton("رجوع", null)
+                            .show()
                     }
                 }
                 cards.addView(card, LinearLayout.LayoutParams(
