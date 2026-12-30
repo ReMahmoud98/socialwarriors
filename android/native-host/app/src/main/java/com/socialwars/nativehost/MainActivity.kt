@@ -15,11 +15,13 @@ import java.io.File
 class MainActivity : Activity() {
     private lateinit var surface: SocialWarsSurface
     private lateinit var gameSession: NativeGameSession
+    private lateinit var audio: NativeAudioAssets
     private lateinit var status: TextView
     private lateinit var resourcesHud: LinearLayout
     private val resourceValueViews = ArrayList<TextView>(5)
     private var selectedUnitId: Long? = null
     private var nextSpawnCell = 0
+    private var musicMode = 0
     private var restoredAtStartup = false
     private var startupSaveRejected = false
 
@@ -39,7 +41,9 @@ class MainActivity : Activity() {
             )
 
         gameSession = restoreOrCreateStartingSession()
+        audio = NativeAudioAssets(this)
         surface = SocialWarsSurface(this, gameSession)
+        surface.onCombatSound = { soundName -> audio.play(soundName) }
         val root = FrameLayout(this).apply {
             addView(surface, FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
@@ -115,7 +119,14 @@ class MainActivity : Activity() {
         } else if (startupSaveRejected) {
             status.text = "تعذر قراءة الحفظ السابق؛ تم إنشاء عالم جديد"
         }
-        surface.onCommandFeedback = { message -> status.text = message }
+        surface.onCommandFeedback = { message ->
+            status.text = message
+            when {
+                message.startsWith("تم وضع المبنى") -> audio.play("construcc.mp3")
+                message.startsWith("تم إصدار أمر الحركة") -> audio.play("100_enabled2.mp3")
+                message.startsWith("تم إصدار أمر الهجوم") -> audio.play("RobotShot1.mp3")
+            }
+        }
         surface.onWorldStatus = { message -> updateResourceHud(message) }
         root.addView(buildControls(), FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT,
@@ -390,6 +401,7 @@ class MainActivity : Activity() {
             togglePalette(0)
             surface.cancelCommandMode()
         }, weightedParams())
+        commands.addView(makeButton("موسيقى") { toggleMusic() }, weightedParams())
         commands.addView(makeButton("حفظ") { saveWorld() }, weightedParams())
         commands.addView(makeButton("استعادة") { restoreWorld() }, weightedParams())
 
@@ -444,7 +456,10 @@ class MainActivity : Activity() {
         originalUiAsset?.let { path ->
             NativeUiAssets.drawable(this@MainActivity, path)?.let { background = it }
         }
-        setOnClickListener { action() }
+        setOnClickListener {
+            audio.play("click1.mp3")
+            action()
+        }
     }
 
     private fun weightedParams() = LinearLayout.LayoutParams(
@@ -462,6 +477,7 @@ class MainActivity : Activity() {
                     val created = surface.spawnUnit(definitionId, x, y, 1)
                     selectedUnitId = created
                     status.text = "تم تدريب $unitLabel #$created"
+                    audio.play("101_imready.mp3")
                     return
                 } catch (error: NativeGameCommandException) {
                     if (error.nativeStatus == -3 || error.nativeStatus == -2) continue
@@ -472,6 +488,24 @@ class MainActivity : Activity() {
             status.text = "لا توجد خلية تدريب خالية"
         } catch (error: Exception) {
             status.text = error.message ?: "تعذر تدريب الوحدة"
+        }
+    }
+
+    private fun toggleMusic() {
+        musicMode = (musicMode + 1) % 3
+        when (musicMode) {
+            0 -> {
+                audio.setMusicEnabled(false)
+                status.text = "الموسيقى متوقفة"
+            }
+            1 -> {
+                audio.setMusicEnabled(true, battleTrack = false)
+                status.text = "موسيقى الخلفية الأصلية"
+            }
+            2 -> {
+                audio.setMusicEnabled(true, battleTrack = true)
+                status.text = "موسيقى المعركة الأصلية"
+            }
         }
     }
 
@@ -527,6 +561,7 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        if (::audio.isInitialized) audio.close()
         if (::gameSession.isInitialized) gameSession.close()
         super.onDestroy()
     }
