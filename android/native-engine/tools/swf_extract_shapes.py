@@ -389,12 +389,27 @@ def parse_shape(payload: bytes, tag_code: int) -> dict[str, Any]:
     if not terminated:
         raise ShapeError("shape edge stream has no EndShapeRecord")
 
+    invalid_fill_indices = sorted(
+        style_index for style_index in fill_edges if style_index > len(fills)
+    )
+    if invalid_fill_indices:
+        raise ShapeError(
+            "shape references undefined fill style index "
+            + ", ".join(str(index) for index in invalid_fill_indices)
+        )
+    invalid_line_indices = sorted(
+        style_index for style_index in line_edges if style_index > len(lines)
+    )
+    if invalid_line_indices:
+        raise ShapeError(
+            "shape references undefined line style index "
+            + ", ".join(str(index) for index in invalid_line_indices)
+        )
+
     fill_records = []
     for style_index in sorted(fill_edges):
         style_index_zero = style_index - 1
-        paint = fills[style_index_zero] if 0 <= style_index_zero < len(fills) else {
-            "type": "invalid-style-index"
-        }
+        paint = fills[style_index_zero]
         fill_records.append({
             "style_index": style_index,
             "paint": paint,
@@ -403,9 +418,7 @@ def parse_shape(payload: bytes, tag_code: int) -> dict[str, Any]:
     line_records = []
     for style_index in sorted(line_edges):
         style_index_zero = style_index - 1
-        paint = lines[style_index_zero] if 0 <= style_index_zero < len(lines) else {
-            "type": "invalid-style-index"
-        }
+        paint = lines[style_index_zero]
         line_records.append({
             "style_index": style_index,
             "paint": paint,
