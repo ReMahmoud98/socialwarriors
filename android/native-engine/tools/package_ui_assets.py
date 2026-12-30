@@ -9,7 +9,7 @@ import shutil
 from pathlib import Path, PurePosixPath
 from typing import Any
 
-MAX_FILES = 96
+MAX_FILES = 300
 MAX_FILE_BYTES = 8 * 1024 * 1024
 MAX_TOTAL_BYTES = 12 * 1024 * 1024
 ALLOWED_EXTENSIONS = {".png", ".jpg", ".jpeg"}
