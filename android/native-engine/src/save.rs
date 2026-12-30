@@ -140,7 +140,7 @@ mod tests {
             gold: 500, cash: 20, wood: 300, oil: 100, steel: 80,
         }).unwrap();
         let house = BuildingDefinition {
-            id: 1, name: "House".to_owned(), width: 2, height: 2, max_health: 180, min_level: 1,
+            id: 1, name: "House".to_owned(), width: 2, height: 2, max_health: 180, min_level: 1, build_time_seconds: 0,
             cost: ResourceBundle::default, sprite_key: "sprites/house.swf".to_owned(),
             experience_reward: 0, trains_unit_ids: Vec::new(), collect_amount: 0, collect_resource: None, collect_experience: 0,
             activation_seconds: 0, max_collects: 0,
@@ -156,7 +156,7 @@ mod tests {
     fn restores_older_building_records_without_collection_counters() {
         let mut world = World::new(8, 8, ResourceBundle::default()).unwrap();
         let house = BuildingDefinition {
-            id: 1, name: "House".to_owned(), width: 1, height: 1, max_health: 100, min_level: 1,
+            id: 1, name: "House".to_owned(), width: 1, height: 1, max_health: 100, min_level: 1, build_time_seconds: 0,
             cost: ResourceBundle::default, sprite_key: "house".to_owned(),
             experience_reward: 0, trains_unit_ids: Vec::new(), collect_amount: 0, collect_resource: None, collect_experience: 0,
             activation_seconds: 0, max_collects: 0,
@@ -196,6 +196,8 @@ mod tests {
             instance_id: second_id, definition_id: 1, position: GridPoint { x: 2, y: 2 },
             rotation_quadrants: 0, footprint_width: 2, footprint_height: 2,
             health: 100, level: 1, collections_used: 0, last_collected_at: 0,
+            construction_started_at: 0, construction_complete_at: 0,
+            construction_xp_pending: false,
         });
         world.next_instance_id += 1;
         assert!(matches!(encode(&world), Err(SaveError::InvalidWorld(_))));
