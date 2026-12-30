@@ -805,7 +805,30 @@ internal class SocialWarsRenderer(
                 } else {
                     ""
                 }
-                val status = "ذهب ${resources.optLong("gold")}  •  نقد ${resources.optLong("cash")}  •  خشب ${resources.optLong("wood")}  •  نفط ${resources.optLong("oil")}  •  فولاذ ${resources.optLong("steel")}  •  خبرة ${root.optLong("experience")}$progression$constructionStatus$collectionStatus$workerStatus$workerJobStatus"
+                val inventory = root.optJSONObject("inventory")
+                val inventoryTypeCount = inventory?.length() ?: 0
+                val inventoryStatus = if (inventoryTypeCount > 0) {
+                    " • عناصر المخزون: $inventoryTypeCount"
+                } else {
+                    " • المخزون: فارغ"
+                }
+                val upgradeRecords = root.optJSONArray("upgrade_options")
+                val availableUpgrades = if (upgradeRecords == null) 0 else {
+                    (0 until upgradeRecords.length()).count { index ->
+                        val upgrade = upgradeRecords.optJSONObject(index)
+                        upgrade != null
+                            && upgrade.optBoolean("unlocked", false)
+                            && upgrade.optBoolean("can_afford", false)
+                            && upgrade.optBoolean("has_required_inventory", false)
+                            && !upgrade.optBoolean("worker_assigned_to_source", false)
+                    }
+                }
+                val upgradeStatus = if (availableUpgrades > 0) {
+                    " • ترقيات جاهزة: $availableUpgrades"
+                } else {
+                    ""
+                }
+                val status = "ذهب ${resources.optLong("gold")}  •  نقد ${resources.optLong("cash")}  •  خشب ${resources.optLong("wood")}  •  نفط ${resources.optLong("oil")}  •  فولاذ ${resources.optLong("steel")}  •  خبرة ${root.optLong("experience")}$progression$constructionStatus$collectionStatus$workerStatus$workerJobStatus$inventoryStatus$upgradeStatus"
                 if (status != lastResourceStatus) {
                     lastResourceStatus = status
                     onWorldStatus?.invoke(status)
