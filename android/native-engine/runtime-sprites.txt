@@ -16,3 +16,15 @@
 1010_apc_m.swf
 1015_aircraft_1_m.swf
 1287_avenger_mech.swf
+0004_depot_steel_1_m.swf
+0005_depot_gold_1_m.swf
+0030_academy_1_m.swf
+0037_hangar_1_m.swf
+0047_house_2_m.swf
+0050_bunker_1_m.swf
+0054_copter_hangar_1_m.swf
+0061_allies_building_m.swf
+0089_nuclear_plant_m.swf
+1017_good_boy.swf
+1019_ship_m2.swf
+1027_helicopter_1_m.swf
