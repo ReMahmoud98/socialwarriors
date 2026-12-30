@@ -331,12 +331,15 @@ fn advance_level_progression(
             let save = session.save_json().unwrap();
             let mut restored = NativeSession::from_save(&save).unwrap();
             assert_eq!(restored.world.level, 2);
-            assert!(matches!(
-                restored.collect_building(factory, now + 1),
-                Err(SessionError::Engine(EngineError::CollectionCoolingDown {
-                    remaining_seconds: 0,
-                }))
-            ) || restored.world.level == 2);
+            let wood_before_second_collection = restored.world.resources.wood;
+            restored.collect_building(factory, now + 1).unwrap();
+            assert_eq!(restored.world.level, 2);
+            // The second collection adds only its factory output; the level-2
+            // reward is not repeated after restoring the save.
+            assert_eq!(
+                restored.world.resources.wood,
+                wood_before_second_collection + 150
+            );
         }
 
         #[test]
