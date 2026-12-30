@@ -286,3 +286,17 @@ Inventory now has paired checked grant/consume session APIs, with empty stacks r
 overflow/underflow rejected. Both operations cross C ABI, JNI and Kotlin wrappers for later
 mission, reward, and store integration. Building-upgrade readiness is exposed independently for
 level unlock, resource affordability, required-item ownership, and active worker assignment.
+
+### Original inventory catalogue and population metadata
+
+The native catalogue now imports the 90 original inventory-item definitions (IDs, names, cash
+prices and drop metadata). Every upgrade inventory requirement is checked against this catalogue,
+and session grants, consumption, save restoration and upgrade transactions reject unknown item IDs.
+Snapshot metadata includes names for currently owned and upgrade-required items without copying the
+entire item catalogue into every frame.
+
+Unit population costs and building `grants_population` / `raisePopulationCap` flags are imported.
+The session reports player-owned unit population, completed-building housing contribution,
+population-cap bonus buildings, and the source `MAX_POPULATION_PER_LEVEL` allowance. Android shows
+the result as an estimate only. Training is not blocked by this estimate because the exact original
+population formula still requires parity confirmation.
