@@ -1316,6 +1316,20 @@ class MainActivity : Activity() {
                 setPadding(dp(12), dp(6), dp(12), dp(2))
             }
             val readyCount = ready.count { it }
+            val upgradeSearch = EditText(this).apply {
+                hint = "ابحث عن مبنى أو شرط أو مورد"
+                textSize = 12f
+                singleLine = true
+                setTextColor(0xFFE8F0F7.toInt())
+                setHintTextColor(0xFF91A2B3.toInt())
+                setPadding(dp(12), dp(8), dp(12), dp(8))
+                setBackgroundColor(0xFF1B2D3D.toInt())
+            }
+            val upgradeResultCount = TextView(this).apply {
+                textSize = 11f
+                setTextColor(0xFFB6C4D1.toInt())
+                setPadding(dp(2), dp(6), dp(2), dp(6))
+            }
             content.addView(TextView(this).apply {
                 text = "الترقيات الجاهزة: " + readyCount + " من " + options.length()
                 textSize = 13f
@@ -1331,6 +1345,7 @@ class MainActivity : Activity() {
                 orientation = LinearLayout.VERTICAL
                 setPadding(0, dp(8), 0, dp(4))
             }
+            val cardEntries = ArrayList<Pair<String, LinearLayout>>(labels.size)
             var dialog: AlertDialog? = null
             labels.forEachIndexed { index, label ->
                 val lines = label.split("\n")
@@ -1412,6 +1427,7 @@ class MainActivity : Activity() {
                             .show()
                     }
                 }
+                cardEntries.add(label to card)
                 cards.addView(card, LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT
@@ -1427,6 +1443,42 @@ class MainActivity : Activity() {
                     ScrollView.LayoutParams.WRAP_CONTENT
                 ))
             }
+            fun renderUpgradeCards(rawQuery: String) {
+                val query = rawQuery.trim()
+                var visibleCount = 0
+                cardEntries.forEach { entry ->
+                    val visible = query.isBlank() || entry.first.contains(query, ignoreCase = true)
+                    entry.second.visibility = if (visible) View.VISIBLE else View.GONE
+                    if (visible) visibleCount++
+                }
+                upgradeResultCount.text = if (query.isBlank()) {
+                    "عرض جميع الترقيات: " + visibleCount
+                } else {
+                    "نتائج البحث: " + visibleCount
+                }
+            }
+            upgradeSearch.addTextChangedListener(object : TextWatcher {
+                override fun beforeTextChanged(
+                    text: CharSequence?, start: Int, count: Int, after: Int
+                ) = Unit
+
+                override fun onTextChanged(
+                    text: CharSequence?, start: Int, before: Int, count: Int
+                ) {
+                    renderUpgradeCards(text?.toString().orEmpty())
+                    scroll.scrollTo(0, 0)
+                }
+
+                override fun afterTextChanged(text: Editable?) = Unit
+            })
+            renderUpgradeCards("")
+            content.addView(upgradeSearch, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                topMargin = dp(9)
+            })
+            content.addView(upgradeResultCount)
             content.addView(scroll, LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 (resources.displayMetrics.heightPixels * 0.48f).toInt()
