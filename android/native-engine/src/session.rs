@@ -399,7 +399,7 @@ fn advance_level_progression(
             let mut session = NativeSession::new(12, 12, rich_resources()).unwrap();
             let base_time = 1_700_000_000_u64;
             let wood_factory = session.place_building_at(
-                2, GridPoint { x: 2, y: 2 }, 0, base_time - 1,
+                2, GridPoint { x: 2, y: 2 }, 0, base_time - 10,
             ).unwrap();
             let first = session.collect_building(wood_factory, base_time).unwrap();
             assert_eq!(first.amount, 150);
@@ -452,7 +452,7 @@ fn advance_level_progression(
             let mut session = NativeSession::new(12, 12, rich_resources()).unwrap();
             let now = 1_700_000_000_u64;
             let factory = session.place_building_at(
-                2, GridPoint { x: 2, y: 2 }, 0, now - 1,
+                2, GridPoint { x: 2, y: 2 }, 0, now - 10,
             ).unwrap();
             let first = session.collect_building(factory, now).unwrap();
             assert_eq!(first.experience, 7);
@@ -557,7 +557,7 @@ fn advance_level_progression(
             let now = 1_700_000_000_u64;
             session.world.experience = 33;
             let factory = session.place_building_at(
-                2, GridPoint { x: 2, y: 2 }, 0, now - 1,
+                2, GridPoint { x: 2, y: 2 }, 0, now - 10,
             ).unwrap();
 
             let first = session.collect_building(factory, now).unwrap();
