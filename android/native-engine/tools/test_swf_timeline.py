@@ -44,7 +44,7 @@ class TimelineExtractionTests(unittest.TestCase):
     def test_reports_root_frame_count_mismatch(self):
         raw = bytearray(movie(tag(1) + tag(0)))
         # Frame count is the second UI16 after the frame RECT and frame rate.
-        struct.pack_into("<H", raw, 13, 3)
+        struct.pack_into("<H", raw, 11, 3)
         result = extract_timeline(bytes(raw))
         self.assertEqual(result["root_timeline"]["frame_count"], 1)
         self.assertEqual(result["root_timeline"]["declared_frame_count"], 3)
