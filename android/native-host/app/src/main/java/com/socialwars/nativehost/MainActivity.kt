@@ -280,45 +280,50 @@ class MainActivity : Activity() {
 
         val sourceCatalog = org.json.JSONObject(gameSession.catalogJson())
         val initialSnapshot = org.json.JSONObject(gameSession.snapshotJson())
-        val availableTrainingIds = HashSet<Long>()
-        initialSnapshot.optJSONArray("available_training_units")?.let { available ->
-            for (index in 0 until available.length()) {
-                available.optLong(index, -1L).takeIf { it > 0L }?.let(availableTrainingIds::add)
-            }
-        }
-
         val trainingItems = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
         val unitRecords = sourceCatalog.optJSONArray("units")
-        val availableUnits = if (unitRecords == null) emptyList() else {
-            (0 until unitRecords.length()).mapNotNull { index ->
-                unitRecords.optJSONObject(index)
-            }.filter { record ->
-                availableTrainingIds.contains(record.optLong("id", -1L))
-            }.sortedBy { record -> record.optString("name") }
-        }
-        availableUnits.forEach { record ->
-            val definitionId = record.optLong("id", -1L)
-            val label = record.optString("name", "وحدة $definitionId")
-            val spriteKey = record.optString("sprite_key")
-                .removePrefix("sprites/")
-                .removeSuffix(".swf")
-            val details = "ضرر ${record.optInt("damage")} • مدى ${record.optInt("attack_range")} • سكان ${record.optInt("population")}\nتكلفة: ${formatResourceCost(record.optJSONObject("cost"))}"
-            trainingItems.addView(
-                paletteButton(label, "button_popupRecruitment.png", spriteKey, details) {
-                    trainUnit(definitionId, label)
+        fun renderTrainingItems() {
+            trainingItems.removeAllViews()
+            val currentSnapshot = org.json.JSONObject(gameSession.snapshotJson())
+            val availableTrainingIds = HashSet<Long>()
+            currentSnapshot.optJSONArray("available_training_units")?.let { available ->
+                for (index in 0 until available.length()) {
+                    available.optLong(index, -1L).takeIf { it > 0L }
+                        ?.let(availableTrainingIds::add)
                 }
-            )
+            }
+            val availableUnits = if (unitRecords == null) emptyList() else {
+                (0 until unitRecords.length()).mapNotNull { index ->
+                    unitRecords.optJSONObject(index)
+                }.filter { record ->
+                    availableTrainingIds.contains(record.optLong("id", -1L))
+                }.sortedBy { record -> record.optString("name") }
+            }
+            availableUnits.forEach { record ->
+                val definitionId = record.optLong("id", -1L)
+                val label = record.optString("name", "وحدة $definitionId")
+                val spriteKey = record.optString("sprite_key")
+                    .removePrefix("sprites/")
+                    .removeSuffix(".swf")
+                val details = "سكان ${record.optInt("population")}\nتكلفة: ${formatResourceCost(record.optJSONObject("cost"))}"
+                trainingItems.addView(
+                    paletteButton(label, "button_popupRecruitment.png", spriteKey, details) {
+                        trainUnit(definitionId, label)
+                    }
+                )
+            }
+            if (availableUnits.isEmpty()) {
+                trainingItems.addView(TextView(this).apply {
+                    text = "لا توجد وحدات متاحة للتدريب؛ تحقق من المباني التدريبية"
+                    setTextColor(0xFFE8F0F7.toInt())
+                    setPadding(14, 12, 14, 12)
+                })
+            }
         }
-        if (availableUnits.isEmpty()) {
-            trainingItems.addView(TextView(this).apply {
-                text = "لا توجد وحدات متاحة للتدريب؛ تحقق من المباني التدريبية"
-                setTextColor(0xFFE8F0F7.toInt())
-                setPadding(14, 12, 14, 12)
-            })
-        }
+        renderTrainingItems()
         val trainingPalette = HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
             visibility = View.GONE
@@ -346,6 +351,8 @@ class MainActivity : Activity() {
         var buildingSearchQuery = ""
         fun renderBuildingItems(categoryFilter: Int?) {
             activeBuildingCategory = categoryFilter
+            val currentLevel = org.json.JSONObject(gameSession.snapshotJson())
+                .optInt("level", initialSnapshot.optInt("level", 1))
             buildingItems.removeAllViews()
             val visibleBuildings = storeBuildings.filter { record ->
                 val categoryMatches = categoryFilter == null
@@ -360,7 +367,7 @@ class MainActivity : Activity() {
                 val definitionId = record.optLong("id", -1L)
                 val sourceName = record.optString("name", "مبنى $definitionId")
                 val requiredLevel = record.optInt("min_level", 1)
-                val label = if (requiredLevel > initialSnapshot.optInt("level", 1)) {
+                val label = if (requiredLevel > currentLevel) {
                     "$sourceName • مستوى $requiredLevel"
                 } else {
                     sourceName
@@ -479,6 +486,14 @@ class MainActivity : Activity() {
         var openPalette = 0
         fun togglePalette(requested: Int) {
             openPalette = if (openPalette == requested) 0 else requested
+            if (openPalette == 1) {
+                renderTrainingItems()
+                trainingPalette.scrollTo(0, 0)
+            }
+            if (openPalette == 2) {
+                renderBuildingItems(activeBuildingCategory)
+                buildingItemsScroll.scrollTo(0, 0)
+            }
             trainingPalette.visibility = if (openPalette == 1) View.VISIBLE else View.GONE
             buildingPalette.visibility = if (openPalette == 2) View.VISIBLE else View.GONE
             workerPalette.visibility = if (openPalette == 3) View.VISIBLE else View.GONE
