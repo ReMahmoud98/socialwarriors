@@ -452,6 +452,20 @@ pub unsafe extern "C" fn sw_native_session_add_inventory_item(
         .map_or_else(session_error_code, |_| 0)
 }
 
+/// Consume owned inventory from a trusted in-game transaction.
+#[no_mangle]
+pub unsafe extern "C" fn sw_native_session_remove_inventory_item(
+    session: *mut SWNativeSession,
+    item_id: i64,
+    quantity: u32,
+) -> i32 {
+    if session.is_null() { return -1; }
+    // SAFETY: pointer validity is part of the C ABI contract.
+    let session = unsafe { &mut *session };
+    session.inner.remove_inventory_item(item_id, quantity)
+        .map_or_else(session_error_code, |_| 0)
+}
+
 /// Upgrade one placed building to its linked source-catalogue definition.
 #[no_mangle]
 pub unsafe extern "C" fn sw_native_session_upgrade_building(
