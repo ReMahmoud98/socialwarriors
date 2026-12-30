@@ -16,7 +16,7 @@ The starter scene is built from the preserved 1.5.4 catalogue and now includes o
 factories, market, hospital, command centre, garage, academy, hangars, turrets, bunker, nuclear
 plant, allied building, and land/air/naval units. Rust scene snapshots supply entity IDs, source
 sprite keys, coordinates, layer and footprint data; the renderer does not place sample anchors.
-The 64-source set is selected in `android/native-engine/runtime-sprites.txt`. It now also includes the original prison, mind-control laboratory, heliport, red fortress, cash wonder, harbours, parliament, space station and enemy airport, plus flamethrower, medic, engineer, mortar, additional infantry/tank generations, MegaTank, GunBot, MegaBot and truck. Each SWF has an
+The 69-source set is selected in `android/native-engine/runtime-sprites.txt`. It now also includes the original prison, mind-control laboratory, heliport, red fortress, cash wonder, harbours, parliament, space station and enemy airport and all five original wall tiers, plus flamethrower, medic, engineer, mortar, additional infantry/tank generations, MegaTank, GunBot, MegaBot and truck. Each SWF has an
 independent character-ID namespace and SHA-256 provenance. Bitmap and timeline manifests are
 loaded per source; supported DefineShape fills/curves are rasterized to bounded native textures.
 Atlas memory is capped at 12 million pixels globally, while vector rasterization is capped at
@@ -25,7 +25,7 @@ Atlas memory is capped at 12 million pixels globally, while vector rasterization
 The scrollable building/unit palettes are collapsible to preserve map space. Each option
 shows its exact corresponding original thumbnail from assets/thumbs, matched to the source SWF
 key, and uses the original building/recruitment button art. The current curated runtime includes
-64 sprite SWFs and 64 matched thumbnails, plus 42 selected UI/campaign images.
+69 sprite SWFs and 69 matched thumbnails, plus 42 selected UI/campaign images.
 
 Twenty-four original projectile/impact/environment effects are extracted separately under the fx/ namespace:
 bazooka, rifle/air bullets, tank missiles, laser, smoke, fire/electrical/blue explosions, nuclear impacts and water effects. Rust combat snapshots
@@ -77,7 +77,7 @@ This is a first playable-slice implementation, not a claim of full Social Wars p
 Production/research, placement-mode UI, full effects/audio, original profile migration, and
 physical-device validation remain open.
 
-Only the curated 64-source SWF set and 42 selected original English UI/campaign images are packaged
+Only the curated 69-source SWF set and 42 selected original English UI/campaign images are packaged
 from the much larger original asset collection. The full 862-SWF source set is about 357 MiB and is
 not copied wholesale into the APK. The broader SWF catalogue extraction task remains opt-in.
 
