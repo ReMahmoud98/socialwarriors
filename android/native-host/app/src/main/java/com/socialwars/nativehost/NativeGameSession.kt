@@ -66,6 +66,20 @@ internal class NativeGameSession private constructor(initialHandle: Long) : Auto
     }
 
     @Synchronized
+    fun trainUnit(
+        definitionId: Long,
+        x: Int,
+        y: Int,
+        owner: Int
+    ): Long {
+        val nowUnixSeconds = System.currentTimeMillis() / 1_000L
+        val result = NativeBridge.trainUnit(
+            checkedHandle(), definitionId, x, y, owner, nowUnixSeconds
+        )
+        return checkedInstanceId(result, "train unit")
+    }
+
+    @Synchronized
     fun orderMove(unitId: Long, x: Int, y: Int) {
         checkStatus(NativeBridge.orderMove(checkedHandle(), unitId, x, y), "move unit")
     }
@@ -184,6 +198,8 @@ internal class NativeGameSession private constructor(initialHandle: Long) : Auto
             -18 -> "building collection is cooling down"
             -19 -> "invalid collection timestamp"
             -20 -> "experience overflow"
+            -22 -> "المستوى الحالي لا يسمح بهذه العملية"
+            -23 -> "لا يوجد مبنى تدريب مناسب ومتاح لهذه الوحدة"
             else -> "native engine error ($status)"
         }
         throw NativeGameCommandException(operation, reason, status)
