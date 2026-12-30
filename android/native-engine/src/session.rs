@@ -106,7 +106,7 @@ struct SessionSnapshot<'a> {
     worker_production_jobs: &'a [WorkerJobStatus],
     production_options: &'a [crate::catalog::ProductionOption],
     inventory: &'a std::collections::BTreeMap<i64, u32>,
-    inventory_catalog: &'a std::collections::BTreeMap<i64, crate::catalog::InventoryItemDefinition>,
+    inventory_item_names: &'a std::collections::BTreeMap<i64, &'a str>,
     upgrade_options: &'a [UpgradeOption<'a>],
     storage: StorageSnapshot<'a>,
     items: &'a [RenderItem],
@@ -744,6 +744,24 @@ impl NativeSession {
                 })
             })
             .collect();
+        let mut relevant_inventory_item_ids: std::collections::BTreeSet<i64> =
+            self.world.inventory.keys().copied().collect();
+        for instance in self.world.buildings.values() {
+            if let Some(target_id) = self.catalog.buildings.get(&instance.definition_id)
+                .and_then(|definition| definition.upgrade_to)
+            {
+                if let Some(target) = self.catalog.buildings.get(&target_id) {
+                    relevant_inventory_item_ids.extend(
+                        target.upgrade_inventory_requirements.keys().copied()
+                    );
+                }
+            }
+        }
+        let inventory_item_names: std::collections::BTreeMap<i64, &str> =
+            relevant_inventory_item_ids.into_iter().filter_map(|item_id| {
+                self.catalog.inventory_items.get(&item_id)
+                    .map(|definition| (item_id, definition.name.as_str()))
+            }).collect();
         let upgrade_options: Vec<UpgradeOption<'_>> = self.world.buildings.values()
             .filter(|building| building.construction_complete_at == 0)
             .filter_map(|instance| {
@@ -790,7 +808,7 @@ impl NativeSession {
             worker_production_jobs: &worker_production_jobs,
             production_options: &self.catalog.production.options,
             inventory: &self.world.inventory,
-            inventory_catalog: &self.catalog.inventory_items,
+            inventory_item_names: &inventory_item_names,
             upgrade_options: &upgrade_options,
             storage: StorageSnapshot {
                 base_resource_limits: self.catalog.storage.base_resource_limits.clone(),
