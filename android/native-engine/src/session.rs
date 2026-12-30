@@ -82,6 +82,9 @@ struct UpgradeOption<'a> {
     target_cost: crate::ResourceBundle,
     required_inventory_items: &'a std::collections::BTreeMap<i64, u32>,
     unlocked: bool,
+    can_afford: bool,
+    has_required_inventory: bool,
+    worker_assigned_to_source: bool,
 }
 
 #[derive(Serialize)]
@@ -102,6 +105,7 @@ struct SessionSnapshot<'a> {
     worker_instances: &'a [WorkerStatus],
     worker_production_jobs: &'a [WorkerJobStatus],
     production_options: &'a [crate::catalog::ProductionOption],
+    inventory: &'a std::collections::BTreeMap<i64, u32>,
     upgrade_options: &'a [UpgradeOption<'a>],
     storage: StorageSnapshot<'a>,
     items: &'a [RenderItem],
@@ -135,7 +139,146 @@ impl NativeSession {
         {
             return Err(SessionError::InvalidLevelState(world.level));
         }
+        validate_worker_production_state(&world, &catalog)?;
         Ok(Self { world, catalog, last_combat_events: Vec::new() })
+    }
+
+    /// Grant catalogue inventory from a validated quest, collection, or reward transaction.
+    /// The native session does not infer rewards; callers must provide the exact source item ID.
+    pub fn add_inventory_item(&mut self, item_id: i64, quantity: u32) -> Result<(), SessionError> {
+        if item_id <= 0 || quantity == 0 {
+            return Err(SessionError::Engine(EngineError::InvalidInventoryItem));
+        }
+        let current = self.world.inventory.get(&item_id).copied().unwrap_or(0);
+        let next = current.checked_add(quantity)
+            .ok_or(SessionError::Engine(EngineError::InventoryAmountOverflow))?;
+        self.world.inventory.insert(item_id, next);
+        Ok(())
+    }
+
+    /// Upgrade a completed building along its exact source-catalogue upgrade link.
+    pub fn upgrade_building(&mut self, instance_id: u64) -> Result<i64, SessionError> {
+        self.upgrade_building_at(instance_id, current_unix_seconds())
+    }
+
+    pub fn upgrade_building_at(
+        &mut self,
+        instance_id: u64,
+        now_unix_seconds: u64,
+    ) -> Result<i64, SessionError> {
+        if now_unix_seconds == 0 {
+            return Err(SessionError::Engine(EngineError::InvalidTimestamp));
+        }
+        self.complete_due_constructions(now_unix_seconds)?;
+        let source_instance = self.world.buildings.get(&instance_id)
+            .ok_or(SessionError::Engine(EngineError::BuildingMissing))?
+            .clone();
+        if source_instance.construction_complete_at > now_unix_seconds {
+            return Err(SessionError::Engine(EngineError::BuildingUnderConstruction {
+                remaining_seconds: source_instance.construction_complete_at - now_unix_seconds,
+            }));
+        }
+        if self.world.worker_jobs.values()
+            .any(|job| job.building_instance_id == instance_id)
+        {
+            return Err(SessionError::Engine(EngineError::UpgradeUnavailable));
+        }
+        let source_definition = self.catalog.buildings.get(&source_instance.definition_id)
+            .ok_or(SessionError::BuildingDefinitionMissing)?;
+        let target_id = source_definition.upgrade_to
+            .ok_or(SessionError::Engine(EngineError::UpgradeUnavailable))?;
+        let target = self.catalog.buildings.get(&target_id)
+            .ok_or(SessionError::BuildingDefinitionMissing)?;
+        if target.min_level > self.world.level {
+            return Err(SessionError::BuildingLevelLocked {
+                required: target.min_level,
+                current: self.world.level,
+            });
+        }
+        let next_resources = self.world.resources.checked_sub(target.cost)
+            .ok_or(SessionError::Engine(EngineError::InsufficientResources))?;
+        for (item_id, required) in &target.upgrade_inventory_requirements {
+            let available = self.world.inventory.get(item_id).copied().unwrap_or(0);
+            if available < *required {
+                return Err(SessionError::Engine(EngineError::InsufficientInventoryItems));
+            }
+        }
+
+        let rotated = source_instance.rotation_quadrants % 2 == 1;
+        let (width, height) = if rotated {
+            (target.height, target.width)
+        } else {
+            (target.width, target.height)
+        };
+        let position = source_instance.position;
+        if width == 0 || height == 0 || position.x < 0 || position.y < 0
+            || position.x as u32 + width as u32 > self.world.width as u32
+            || position.y as u32 + height as u32 > self.world.height as u32
+        {
+            return Err(SessionError::Engine(EngineError::UpgradeCollision));
+        }
+        let right = position.x + width as i32;
+        let bottom = position.y + height as i32;
+        let overlaps = |other: &crate::BuildingInstance| {
+            position.x < other.position.x + other.footprint_width as i32
+                && right > other.position.x
+                && position.y < other.position.y + other.footprint_height as i32
+                && bottom > other.position.y
+        };
+        if self.world.buildings.values()
+            .filter(|other| other.instance_id != instance_id)
+            .any(overlaps)
+            || self.world.units.values().any(|unit| {
+                let in_new_footprint = |point: GridPoint| {
+                    point.x >= position.x && point.y >= position.y
+                        && point.x < right && point.y < bottom
+                };
+                in_new_footprint(unit.position)
+                    || unit.movement_target.is_some_and(in_new_footprint)
+            })
+        {
+            return Err(SessionError::Engine(EngineError::UpgradeCollision));
+        }
+
+        let construction_complete_at = if target.build_time_seconds > 0 {
+            Some(now_unix_seconds.checked_add(target.build_time_seconds)
+                .ok_or(SessionError::Engine(EngineError::TimeOverflow))?)
+        } else {
+            None
+        };
+        let mut next_world = self.world.clone();
+        next_world.resources = next_resources;
+        for (item_id, required) in &target.upgrade_inventory_requirements {
+            let remaining = next_world.inventory.get(item_id).copied().unwrap_or(0) - *required;
+            if remaining == 0 {
+                next_world.inventory.remove(item_id);
+            } else {
+                next_world.inventory.insert(*item_id, remaining);
+            }
+        }
+        let updated = next_world.buildings.get_mut(&instance_id)
+            .ok_or(SessionError::Engine(EngineError::BuildingMissing))?;
+        updated.definition_id = target.id;
+        updated.footprint_width = width;
+        updated.footprint_height = height;
+        updated.health = target.max_health;
+        updated.level = 1;
+        updated.collections_used = 0;
+        updated.last_collected_at = now_unix_seconds;
+        if let Some(completes_at) = construction_complete_at {
+            updated.construction_started_at = now_unix_seconds;
+            updated.construction_complete_at = completes_at;
+            updated.construction_xp_pending = true;
+        } else {
+            updated.construction_started_at = 0;
+            updated.construction_complete_at = 0;
+            updated.construction_xp_pending = false;
+            grant_experience(
+                &mut next_world, target.experience_reward, &self.catalog.levels,
+            )?;
+        }
+        self.world = next_world;
+        Ok(target_id)
     }
 
     /// Create a prebuilt catalogue structure for deterministic starter-world seeding.
@@ -588,11 +731,18 @@ impl NativeSession {
                     target_cost: target.cost,
                     required_inventory_items: &target.upgrade_inventory_requirements,
                     unlocked: target.min_level <= self.world.level,
+                    can_afford: self.world.resources.can_afford(target.cost),
+                    has_required_inventory: target.upgrade_inventory_requirements.iter()
+                        .all(|(item_id, required)| {
+                            self.world.inventory.get(item_id).copied().unwrap_or(0) >= *required
+                        }),
+                    worker_assigned_to_source: self.world.worker_jobs.values()
+                        .any(|job| job.building_instance_id == instance.instance_id),
                 })
             })
             .collect();
         let snapshot = SessionSnapshot {
-            schema_version: 8,
+            schema_version: 9,
             tick: self.world.tick,
             width: self.world.width,
             height: self.world.height,
@@ -610,6 +760,7 @@ impl NativeSession {
             worker_instances: &worker_instances,
             worker_production_jobs: &worker_production_jobs,
             production_options: &self.catalog.production.options,
+            inventory: &self.world.inventory,
             upgrade_options: &upgrade_options,
             storage: StorageSnapshot {
                 base_resource_limits: self.catalog.storage.base_resource_limits.clone(),
@@ -624,6 +775,58 @@ impl NativeSession {
     }
 
     pub fn tick(&self) -> u64 { self.world.tick }
+}
+
+fn validate_worker_production_state(
+    world: &World,
+    catalog: &NativeCatalog,
+) -> Result<(), SessionError> {
+    let mut jobs_per_building: std::collections::BTreeMap<u64, usize> =
+        std::collections::BTreeMap::new();
+    for (worker_id, job) in &world.worker_jobs {
+        let worker = world.units.get(worker_id)
+            .ok_or(SessionError::InvalidWorkerProductionState(*worker_id))?;
+        let worker_definition = catalog.units.get(&worker.definition_id)
+            .ok_or(SessionError::InvalidWorkerProductionState(*worker_id))?;
+        let building = world.buildings.get(&job.building_instance_id)
+            .ok_or(SessionError::InvalidWorkerProductionState(*worker_id))?;
+        let building_definition = catalog.buildings.get(&building.definition_id)
+            .ok_or(SessionError::InvalidWorkerProductionState(*worker_id))?;
+        let shift_seconds = job.completes_at.checked_sub(job.started_at);
+        let schedule_matches = catalog.production.options.iter().any(|option| {
+            Some(option.duration_seconds) == shift_seconds
+                && option.multiplier_milli == job.multiplier_milli
+        });
+        let expected_amount = building_definition.collect_amount
+            .checked_mul(job.multiplier_milli as i64)
+            .map(|amount| amount / 1_000);
+        if *worker_id != job.worker_instance_id
+            || !worker_definition.is_worker
+            || !worker_definition.is_harvester
+            || worker.owner != job.owner
+            || worker.target_building.is_some()
+            || worker.movement_target.is_some()
+            || building.construction_complete_at > job.started_at
+            || building_definition.unit_capacity == 0
+            || building_definition.collect_resource != Some(job.resource)
+            || building_definition.collect_amount <= 0
+            || expected_amount != Some(job.amount)
+            || !schedule_matches
+        {
+            return Err(SessionError::InvalidWorkerProductionState(*worker_id));
+        }
+        *jobs_per_building.entry(job.building_instance_id).or_default() += 1;
+    }
+    for (building_id, assigned) in jobs_per_building {
+        let building = world.buildings.get(&building_id)
+            .ok_or(SessionError::InvalidWorkerProductionState(0))?;
+        let definition = catalog.buildings.get(&building.definition_id)
+            .ok_or(SessionError::BuildingDefinitionMissing)?;
+        if assigned > definition.unit_capacity as usize {
+            return Err(SessionError::InvalidWorkerProductionState(0));
+        }
+    }
+    Ok(())
 }
 
 fn current_unix_seconds() -> u64 {
@@ -742,7 +945,7 @@ fn advance_level_progression(
 
             let snapshot: serde_json::Value =
                 serde_json::from_slice(&session.snapshot_json().unwrap()).unwrap();
-            assert_eq!(snapshot["schema_version"], 8);
+            assert_eq!(snapshot["schema_version"], 9);
             assert_eq!(snapshot["tick"], 1);
             assert_eq!(snapshot["items"].as_array().unwrap().len(), 2);
             assert!(building_id > 0 && unit_id > 0);
@@ -1120,6 +1323,7 @@ pub enum SessionError {
     BuildingLevelLocked { required: u16, current: u16 },
     UnitLevelLocked { required: u16, current: u16 },
     TrainingFacilityMissing(i64),
+    InvalidWorkerProductionState(u64),
 }
 
 impl std::fmt::Display for SessionError {
