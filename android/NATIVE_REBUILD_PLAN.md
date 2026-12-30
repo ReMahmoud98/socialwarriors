@@ -51,9 +51,11 @@ timeline order where no bitmap-region record exists. Unsupported shape records r
 morph shapes, advanced clip/filter behavior, and exact Flash pixel parity remain open.
 
 The Android GLES2 host loads the curated 41-source sprite pack, nine original combat-FX SWFs, 42
-original English UI/campaign images, and 41 exact source-matched building/unit thumbnails. It validates source hashes, builds per-source bitmap atlases, advances nested SWF timelines
+original English UI/campaign images, 41 exact source-matched building/unit thumbnails, and 21
+original MP3 UI/combat/music sounds. It validates source hashes, builds per-source bitmap atlases, advances nested SWF timelines
 independently, batches contiguous bitmap quads, renders supported vector shapes in display-list
-order, and plays original projectile/impact/explosion timelines at Rust combat-event positions. Memory ceilings bound atlas pixels, vector pixels, vector texture count, and bitmap-fill
+order, and plays original projectile/impact/explosion timelines at Rust combat-event positions and dispatches
+matching original MP3 hit sounds. Optional background and battle music can be switched from the UI. Memory ceilings bound atlas pixels, vector pixels, vector texture count, and bitmap-fill
 copies for ARMv7. This is still a curated subset rather than all 862 SWFs.
 
 The native Android world is now 20x20. Its starter village uses original catalogue entries for
@@ -76,7 +78,9 @@ independent memory ceilings from the building/unit atlases.
 This remains an evolving native gameplay slice, not yet full Social Wars parity. Production and
 economy timers, upgrades/research, complete mission/campaign flow, richer AI, audio, remaining
 morph/filter/font support, exact sprite registration/depth and target-device visual verification
-remain open. Ruffle remains available as a fallback.
+remain open. A first original MP3 sound pack is now wired to UI/build/train/combat actions, with
+optional background and battle music; full sound coverage and sound mixing remain open. Ruffle
+remains available as a fallback.
 
 ## Work streams
 
