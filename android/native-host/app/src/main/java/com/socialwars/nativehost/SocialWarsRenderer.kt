@@ -28,10 +28,13 @@ internal class SocialWarsRenderer(
     )
     private companion object {
         const val MAX_TIMELINE_SPRITES = 500
-        const val MAX_RUNTIME_ASSETS = 41
-        const val MAX_RUNTIME_ATLAS_PIXELS = 12_000_000L
+        const val MAX_RUNTIME_ASSETS = 50
+        const val MAX_RUNTIME_SPRITE_ATLAS_PIXELS = 10_000_000L
+        const val MAX_RUNTIME_FX_ATLAS_PIXELS = 2_000_000L
         const val MAX_RUNTIME_VECTOR_PIXELS = 2_500_000L
+        const val MAX_RUNTIME_FX_VECTOR_PIXELS = 600_000L
         const val MAX_RUNTIME_VECTOR_SHAPES = 384
+        const val MAX_RUNTIME_FX_VECTOR_SHAPES = 64
     }
     private data class RuntimeSpriteAsset(
         val source: NativeSpriteSource,
@@ -40,6 +43,13 @@ internal class SocialWarsRenderer(
         val shapesById: Map<Int, RuntimeVectorShape>,
         val timelinePlayer: NativeTimelinePlayer?,
         val startNanos: Long
+    )
+    private data class ActiveCombatEffect(
+        val spriteKey: String,
+        val worldX: Float,
+        val worldY: Float,
+        val startNanos: Long,
+        val durationNanos: Long
     )
     private data class RuntimeVectorShape(
         val textureId: Int,
@@ -90,6 +100,8 @@ internal class SocialWarsRenderer(
     private var timelineStartNanos = 0L
     private var runtimeSpriteAssets: List<RuntimeSpriteAsset> = emptyList()
     private var nativeSceneSprites: List<NativeSceneSprite> = emptyList()
+    private val activeCombatEffects = ArrayList<ActiveCombatEffect>()
+    private val processedCombatEvents = LinkedHashSet<String>()
     private var lastSessionSnapshotNanos = 0L
     private var lastSimulationTickNanos = 0L
     private var lastResourceStatus: String? = null
@@ -168,7 +180,7 @@ internal class SocialWarsRenderer(
         if (program == 0) return
         val vertices = ArrayList<Float>(16 * 16 * 6 * 6)
         val worldX = FloatArray(21 * 21)
-        val worldY = FloatArray(17 * 17)
+        val worldY = FloatArray(21 * 21)
         var pointIndex = 0
         for (x in 0..20) for (y in 0..20) {
             worldX[pointIndex] = x.toFloat()
@@ -247,6 +259,28 @@ internal class SocialWarsRenderer(
                     }
                 }
             }
+
+            val effectIterator = activeCombatEffects.iterator()
+            while (effectIterator.hasNext()) {
+                val effect = effectIterator.next()
+                val elapsed = now - effect.startNanos
+                if (elapsed < 0L || elapsed >= effect.durationNanos) {
+                    effectIterator.remove()
+                    continue
+                }
+                val asset = assetsByKey[effect.spriteKey]
+                if (asset == null) {
+                    effectIterator.remove()
+                    continue
+                }
+                val instances = asset.timelinePlayer?.frameAt(elapsed).orEmpty()
+                if (instances.isNotEmpty()) {
+                    drawTimelineBatch(
+                        instances, effect.worldX, effect.worldY,
+                        asset.textureIds, asset.regionsById, asset.shapesById
+                    )
+                }
+            }
         } else if (atlasTextures.isNotEmpty() && atlasRegions.isNotEmpty()) {
             val player = timelinePlayer
             if (player != null) {
@@ -266,6 +300,8 @@ internal class SocialWarsRenderer(
     fun replaceSession(next: NativeGameSession) {
         gameSession = next
         nativeSceneSprites = emptyList()
+        activeCombatEffects.clear()
+        processedCombatEvents.clear()
         lastResourceStatus = null
         lastSessionSnapshotNanos = 0L
         lastSimulationTickNanos = 0L
@@ -397,29 +433,107 @@ internal class SocialWarsRenderer(
                     )
                 )
             }
-            nativeSceneSprites = updated.sortedWith(
+            val orderedItems = updated.sortedWith(
                 compareBy<NativeSceneSprite> { it.worldY }.thenBy { it.layer }
             )
+            queueCombatEffects(root, orderedItems, nowNanos)
+            nativeSceneSprites = orderedItems
         } catch (_: Exception) {
             // Retain the last fully parsed snapshot; never clear the scene on partial JSON.
         }
     }
 
-    private fun loadRuntimeSpriteCatalog(): Boolean {
-        val catalog = NativeSpriteCatalog.load(context.assets) ?: return false
-        val loadedAssets = ArrayList<RuntimeSpriteAsset>()
-        var totalPixels = 0L
-        var totalVectorPixels = 0L
-        var totalVectorShapes = 0
+    private fun queueCombatEffects(
+        snapshot: org.json.JSONObject,
+        sceneItems: List<NativeSceneSprite>,
+        nowNanos: Long
+    ) {
+        val events = snapshot.optJSONArray("combat_events") ?: return
+        if (events.length() == 0) return
+        val itemsById = sceneItems.associateBy { it.instanceId }
 
-        for (source in catalog.sources.values.take(MAX_RUNTIME_ASSETS)) {
-            val remainingAtlasPixels = (MAX_RUNTIME_ATLAS_PIXELS - totalPixels).coerceAtLeast(0L)
-            if (remainingAtlasPixels == 0L) break
+        for (index in 0 until events.length()) {
+            val event = events.optJSONObject(index) ?: continue
+            val tick = event.optLong("tick", -1L)
+            val attackerId = event.optLong("attacker_id", -1L)
+            val targetId = event.optLong("target_id", -1L)
+            if (tick < 0L || attackerId <= 0L || targetId <= 0L) continue
+
+            val eventKey = "$tick:$attackerId:$targetId"
+            if (!processedCombatEvents.add(eventKey)) continue
+            while (processedCombatEvents.size > 128) {
+                val first = processedCombatEvents.firstOrNull() ?: break
+                processedCombatEvents.remove(first)
+            }
+
+            val attackerKey = itemsById[attackerId]?.spriteKey.orEmpty()
+            val destroyed = event.optBoolean("target_destroyed", false)
+            val effectKey = when {
+                attackerKey.contains("1245_reptile_gun") -> "fx/b.nuclear.swf"
+                destroyed -> "fx/b.fireExplosion.swf"
+                attackerKey.contains("1002_Red_Tank") ||
+                    attackerKey.contains("1006_red_bazooka_jeep") -> "fx/b.missile.swf"
+                attackerKey.contains("1008_bazooka") ||
+                    attackerKey.contains("1007_soldier") -> "fx/b.bazookaSmall.swf"
+                attackerKey.contains("1287_avenger_mech") -> "fx/b.blueExplosion.swf"
+                else -> "fx/p.bullet.swf"
+            }
+
+            val targetX = event.optInt("target_x", 0).toFloat()
+            val targetY = event.optInt("target_y", 0).toFloat()
+            val targetWidth = event.optInt("target_width", 1).coerceAtLeast(1).toFloat()
+            val targetHeight = event.optInt("target_height", 1).coerceAtLeast(1).toFloat()
+            val effectAsset = runtimeSpriteAssets.firstOrNull {
+                it.source.spriteKey == effectKey
+            } ?: continue
+            val duration = effectAsset.timelinePlayer?.playbackDurationNanos
+                ?: 900_000_000L
+
+            activeCombatEffects.add(
+                ActiveCombatEffect(
+                    spriteKey = effectKey,
+                    worldX = targetX + targetWidth * 0.5f,
+                    worldY = targetY + targetHeight * 0.5f,
+                    startNanos = nowNanos,
+                    durationNanos = duration
+                )
+            )
+            while (activeCombatEffects.size > 16) {
+                activeCombatEffects.removeAt(0)
+            }
+        }
+    }
+
+    private fun loadRuntimeSpriteCatalog(): Boolean {
+        val spriteCatalog = NativeSpriteCatalog.load(context.assets) ?: return false
+        val fxCatalog = NativeSpriteCatalog.load(
+            context.assets,
+            "socialwars/fx_catalog/catalog.json",
+            expectedSpritePrefix = "fx"
+        )
+        val allSources = (
+            spriteCatalog.sources.values + fxCatalog?.sources?.values.orEmpty()
+        ).take(MAX_RUNTIME_ASSETS)
+        val loadedAssets = ArrayList<RuntimeSpriteAsset>()
+        var totalSpritePixels = 0L
+        var totalFxPixels = 0L
+        var totalSpriteVectorPixels = 0L
+        var totalFxVectorPixels = 0L
+        var totalSpriteVectorShapes = 0
+        var totalFxVectorShapes = 0
+
+        for (source in allSources) {
+            val isFx = source.spriteKey.startsWith("fx/")
+            val usedAtlasPixels = if (isFx) totalFxPixels else totalSpritePixels
+            val maxAtlasPixels = if (isFx) MAX_RUNTIME_FX_ATLAS_PIXELS
+                else MAX_RUNTIME_SPRITE_ATLAS_PIXELS
+            val remainingAtlasPixels = (maxAtlasPixels - usedAtlasPixels).coerceAtLeast(0L)
+            if (remainingAtlasPixels == 0L) continue
             val atlas = NativeAssetLoader.load(
                 context.assets, source.bitmapManifestPath, remainingAtlasPixels
             ) ?: continue
             val pagePixels = atlas.pages.sumOf { it.width.toLong() * it.height.toLong() }
-            if (totalPixels + pagePixels > MAX_RUNTIME_ATLAS_PIXELS) {
+            if (usedAtlasPixels + pagePixels > maxAtlasPixels) {
                 atlas.pages.forEach { if (!it.isRecycled) it.recycle() }
                 continue
             }
@@ -471,13 +585,19 @@ internal class SocialWarsRenderer(
                 continue
             }
 
+            val usedVectorPixels = if (isFx) totalFxVectorPixels else totalSpriteVectorPixels
+            val maxVectorPixels = if (isFx) MAX_RUNTIME_FX_VECTOR_PIXELS
+                else MAX_RUNTIME_VECTOR_PIXELS
+            val usedVectorShapes = if (isFx) totalFxVectorShapes else totalSpriteVectorShapes
+            val maxVectorShapes = if (isFx) MAX_RUNTIME_FX_VECTOR_SHAPES
+                else MAX_RUNTIME_VECTOR_SHAPES
             val pendingShapes = try {
                 NativeVectorShapeLoader.load(
                     context.assets,
                     source.shapeManifestPath,
                     source.sourceSha256,
-                    (MAX_RUNTIME_VECTOR_PIXELS - totalVectorPixels).coerceAtLeast(0L),
-                    MAX_RUNTIME_VECTOR_SHAPES - totalVectorShapes,
+                    (maxVectorPixels - usedVectorPixels).coerceAtLeast(0L),
+                    maxVectorShapes - usedVectorShapes,
                     atlas.pages,
                     atlas.regions
                 )
@@ -525,8 +645,14 @@ internal class SocialWarsRenderer(
                     xmaxTwips = pendingShape.xmaxTwips,
                     ymaxTwips = pendingShape.ymaxTwips
                 )
-                totalVectorPixels += bitmapWidth.toLong() * bitmapHeight.toLong()
-                totalVectorShapes++
+                val vectorPixels = bitmapWidth.toLong() * bitmapHeight.toLong()
+                if (isFx) {
+                    totalFxVectorPixels += vectorPixels
+                    totalFxVectorShapes++
+                } else {
+                    totalSpriteVectorPixels += vectorPixels
+                    totalSpriteVectorShapes++
+                }
             }
 
             loadedAssets.add(
@@ -539,7 +665,7 @@ internal class SocialWarsRenderer(
                     startNanos = System.nanoTime()
                 )
             )
-            totalPixels += pagePixels
+            if (isFx) totalFxPixels += pagePixels else totalSpritePixels += pagePixels
         }
 
         runtimeSpriteAssets = loadedAssets
