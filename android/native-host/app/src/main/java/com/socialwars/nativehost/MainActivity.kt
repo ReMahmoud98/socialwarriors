@@ -1086,17 +1086,127 @@ class MainActivity : Activity() {
                         "الحالة: $state"
                 )
             }
-            AlertDialog.Builder(this)
-                .setTitle("ترقيات المباني")
-                .setItems(labels.toTypedArray()) { _, index ->
-                    if (!ready[index]) {
-                        status.text = "لا يمكن تنفيذ هذه الترقية؛ راجع المستوى والموارد والعناصر والعامل."
+            val density = resources.displayMetrics.density
+            fun dp(value: Int): Int = (value * density).toInt()
+            val content = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(12), dp(6), dp(12), dp(2))
+            }
+            val readyCount = ready.count { it }
+            content.addView(TextView(this).apply {
+                text = "الترقيات الجاهزة: " + readyCount + " من " + options.length()
+                textSize = 13f
+                setTextColor(0xFFE3D2A8.toInt())
+                setPadding(dp(12), dp(9), dp(12), dp(9))
+                setBackgroundColor(0xFF172838.toInt())
+            }, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ))
+
+            val cards = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(0, dp(8), 0, dp(4))
+            }
+            var dialog: AlertDialog? = null
+            labels.forEachIndexed { index, label ->
+                val lines = label.split("\n")
+                val title = lines.firstOrNull().orEmpty()
+                val state = lines.firstOrNull { it.startsWith("الحالة:") }
+                    ?.removePrefix("الحالة:")?.trim().orEmpty()
+                val details = lines.drop(1)
+                    .filterNot { it.startsWith("الحالة:") }
+                    .joinToString("\n")
+                val canUpgrade = ready[index]
+                val card = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp(12), dp(10), dp(12), dp(10))
+                    background = android.graphics.drawable.GradientDrawable().apply {
+                        shape = android.graphics.drawable.GradientDrawable.RECTANGLE
+                        cornerRadius = dp(10).toFloat()
+                        setColor(if (canUpgrade) 0xFF1B302E.toInt() else 0xFF1B2A38.toInt())
+                        setStroke(dp(1), if (canUpgrade) 0xFF36574C.toInt() else 0xFF334354.toInt())
+                    }
+                    isClickable = true
+                    isFocusable = true
+                }
+                val header = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                }
+                header.addView(TextView(this).apply {
+                    text = title
+                    textSize = 14f
+                    setTextColor(0xFFE8F0F7.toInt())
+                    setTypeface(typeface, android.graphics.Typeface.BOLD)
+                    maxLines = 2
+                }, LinearLayout.LayoutParams(
+                    0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
+                ))
+                header.addView(TextView(this).apply {
+                    text = if (canUpgrade) "جاهزة" else "غير متاحة"
+                    textSize = 10f
+                    setTextColor(if (canUpgrade) 0xFFA9D0B9.toInt() else 0xFFD1B7A5.toInt())
+                    setPadding(dp(8), dp(5), dp(8), dp(5))
+                    setBackgroundColor(if (canUpgrade) 0xFF29483D.toInt() else 0xFF403A35.toInt())
+                })
+                card.addView(header)
+                card.addView(TextView(this).apply {
+                    text = details
+                    textSize = 12f
+                    setTextColor(0xFFC4D0DB.toInt())
+                    setPadding(0, dp(8), 0, dp(7))
+                    maxLines = 5
+                })
+                card.addView(TextView(this).apply {
+                    text = if (canUpgrade) "اضغط لبدء الترقية" else state
+                    textSize = 11f
+                    setTextColor(if (canUpgrade) 0xFFA9D0B9.toInt() else 0xFFD1B7A5.toInt())
+                    gravity = Gravity.END
+                })
+                card.setOnClickListener {
+                    if (!canUpgrade) {
+                        status.text = "لا يمكن تنفيذ هذه الترقية: " + state
                     } else {
                         try {
                             val targetId = gameSession.upgradeBuilding(sourceIds[index])
-                            status.text = "بدأت ترقية المبنى إلى $targetId"
+                            status.text = "بدأت ترقية المبنى إلى " + targetId
+                            refreshWorkerStatusDisplay()
                             audio.play("construcc.mp3")
+                            dialog?.dismiss()
                         } catch (error: Exception) {
+                            status.text = error.message ?: "تعذر تنفيذ الترقية"
+                        }
+                    }
+                }
+                cards.addView(card, LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    bottomMargin = dp(8)
+                })
+            }
+
+            val scroll = ScrollView(this).apply {
+                isFillViewport = true
+                addView(cards, ScrollView.LayoutParams(
+                    ScrollView.LayoutParams.MATCH_PARENT,
+                    ScrollView.LayoutParams.WRAP_CONTENT
+                ))
+            }
+            content.addView(scroll, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                (resources.displayMetrics.heightPixels * 0.48f).toInt()
+                    .coerceAtLeast(dp(120))
+            ))
+
+            dialog = AlertDialog.Builder(this)
+                .setTitle("ترقيات المباني")
+                .setView(content)
+                .setNegativeButton("إغلاق", null)
+                .create()
+            dialog?.show()
+        } catch (error: Exception) {
                             status.text = error.message ?: "تعذر تنفيذ الترقية"
                         }
                     }
