@@ -106,10 +106,22 @@ struct UnitCatalogEntry<'a> {
 }
 
 #[derive(Serialize)]
+struct InventoryCatalogEntry<'a> {
+    id: i64,
+    name: &'a str,
+    cash_price: i64,
+    droppable: bool,
+    drop_rate: u32,
+    drops_from: u32,
+    description: &'a str,
+}
+
+#[derive(Serialize)]
 struct NativeCatalogSnapshot<'a> {
     schema_version: u32,
     buildings: Vec<BuildingCatalogEntry<'a>>,
     units: Vec<UnitCatalogEntry<'a>>,
+    inventory_items: Vec<InventoryCatalogEntry<'a>>,
 }
 
 #[derive(Serialize)]
@@ -954,10 +966,21 @@ impl NativeSession {
                 cost: definition.cost,
                 sprite_key: definition.sprite_key.as_str(),
             }).collect();
+        let inventory_items = self.catalog.inventory_items.values()
+            .map(|definition| InventoryCatalogEntry {
+                id: definition.id,
+                name: definition.name.as_str(),
+                cash_price: definition.cash_price,
+                droppable: definition.droppable,
+                drop_rate: definition.drop_rate,
+                drops_from: definition.drops_from,
+                description: definition.description.as_str(),
+            }).collect();
         serde_json::to_vec(&NativeCatalogSnapshot {
             schema_version: 1,
             buildings,
             units,
+            inventory_items,
         }).map_err(SessionError::SnapshotJson)
     }
 
@@ -1102,6 +1125,12 @@ fn advance_level_progression(
             assert_eq!(worker["name"], "Worker I");
             assert_eq!(worker["population"], 1);
             assert_eq!(worker["sprite_key"], "sprites/1001_worker_m.swf");
+
+            let inventory_items = catalog["inventory_items"].as_array().unwrap();
+            assert_eq!(inventory_items.len(), 90);
+            let wood = inventory_items.iter().find(|entry| entry["id"] == 2).unwrap();
+            assert_eq!(wood["name"], "Wood");
+            assert_eq!(wood["cash_price"], 0);
         }
 
         #[test]
