@@ -82,10 +82,25 @@ jobs:
             assets/images/en/chapters/chapter_2.jpg
             assets/images/en/chapters/chapter_3.jpg
             assets/images/en/chapters2/chapter_1.jpg
-            assets/images/en/collect_g0.jpg
-            assets/images/en/collect_o0.jpg
-            assets/images/en/collect_s0.jpg
-            assets/images/en/collect_w0.jpg
+
+            assets/images/en/res_packs/res_g_1.png
+            assets/images/en/res_packs/res_o_1.png
+            assets/images/en/res_packs/res_s_1.png
+            assets/images/en/res_packs/res_w_1.png
+            assets/images/en/quests_map/map1.jpg
+            assets/images/en/quests_map/map2.jpg
+            assets/images/en/quests_map/map3.jpg
+            assets/images/en/quests_map/map4.jpg
+            assets/images/en/quests_map/map5.jpg
+            assets/images/en/quests/quest-0.jpg
+            assets/images/en/quests/quest-1.jpg
+            assets/images/en/quests/quest-2.jpg
+            assets/images/en/quests/quest-3.jpg
+            assets/images/en/quests/quest-4.jpg
+            assets/images/en/quests/quest-5.jpg
+            assets/images/en/chapters/chapter_4.jpg
+            assets/images/en/chapters/chapter_5.jpg
+            assets/images/en/chapters/chapter_6.jpg
             assets/images/en/expansion_gold.jpg
             assets/images/en/expansion_cash.jpg
             assets/images/en/prev_magic_dragon.jpg
