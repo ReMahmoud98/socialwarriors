@@ -30,13 +30,24 @@ internal class SocialWarsRenderer(
         const val MAX_TIMELINE_SPRITES = 500
         const val MAX_RUNTIME_ASSETS = 6
         const val MAX_RUNTIME_ATLAS_PIXELS = 12_000_000L
+        const val MAX_RUNTIME_VECTOR_PIXELS = 2_500_000L
     }
     private data class RuntimeSpriteAsset(
         val source: NativeSpriteSource,
         val textureIds: IntArray,
         val regionsById: Map<Int, AtlasSpriteRegion>,
+        val shapesById: Map<Int, RuntimeVectorShape>,
         val timelinePlayer: NativeTimelinePlayer?,
         val startNanos: Long
+    )
+    private data class RuntimeVectorShape(
+        val textureId: Int,
+        val width: Int,
+        val height: Int,
+        val xminTwips: Int,
+        val yminTwips: Int,
+        val xmaxTwips: Int,
+        val ymaxTwips: Int
     )
     private data class TimelineBatchKey(
         val pageIndex: Int,
@@ -224,7 +235,7 @@ internal class SocialWarsRenderer(
                 if (instances.isNotEmpty()) {
                     drawTimelineBatch(
                         instances, item.worldX, item.worldY,
-                        asset.textureIds, asset.regionsById
+                        asset.textureIds, asset.regionsById, asset.shapesById
                     )
                 } else {
                     asset.regionsById.values.firstOrNull()?.let { region ->
@@ -397,6 +408,7 @@ internal class SocialWarsRenderer(
         val catalog = NativeSpriteCatalog.load(context.assets) ?: return false
         val loadedAssets = ArrayList<RuntimeSpriteAsset>()
         var totalPixels = 0L
+        var totalVectorPixels = 0L
 
         for (source in catalog.sources.values.take(MAX_RUNTIME_ASSETS)) {
             val atlas = NativeAssetLoader.load(context.assets, source.bitmapManifestPath) ?: continue
@@ -452,11 +464,58 @@ internal class SocialWarsRenderer(
                 continue
             }
 
+            val pendingShapes = NativeVectorShapeLoader.load(
+                context.assets,
+                source.shapeManifestPath,
+                source.sourceSha256,
+                (MAX_RUNTIME_VECTOR_PIXELS - totalVectorPixels).coerceAtLeast(0L)
+            )
+            val shapesById = LinkedHashMap<Int, RuntimeVectorShape>()
+            for (pendingShape in pendingShapes) {
+                val bitmap = pendingShape.bitmap
+                val texture = IntArray(1)
+                GLES20.glGenTextures(1, texture, 0)
+                if (texture[0] == 0) {
+                    if (!bitmap.isRecycled) bitmap.recycle()
+                    continue
+                }
+                var shapeUploaded = false
+                try {
+                    GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texture[0])
+                    GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
+                    GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
+                    GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
+                    GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
+                    android.opengl.GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, bitmap, 0)
+                    shapeUploaded = GLES20.glGetError() == GLES20.GL_NO_ERROR
+                } catch (_: Exception) {
+                    shapeUploaded = false
+                } finally {
+                    GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
+                    if (!bitmap.isRecycled) bitmap.recycle()
+                }
+                if (!shapeUploaded) {
+                    GLES20.glDeleteTextures(1, texture, 0)
+                    continue
+                }
+                shapesById[pendingShape.characterId] = RuntimeVectorShape(
+                    textureId = texture[0],
+                    width = bitmap.width,
+                    height = bitmap.height,
+                    xminTwips = pendingShape.xminTwips,
+                    yminTwips = pendingShape.yminTwips,
+                    xmaxTwips = pendingShape.xmaxTwips,
+                    ymaxTwips = pendingShape.ymaxTwips
+                )
+                totalVectorPixels += bitmap.width.toLong() * bitmap.height.toLong()
+            }
+
             loadedAssets.add(
                 RuntimeSpriteAsset(
                     source = source,
                     textureIds = textures,
                     regionsById = atlas.regions,
+                    shapesById = shapesById,
                     timelinePlayer = timeline,
                     startNanos = System.nanoTime()
                 )
@@ -498,7 +557,8 @@ internal class SocialWarsRenderer(
         worldX: Float,
         worldY: Float,
         textures: IntArray,
-        regions: Map<Int, AtlasSpriteRegion>
+        regions: Map<Int, AtlasSpriteRegion>,
+        shapes: Map<Int, RuntimeVectorShape>
     ) {
         if (instances.isEmpty() || textures.isEmpty()) return
         val anchor = project(worldX, worldY) ?: return
@@ -545,7 +605,13 @@ internal class SocialWarsRenderer(
         GLES20.glEnableVertexAttribArray(textureCoordHandle)
 
         for (instance in instances.take(MAX_TIMELINE_SPRITES)) {
-            val region = regions[instance.characterId] ?: continue
+            val region = regions[instance.characterId]
+            if (region == null) {
+                val vectorShape = shapes[instance.characterId] ?: continue
+                flushBatch()
+                drawVectorShapeInstance(instance, worldX, worldY, vectorShape)
+                continue
+            }
             if (region.pageIndex !in textures.indices) continue
             val transform = instance.colorTransform
             val key = TimelineBatchKey(
@@ -591,6 +657,55 @@ internal class SocialWarsRenderer(
         flushBatch()
         GLES20.glDisableVertexAttribArray(texturePositionHandle)
         GLES20.glDisableVertexAttribArray(textureCoordHandle)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
+        GLES20.glDisable(GLES20.GL_BLEND)
+    }
+
+
+    private fun drawVectorShapeInstance(
+        instance: TimelineBitmapInstance,
+        worldX: Float,
+        worldY: Float,
+        shape: RuntimeVectorShape
+    ) {
+        if (shape.textureId == 0) return
+        val anchor = project(worldX, worldY) ?: return
+        val scale = zoom.coerceIn(0.55f, 2.5f) * 0.42
+        val corners = arrayOf(
+            instance.transform.point(shape.xminTwips.toDouble(), shape.yminTwips.toDouble()),
+            instance.transform.point(shape.xmaxTwips.toDouble(), shape.yminTwips.toDouble()),
+            instance.transform.point(shape.xmaxTwips.toDouble(), shape.ymaxTwips.toDouble()),
+            instance.transform.point(shape.xminTwips.toDouble(), shape.ymaxTwips.toDouble())
+        )
+        val positions = corners.map { point ->
+            floatArrayOf(
+                anchor[0] + (point.first / 20.0 * scale * 2.0 / width).toFloat(),
+                anchor[1] - (point.second / 20.0 * scale * 2.0 / height).toFloat()
+            )
+        }
+        val vertices = floatBuffer(floatArrayOf(
+            positions[0][0], positions[0][1], 0f, 0f,
+            positions[3][0], positions[3][1], 0f, 1f,
+            positions[2][0], positions[2][1], 1f, 1f,
+            positions[0][0], positions[0][1], 0f, 0f,
+            positions[2][0], positions[2][1], 1f, 1f,
+            positions[1][0], positions[1][1], 1f, 0f
+        ))
+        GLES20.glUseProgram(textureProgram)
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, shape.textureId)
+        GLES20.glUniform1i(textureSamplerHandle, 0)
+        GLES20.glUniform4fv(textureColorMultiplyHandle, 1, instance.colorTransform.multiply, 0)
+        GLES20.glUniform4fv(textureColorAddHandle, 1, instance.colorTransform.add, 0)
+        GLES20.glEnable(GLES20.GL_BLEND)
+        GLES20.glBlendFunc(GLES20.GL_ONE, GLES20.GL_ONE_MINUS_SRC_ALPHA)
+        GLES20.glEnableVertexAttribArray(texturePositionHandle)
+        GLES20.glEnableVertexAttribArray(textureCoordHandle)
+        vertices.position(0)
+        GLES20.glVertexAttribPointer(texturePositionHandle, 2, GLES20.GL_FLOAT, false, 16, vertices)
+        vertices.position(2)
+        GLES20.glVertexAttribPointer(textureCoordHandle, 2, GLES20.GL_FLOAT, false, 16, vertices)
+        GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, 6)
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
         GLES20.glDisable(GLES20.GL_BLEND)
     }
