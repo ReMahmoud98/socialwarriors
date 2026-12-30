@@ -18,6 +18,7 @@ class MainActivity : Activity() {
     private lateinit var audio: NativeAudioAssets
     private lateinit var status: TextView
     private lateinit var resourcesHud: LinearLayout
+    private lateinit var experienceValueView: TextView
     private val resourceValueViews = ArrayList<TextView>(5)
     private var selectedUnitId: Long? = null
     private var nextSpawnCell = 0
@@ -115,6 +116,17 @@ class MainActivity : Activity() {
                 0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
             ))
         }
+        experienceValueView = TextView(this).apply {
+            text = "XP 0"
+            setTextColor(0xFFFFD36E.toInt())
+            textSize = 10f
+            setPadding(8, 0, 8, 0)
+            textDirection = View.TEXT_DIRECTION_LTR
+        }
+        resourcesHud.addView(experienceValueView, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        ))
         root.addView(resourcesHud, FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT,
             FrameLayout.LayoutParams.WRAP_CONTENT,
@@ -149,10 +161,11 @@ class MainActivity : Activity() {
         val amounts = Regex("\\d+").findAll(message).mapNotNull {
             it.value.toLongOrNull()
         }.toList()
-        if (amounts.size == resourceValueViews.size) {
+        if (amounts.size >= resourceValueViews.size + 1) {
             resourceValueViews.forEachIndexed { index, view ->
                 view.text = amounts[index].toString()
             }
+            experienceValueView.text = "XP ${amounts[resourceValueViews.size]}"
         }
     }
 
