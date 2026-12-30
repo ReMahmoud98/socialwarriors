@@ -20,7 +20,9 @@ class MainActivity : Activity() {
     private var restoredAtStartup = false
     private var startupSaveRejected = false
 
-    private val spawnCells = (0..11).map { it to 10 }
+    private val spawnCells = (0..11).flatMap { y ->
+        (0..11).map { x -> x to y }
+    }.asReversed()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -116,13 +118,24 @@ class MainActivity : Activity() {
             )
         )
         try {
-            // Initial local village populated from the preserved catalogue definitions.
-            session.placeBuilding(1, 1, 1)
-            session.placeBuilding(26, 4, 2)
-            session.placeBuilding(40, 9, 1)
-            session.spawnUnit(1002, 1, 8, 1)
-            selectedUnitId = session.spawnUnit(1007, 3, 8, 1)
-            session.spawnUnit(1287, 6, 8, 1)
+            // Starter village built from original 1.5.4 catalogue entries and costs.
+            session.placeBuilding(1, 1, 1)     // House I
+            session.placeBuilding(26, 4, 1)    // Command Center
+            session.placeBuilding(40, 9, 1)    // Jeep Garage I
+            session.placeBuilding(22, 1, 4)    // Turret I
+            session.placeBuilding(2, 1, 5)     // Wood Factory I
+            session.placeBuilding(3, 4, 6)     // Oil Factory I
+            session.placeBuilding(18, 8, 6)    // Market I
+            session.placeBuilding(28, 0, 8)    // Hospital
+
+            session.spawnUnit(1001, 4, 5, 1)   // Worker I
+            session.spawnUnit(1002, 6, 6, 1)   // Red Tank
+            session.spawnUnit(1006, 7, 6, 1)   // Killer Bazooka Jeep
+            selectedUnitId = session.spawnUnit(1007, 7, 5, 1) // Soldier
+            session.spawnUnit(1008, 4, 9, 1)   // Bazooka
+            session.spawnUnit(1010, 5, 9, 1)   // APC
+            session.spawnUnit(1015, 6, 9, 1)   // Aircraft
+            session.spawnUnit(1287, 7, 9, 1)   // Avenger Mech
             return session
         } catch (error: Exception) {
             session.close()
