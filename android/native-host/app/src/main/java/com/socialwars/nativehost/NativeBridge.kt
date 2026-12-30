@@ -27,6 +27,12 @@ internal object NativeBridge {
         handle: Long, definitionId: Long, x: Int, y: Int, owner: Int
     ): Long
 
+    /** Player-facing training path; checks level and the placed training facility. */
+    external fun trainUnit(
+        handle: Long, definitionId: Long, x: Int, y: Int, owner: Int,
+        nowUnixSeconds: Long
+    ): Long
+
     external fun orderMove(handle: Long, unitId: Long, x: Int, y: Int): Int
     external fun orderAttack(handle: Long, unitId: Long, targetBuildingId: Long): Int
     external fun collectBuilding(handle: Long, buildingId: Long, nowUnixSeconds: Long): LongArray?
