@@ -75,6 +75,15 @@ internal class NativeGameSession private constructor(initialHandle: Long) : Auto
     }
 
     @Synchronized
+    fun moveBuilding(instanceId: Long, x: Int, y: Int) {
+        require(instanceId > 0L) { "Building instance ID must be positive" }
+        checkStatus(
+            NativeBridge.moveBuilding(checkedHandle(), instanceId, x, y),
+            "move building"
+        )
+    }
+
+    @Synchronized
     fun spawnUnit(
         definitionId: Long,
         x: Int,
