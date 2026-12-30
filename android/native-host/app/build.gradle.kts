@@ -111,6 +111,9 @@ val extractSwfCatalog by tasks.registering(Exec::class) {
  */
 val extractRuntimeSprites by tasks.registering(Exec::class) {
     val extractor = rootProject.file("../native-engine/tools/swf_batch_extract.py")
+    val bitmapExtractor = rootProject.file("../native-engine/tools/swf_extract_bitmaps.py")
+    val timelineExtractor = rootProject.file("../native-engine/tools/swf_timeline.py")
+    val shapeExtractor = rootProject.file("../native-engine/tools/swf_extract_shapes.py")
     val includeList = rootProject.file("../native-engine/runtime-sprites.txt")
     val sourceDir = rootProject.file("../../assets/sprites")
     val outputDir = layout.buildDirectory.dir("generated/socialwars-runtime-assets/socialwars/sprite_catalog").get().asFile
@@ -123,7 +126,7 @@ val extractRuntimeSprites by tasks.registering(Exec::class) {
         "--max-source-bytes", (32 * 1024 * 1024).toString(),
         "--max-output-bytes", (96 * 1024 * 1024).toString()
     )
-    inputs.file(extractor)
+    inputs.files(extractor, bitmapExtractor, timelineExtractor, shapeExtractor)
     inputs.file(includeList)
     inputs.dir(sourceDir)
     outputs.dir(outputDir)
