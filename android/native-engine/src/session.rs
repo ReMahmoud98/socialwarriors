@@ -68,8 +68,14 @@ impl NativeSession {
     ) -> Result<u64, SessionError> {
         let definition = self.catalog.buildings.get(&definition_id)
             .ok_or(SessionError::BuildingDefinitionMissing)?;
-        self.world.place_building(definition, position, rotation_quadrants)
-            .map_err(SessionError::Engine)
+        let mut next_world = self.world.clone();
+        let instance_id = next_world.place_building(definition, position, rotation_quadrants)
+            .map_err(SessionError::Engine)?;
+        grant_experience(
+            &mut next_world, definition.experience_reward, &self.catalog.levels,
+        )?;
+        self.world = next_world;
+        Ok(instance_id)
     }
 
     pub fn place_building_at(
@@ -81,9 +87,15 @@ impl NativeSession {
     ) -> Result<u64, SessionError> {
         let definition = self.catalog.buildings.get(&definition_id)
             .ok_or(SessionError::BuildingDefinitionMissing)?;
-        self.world.place_building_at(
+        let mut next_world = self.world.clone();
+        let instance_id = next_world.place_building_at(
             definition, position, rotation_quadrants, placed_at_unix_seconds,
-        ).map_err(SessionError::Engine)
+        ).map_err(SessionError::Engine)?;
+        grant_experience(
+            &mut next_world, definition.experience_reward, &self.catalog.levels,
+        )?;
+        self.world = next_world;
+        Ok(instance_id)
     }
 
     pub fn collect_building(
@@ -113,7 +125,14 @@ impl NativeSession {
     ) -> Result<u64, SessionError> {
         let definition = self.catalog.units.get(&definition_id)
             .ok_or(SessionError::UnitDefinitionMissing)?;
-        self.world.spawn_unit(definition, position, owner).map_err(SessionError::Engine)
+        let mut next_world = self.world.clone();
+        let instance_id = next_world.spawn_unit(definition, position, owner)
+            .map_err(SessionError::Engine)?;
+        grant_experience(
+            &mut next_world, definition.experience_reward, &self.catalog.levels,
+        )?;
+        self.world = next_world;
+        Ok(instance_id)
     }
 
     pub fn order_unit_move(
@@ -173,6 +192,16 @@ impl NativeSession {
     }
 
     pub fn tick(&self) -> u64 { self.world.tick }
+}
+
+fn grant_experience(
+    world: &mut World,
+    amount: u64,
+    levels: &[LevelDefinition],
+) -> Result<(), SessionError> {
+    world.experience = world.experience.checked_add(amount)
+        .ok_or(SessionError::Engine(EngineError::ExperienceOverflow))?;
+    advance_level_progression(world, levels)
 }
 
 fn advance_level_progression(
@@ -255,7 +284,7 @@ fn advance_level_progression(
             ));
             let second = session.collect_building(wood_factory, base_time + 1).unwrap();
             assert_eq!(second.amount, 150);
-            assert_eq!(session.world.experience, 14);
+            assert_eq!(session.world.experience, 19);
 
             let stoneage_placed_at = base_time + 2;
             let stoneage = session.place_building_at(
@@ -300,7 +329,7 @@ fn advance_level_progression(
 
             let save = session.save_json().unwrap();
             let mut restored = NativeSession::from_save(&save).unwrap();
-            assert_eq!(restored.world.experience, 7);
+            assert_eq!(restored.world.experience, 12);
             assert!(matches!(
                 restored.collect_building(factory, now),
                 Err(SessionError::Engine(EngineError::CollectionCoolingDown {
@@ -309,7 +338,27 @@ fn advance_level_progression(
             ));
             let second = restored.collect_building(factory, now + 1).unwrap();
             assert_eq!(second.amount, 150);
-            assert_eq!(restored.world.experience, 14);
+            assert_eq!(restored.world.experience, 19);
+        }
+
+        #[test]
+        fn placement_and_training_award_the_original_catalogue_experience() {
+            let mut session = NativeSession::new(12, 12, rich_resources()).unwrap();
+            let house = session.place_building(1, GridPoint { x: 2, y: 2 }, 0).unwrap();
+            assert!(house > 0);
+            assert_eq!(session.world.experience, 3);
+            let soldier = session.spawn_unit(1007, GridPoint { x: 5, y: 5 }, 1).unwrap();
+            assert!(soldier > 0);
+            assert_eq!(session.world.experience, 6);
+
+            // XP is committed together with the action: a failed placement or
+            // training command must not grant experience.
+            let before_failure = session.world.experience;
+            assert!(matches!(
+                session.place_building(1, GridPoint { x: 2, y: 2 }, 0),
+                Err(SessionError::Engine(EngineError::Occupied))
+            ));
+            assert_eq!(session.world.experience, before_failure);
         }
 
         #[test]
