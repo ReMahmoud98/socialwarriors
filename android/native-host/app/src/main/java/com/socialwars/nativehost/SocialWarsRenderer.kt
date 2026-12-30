@@ -728,8 +728,16 @@ internal class SocialWarsRenderer(
                         workerRecords.optJSONObject(index)?.optInt("owner", -1) == 1
                     }
                 }
+                val assignedWorkerCount = if (workerRecords == null) 0 else {
+                    (0 until workerRecords.length()).count { index ->
+                        val worker = workerRecords.optJSONObject(index)
+                        worker?.optInt("owner", -1) == 1
+                            && worker.optBoolean("assigned", false)
+                    }
+                }
+                val availableWorkerCount = (playerWorkerCount - assignedWorkerCount).coerceAtLeast(0)
                 val workerStatus = if (playerWorkerCount > 0) {
-                    " • العمال: $playerWorkerCount"
+                    " • العمال: $availableWorkerCount متاح / $assignedWorkerCount يعمل"
                 } else {
                     ""
                 }
