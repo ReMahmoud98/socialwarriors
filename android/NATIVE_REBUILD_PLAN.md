@@ -80,8 +80,11 @@ session imports the original 100-entry level table, persists the player's level,
 cumulative experience, grants the matching source-catalogue resource reward once, and exposes
 level/next-threshold data to the Android HUD. Original `xp` rewards are imported for buildings and
 units; successful native placement, training, and resource collection award their configured XP and
-apply level rewards atomically. Legacy saves without a level derive it from existing experience
-without replaying historical rewards. Production accumulation and storage limits, construction
+apply level rewards atomically. Original per-building `trains_ids` mappings are imported and the
+native snapshot exposes the deduplicated trainable unit list from currently placed facilities; the
+Android training action rejects units without a matching facility while starter-village seeding
+remains compatible. Legacy saves without a level derive it from existing experience without
+replaying historical rewards. Production accumulation and storage limits, construction
 timers/upgrades, research, complete mission/campaign flow, richer AI, remaining morph/filter/font
 support, exact sprite registration/depth and target-device visual verification remain open. A first original MP3 sound pack is now wired to UI/build/train/combat actions, with
 optional background and battle music; full sound coverage and sound mixing remain open. Ruffle
@@ -97,9 +100,9 @@ Initial bitmap-filled vector rendering is in place. Next add morph-shape support
 and improved SWF filter/clip semantics. Preserve paths, hashes, and IDs; never merge character IDs.
 
 ### B. Simulation
-Construction/resource checks, training costs and XP, pathfinding, manual move orders, attack
-orders, footprint/range checks, deterministic tick-based combat, and source-catalogue level
-progression and level-up rewards are implemented in Rust. A persistent session now connects the catalogue and world
+Construction/resource checks, source-mapped training availability, training costs and XP,
+pathfinding, manual move orders, attack orders, footprint/range checks, deterministic tick-based
+combat, and source-catalogue level progression and level-up rewards are implemented in Rust. A persistent session now connects the catalogue and world
 state to Android through JNI. Next add production and storage queues, construction timers/upgrades,
 research, target/AI rules, remaining reward systems, campaign progression, and later authoritative
 server support for online battles.
