@@ -150,9 +150,9 @@ internal class SocialWarsSurface(
         if (mode == CommandMode.NONE) {
             queueEvent {
                 val selected = gameRenderer.selectUnitAt(x, y)
-                selectedUnitId = selected
                 gameRenderer.setSelectedUnit(selected)
                 post {
+                    selectedUnitId = selected
                     onUnitSelected?.invoke(selected)
                     if (selected != null) {
                         onCommandFeedback?.invoke("تم تحديد الوحدة #$selected")
