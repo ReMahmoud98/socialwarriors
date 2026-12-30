@@ -675,7 +675,18 @@ internal class SocialWarsRenderer(
                 } else {
                     ""
                 }
-                val status = "ذهب ${resources.optLong("gold")}  •  نقد ${resources.optLong("cash")}  •  خشب ${resources.optLong("wood")}  •  نفط ${resources.optLong("oil")}  •  فولاذ ${resources.optLong("steel")}  •  خبرة ${root.optLong("experience")}$progression$constructionStatus$collectionStatus"
+                val workerRecords = root.optJSONArray("worker_instances")
+                val playerWorkerCount = if (workerRecords == null) 0 else {
+                    (0 until workerRecords.length()).count { index ->
+                        workerRecords.optJSONObject(index)?.optInt("owner", -1) == 1
+                    }
+                }
+                val workerStatus = if (playerWorkerCount > 0) {
+                    " • العمال: $playerWorkerCount"
+                } else {
+                    ""
+                }
+                val status = "ذهب ${resources.optLong("gold")}  •  نقد ${resources.optLong("cash")}  •  خشب ${resources.optLong("wood")}  •  نفط ${resources.optLong("oil")}  •  فولاذ ${resources.optLong("steel")}  •  خبرة ${root.optLong("experience")}$progression$constructionStatus$collectionStatus$workerStatus"
                 if (status != lastResourceStatus) {
                     lastResourceStatus = status
                     onWorldStatus?.invoke(status)
