@@ -1516,7 +1516,29 @@ internal class SocialWarsRenderer(
         centerY -= (dy / tileHeight - dx / tileWidth) / (2f * zoom)
     }
 
-    fun zoomBy(factor: Float) { zoom = min(2.5f, max(0.55f, zoom * factor)) }
+    fun zoomBy(factor: Float) {
+        zoomAt(factor, width * 0.5f, height * 0.5f)
+    }
+
+    fun zoomAt(factor: Float, screenX: Float, screenY: Float) {
+        if (!factor.isFinite() || factor <= 0f ||
+            !screenX.isFinite() || !screenY.isFinite() ||
+            width <= 0 || height <= 0 || zoom <= 0f
+        ) return
+
+        val oldIsoX = (screenX - width * 0.5f) / (tileWidth * zoom * 0.5f)
+        val oldIsoY = (screenY - height * 0.5f) / (tileHeight * zoom * 0.5f)
+        val anchorWorldX = centerX + (oldIsoX + oldIsoY) * 0.5f
+        val anchorWorldY = centerY + (oldIsoY - oldIsoX) * 0.5f
+        val nextZoom = min(2.5f, max(0.55f, zoom * factor))
+        if (nextZoom == zoom) return
+
+        zoom = nextZoom
+        val newIsoX = (screenX - width * 0.5f) / (tileWidth * zoom * 0.5f)
+        val newIsoY = (screenY - height * 0.5f) / (tileHeight * zoom * 0.5f)
+        centerX = anchorWorldX - (newIsoX + newIsoY) * 0.5f
+        centerY = anchorWorldY - (newIsoY - newIsoX) * 0.5f
+    }
 
     private fun project(x: Float, y: Float): FloatArray? {
         val point = NativeBridge.project(
