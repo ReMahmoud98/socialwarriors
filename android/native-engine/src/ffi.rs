@@ -167,6 +167,12 @@ fn session_error_code(error: SessionError) -> i32 {
         SessionError::Engine(crate::EngineError::PathSearchLimit) => -8,
         SessionError::BuildingDefinitionMissing => -9,
         SessionError::UnitDefinitionMissing => -10,
+        SessionError::Engine(crate::EngineError::BuildingMissing) => -12,
+        SessionError::Engine(crate::EngineError::NothingToCollect) => -13,
+        SessionError::Engine(crate::EngineError::CollectionLimitReached) => -14,
+        SessionError::Engine(crate::EngineError::ResourceOverflow) => -15,
+        SessionError::Engine(crate::EngineError::BuildingDefinitionMismatch) => -16,
+        SessionError::Engine(crate::EngineError::CollectionCountOverflow) => -17,
         _ => -11,
     }
 }
@@ -333,6 +339,41 @@ pub unsafe extern "C" fn sw_native_session_order_attack(
     let session = unsafe { &mut *session };
     session.inner.order_unit_attack(unit_id, target_building_id)
         .map_or_else(session_error_code, |_| 0)
+}
+
+/// Collect the catalogue-defined resource reward from a placed building.
+///
+/// On success, writes the amount, resource code (1 gold, 2 cash, 3 wood, 4 oil,
+/// 5 steel), and remaining finite collections (-1 means unlimited).
+///
+/// # Safety
+/// session and all three output pointers must be valid.
+#[no_mangle]
+pub unsafe extern "C" fn sw_native_session_collect_building(
+    session: *mut SWNativeSession,
+    building_id: u64,
+    output_amount: *mut i64,
+    output_resource_code: *mut u8,
+    output_remaining: *mut i64,
+) -> i32 {
+    if session.is_null() || output_amount.is_null()
+        || output_resource_code.is_null() || output_remaining.is_null()
+    {
+        return -1;
+    }
+    // SAFETY: pointer validity is part of this function's documented C ABI contract.
+    let session = unsafe { &mut *session };
+    match session.inner.collect_building(building_id) {
+        Ok(result) => {
+            unsafe {
+                *output_amount = result.amount;
+                *output_resource_code = result.resource.ffi_code();
+                *output_remaining = result.remaining.map(i64::from).unwrap_or(-1);
+            }
+            0
+        }
+        Err(error) => session_error_code(error),
+    }
 }
 
 /// Advance one deterministic simulation tick.
