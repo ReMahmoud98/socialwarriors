@@ -73,6 +73,29 @@ jobs:
             assets/sprites/1245_reptile_gun.swf
             assets/sprites/10051_chained_assault_pack.swf
             assets/sprites/10053_chained_spider_bot.swf
+            assets/sprites/0019_prision_m.swf
+            assets/sprites/0118_laboratory_m.swf
+            assets/sprites/0122_helipuerto_m.swf
+            assets/sprites/0123_red_fortress_m.swf
+            assets/sprites/0176_maravilla_m.swf
+            assets/sprites/0203_orc_harbour.swf
+            assets/sprites/253_parliament.swf
+            assets/sprites/10007_port_1.swf
+            assets/sprites/10008_harbour.swf
+            assets/sprites/0199_space_station.swf
+            assets/sprites/0126_enemy_airport_m.swf
+            assets/sprites/1046_flamethrower_m.swf
+            assets/sprites/1050_medic_m.swf
+            assets/sprites/1051_mechanic_m.swf
+            assets/sprites/1060_mortar_m.swf
+            assets/sprites/1009_good_girl_m.swf
+            assets/sprites/1020_soldier_2_m.swf
+            assets/sprites/1021_soldier_3_m.swf
+            assets/sprites/1016_cannon_1_m.swf
+            assets/sprites/1037_megatank.swf
+            assets/sprites/1061_baby_robot_m.swf
+            assets/sprites/1062_bumblebee_m.swf
+            assets/sprites/1013_truck_1_m.swf
             assets/images/en/button_generic_openBuilding.png
             assets/images/en/button_popupRecruitment.png
             assets/images/en/button_popupDragonCenter.png
@@ -198,6 +221,29 @@ jobs:
             assets/thumbs/1245_reptile_gun.jpg
             assets/thumbs/10051_chained_assault_pack.jpg
             assets/thumbs/10053_chained_spider_bot.jpg
+            assets/thumbs/0019_prision_m.jpg
+            assets/thumbs/0118_laboratory_m.jpg
+            assets/thumbs/0122_helipuerto_m.jpg
+            assets/thumbs/0123_red_fortress_m.jpg
+            assets/thumbs/0176_maravilla_m.jpg
+            assets/thumbs/0203_orc_harbour.jpg
+            assets/thumbs/253_parliament.jpg
+            assets/thumbs/10007_port_1.jpg
+            assets/thumbs/10008_harbour.jpg
+            assets/thumbs/0199_space_station.jpg
+            assets/thumbs/0126_enemy_airport_m.jpg
+            assets/thumbs/1046_flamethrower_m.jpg
+            assets/thumbs/1050_medic_m.jpg
+            assets/thumbs/1051_mechanic_m.jpg
+            assets/thumbs/1060_mortar_m.jpg
+            assets/thumbs/1009_good_girl_m.jpg
+            assets/thumbs/1020_soldier_2_m.jpg
+            assets/thumbs/1021_soldier_3_m.jpg
+            assets/thumbs/1016_cannon_1_m.jpg
+            assets/thumbs/1037_megatank.jpg
+            assets/thumbs/1061_baby_robot_m.jpg
+            assets/thumbs/1062_bumblebee_m.jpg
+            assets/thumbs/1013_truck_1_m.jpg
             assets/images/en/expansion_gold.jpg
             assets/images/en/expansion_cash.jpg
             assets/images/en/prev_magic_dragon.jpg
