@@ -258,7 +258,7 @@ pub unsafe extern "C" fn sw_native_session_destroy(session: *mut SWNativeSession
     }
 }
 
-/// Place a catalogue building; writes its instance ID on success.
+/// Seed a prebuilt catalogue building without player XP or a construction timer.
 ///
 /// # Safety
 /// session and output_instance_id must be valid pointers.
@@ -274,7 +274,7 @@ pub unsafe extern "C" fn sw_native_session_place_building(
     if session.is_null() || output_instance_id.is_null() { return -1; }
     // SAFETY: pointer validity is part of this function's C ABI contract.
     let session = unsafe { &mut *session };
-    match session.inner.place_building(
+    match session.inner.seed_building(
         definition_id, GridPoint { x, y }, rotation_quadrants,
     ) {
         Ok(id) => {
@@ -314,7 +314,7 @@ pub unsafe extern "C" fn sw_native_session_place_building_at(
     }
 }
 
-/// Spawn a catalogue unit and charge its configured cost; writes its instance ID.
+/// Seed a pre-existing catalogue unit without player training XP; writes its instance ID.
 ///
 /// # Safety
 /// session and output_instance_id must be valid pointers.
@@ -330,7 +330,7 @@ pub unsafe extern "C" fn sw_native_session_spawn_unit(
     if session.is_null() || output_instance_id.is_null() { return -1; }
     // SAFETY: pointer validity is part of this function's C ABI contract.
     let session = unsafe { &mut *session };
-    match session.inner.spawn_unit(definition_id, GridPoint { x, y }, owner) {
+    match session.inner.seed_unit(definition_id, GridPoint { x, y }, owner) {
         Ok(id) => {
             // SAFETY: output pointer validity is part of this function's C ABI contract.
             unsafe { *output_instance_id = id; }
