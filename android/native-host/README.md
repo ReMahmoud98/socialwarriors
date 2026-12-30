@@ -99,3 +99,7 @@ gradle :app:extractSwfCatalog
 The default pass is capped at 24 source files, 32 MiB per input, and 512 MiB of
 aggregate extracted output. The generated `catalog.json` records successful,
 skipped, and failed sources, source hashes, bitmap counts, and nested-sprite counts.
+
+### Native resource collection
+
+The native host now exposes a **Collect** command. Tap the command, then tap a building footprint or its nearby rendered body. The Rust session resolves the building instance and applies only the original catalogue fields `collect`, `collect_type`, and `max_collects`. A zero `max_collects` value is treated as unlimited; positive values are enforced per placed building. Collection counters are saved, and older save payloads restore with a zero counter. Collection results return through the C ABI/JNI and refresh the resource HUD. This implements the catalogue-backed manual collection action; timed production queues, collection XP, resource storage caps and level progression are not yet implemented.
