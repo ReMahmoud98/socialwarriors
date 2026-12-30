@@ -106,6 +106,8 @@ pub struct BuildingDefinition {
     pub width: u16,
     pub height: u16,
     pub max_health: u32,
+    /// Experience granted when this building is successfully placed/completed.
+    pub experience_reward: u64,
     pub cost: ResourceBundle,
     pub sprite_key: String,
     pub collect_amount: i64,
@@ -150,6 +152,8 @@ pub struct UnitDefinition {
     pub damage: u32,
     pub attack_range: u16,
     pub move_per_tick: u16,
+    /// Experience granted when this unit is successfully trained.
+    pub experience_reward: u64,
     pub cost: ResourceBundle,
     pub sprite_key: String,
 }
@@ -720,7 +724,7 @@ mod tests {
     fn building(id: i64, width: u16, height: u16, cost: ResourceBundle) -> BuildingDefinition {
         BuildingDefinition {
             id, name: format!("building-{id}"), width, height, max_health: 100,
-            cost, sprite_key: format!("building/{id}"), collect_amount: 0,
+            experience_reward: 0, cost, sprite_key: format!("building/{id}"), collect_amount: 0,
             collect_resource: None, collect_experience: 0, activation_seconds: 0,
             max_collects: 0,
         }
@@ -729,7 +733,8 @@ mod tests {
     fn unit(id: i64, damage: u32, range: u16) -> UnitDefinition {
         UnitDefinition {
             id, name: format!("unit-{id}"), max_health: 50, damage,
-            attack_range: range, move_per_tick: 1, cost: ResourceBundle::default(), sprite_key: format!("unit/{id}"),
+            attack_range: range, move_per_tick: 1, experience_reward: 0,
+            cost: ResourceBundle::default(), sprite_key: format!("unit/{id}"),
         }
     }
 
