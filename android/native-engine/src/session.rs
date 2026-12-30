@@ -1083,6 +1083,21 @@ fn advance_level_progression(
             assert_eq!(worker["sprite_key"], "sprites/1001_worker_m.swf");
         }
 
+        #[test]
+        fn player_cannot_buy_seed_only_buildings_outside_the_original_store() {
+            let mut session = NativeSession::new(20, 20, rich_resources()).unwrap();
+            let starting_resources = session.world.resources;
+            let result = session.place_building_at(
+                26, GridPoint { x: 4, y: 4 }, 0, 1_700_000_000,
+            );
+            assert!(matches!(
+                result,
+                Err(SessionError::Engine(EngineError::BuildingNotPurchasable))
+            ));
+            assert!(session.world.buildings.is_empty());
+            assert_eq!(session.world.resources, starting_resources);
+        }
+
         fn rich_resources() -> ResourceBundle {
             ResourceBundle {
                 gold: 1_000_000,
