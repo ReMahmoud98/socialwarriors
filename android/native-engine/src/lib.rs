@@ -332,6 +332,10 @@ pub struct CombatEvent {
     pub tick: u64,
     pub attacker_id: u64,
     pub target_id: u64,
+    pub target_x: i32,
+    pub target_y: i32,
+    pub target_width: u16,
+    pub target_height: u16,
     pub damage: u32,
     pub target_destroyed: bool,
 }
@@ -352,6 +356,10 @@ pub fn resolve_attack(
         return Err(EngineError::UnitDefinitionMismatch);
     }
     let target = world.buildings.get_mut(&target_id).ok_or(EngineError::TargetMissing)?;
+    let target_x = target.position.x;
+    let target_y = target.position.y;
+    let target_width = target.footprint_width;
+    let target_height = target.footprint_height;
     let distance = distance_to_building(attacker.position, target);
     if distance > definition.attack_range as i32 { return Err(EngineError::OutOfRange); }
     target.health = target.health.saturating_sub(definition.damage);
@@ -359,6 +367,7 @@ pub fn resolve_attack(
     if destroyed { world.buildings.remove(&target_id); }
     Ok(CombatEvent {
         tick: world.tick, attacker_id: attacker.instance_id, target_id,
+        target_x, target_y, target_width, target_height,
         damage: definition.damage, target_destroyed: destroyed,
     })
 }
