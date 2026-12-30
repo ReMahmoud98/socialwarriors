@@ -731,7 +731,8 @@ internal class SocialWarsRenderer(
                 val assignedWorkerCount = if (workerRecords == null) 0 else {
                     (0 until workerRecords.length()).count { index ->
                         val worker = workerRecords.optJSONObject(index)
-                        worker?.optInt("owner", -1) == 1
+                        worker != null
+                            && worker.optInt("owner", -1) == 1
                             && worker.optBoolean("assigned", false)
                     }
                 }
@@ -752,8 +753,14 @@ internal class SocialWarsRenderer(
                         workerJobs.optJSONObject(index)?.optBoolean("ready", false) == true
                     }
                 }
+                val nearestWorkerSeconds = if (workerJobs == null) null else {
+                    (0 until workerJobs.length()).mapNotNull { index ->
+                        workerJobs.optJSONObject(index)?.optLong("remaining_seconds")
+                    }.filter { it > 0L }.minOrNull()
+                }
                 val workerJobStatus = if (runningWorkerJobs + readyWorkerJobs > 0) {
-                    " • مهام العمال: $runningWorkerJobs جارية / $readyWorkerJobs جاهزة"
+                    val nearest = nearestWorkerSeconds?.let { " • أقرب انتهاء: ${it}ث" } ?: ""
+                    " • مهام العمال: $runningWorkerJobs جارية / $readyWorkerJobs جاهزة$nearest"
                 } else {
                     ""
                 }
