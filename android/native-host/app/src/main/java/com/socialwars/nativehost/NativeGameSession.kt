@@ -327,6 +327,7 @@ internal class NativeGameSession private constructor(initialHandle: Long) : Auto
             -37 -> "لا تملك عناصر المخزون المطلوبة للترقية"
             -38 -> "هذا المبنى لا يملك ترقية متاحة"
             -39 -> "مساحة الترقية تتعارض مع مبنى أو وحدة أخرى"
+            -40 -> "هذا التعريف غير موجود في متجر البناء الأصلي"
             else -> "native engine error ($status)"
         }
         throw NativeGameCommandException(operation, reason, status)
