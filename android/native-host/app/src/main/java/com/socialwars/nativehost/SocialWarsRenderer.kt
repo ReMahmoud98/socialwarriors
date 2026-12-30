@@ -918,12 +918,12 @@ internal class SocialWarsRenderer(
         if (instances.isEmpty() || (textures.isEmpty() && shapes.isEmpty())) return
         val anchor = project(worldX, worldY) ?: return
         val scale = zoom.coerceIn(0.55f, 2.5f) * 0.42
-        val pending = ArrayList<Float>(min(instances.size, MAX_TIMELINE_SPRITES) * 24)
+        val pending = FloatGeometry(min(instances.size, MAX_TIMELINE_SPRITES) * 24)
         var pendingKey: TimelineBatchKey? = null
 
         fun flushBatch() {
             val key = pendingKey ?: return
-            if (pending.isEmpty()) {
+            if (pending.size == 0) {
                 pendingKey = null
                 return
             }
@@ -1234,6 +1234,8 @@ internal class SocialWarsRenderer(
             }
             values[size++] = value
         }
+
+        fun clear() { size = 0 }
 
         fun toFloatArray(): FloatArray = values.copyOf(size)
     }
