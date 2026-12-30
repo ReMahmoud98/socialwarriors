@@ -1130,7 +1130,9 @@ fn advance_level_progression(
             assert_eq!(inventory_items.len(), 90);
             let wood = inventory_items.iter().find(|entry| entry["id"] == 2).unwrap();
             assert_eq!(wood["name"], "Wood");
-            assert_eq!(wood["cash_price"], 0);
+            assert_eq!(wood["cash_price"], 2);
+            assert_eq!(wood["droppable"], false);
+            assert_eq!(wood["description"], "You can get this item as a gift from your friends");
         }
 
         #[test]
