@@ -156,6 +156,35 @@ val packageOriginalUiAssets by tasks.registering(Exec::class) {
 
 
 /**
+ * Extracts a small original combat-FX set into an independent fx/ namespace.
+ */
+val extractRuntimeFx by tasks.registering(Exec::class) {
+    val extractor = rootProject.file("../native-engine/tools/swf_batch_extract.py")
+    val includeList = rootProject.file("../native-engine/runtime-fx.txt")
+    val sourceDir = rootProject.file("../../assets/fx")
+    val outputDir = layout.buildDirectory.dir("generated/socialwars-runtime-assets/socialwars/fx_catalog").get().asFile
+    commandLine(
+        "python3", extractor.absolutePath,
+        "--source", sourceDir.absolutePath,
+        "--output", outputDir.absolutePath,
+        "--include-list", includeList.absolutePath,
+        "--sprite-key-prefix", "fx",
+        "--max-files", "9",
+        "--max-source-bytes", (16 * 1024 * 1024).toString(),
+        "--max-output-bytes", (32 * 1024 * 1024).toString()
+    )
+    inputs.files(
+        extractor,
+        rootProject.file("../native-engine/tools/swf_extract_bitmaps.py"),
+        rootProject.file("../native-engine/tools/swf_extract_shapes.py"),
+        rootProject.file("../native-engine/tools/swf_timeline.py")
+    )
+    inputs.file(includeList)
+    inputs.dir(sourceDir)
+    outputs.dir(outputDir)
+}
+
+/**
  * Packages thumbnails matching every selected original SWF source. These are used in
  * the native building/unit palettes and remain separate from the full historical thumb set.
  */
@@ -179,7 +208,8 @@ val packageOriginalSpriteThumbnails by tasks.registering(Exec::class) {
 tasks.named("preBuild").configure {
     dependsOn(
         buildRustNative, extractMechBitmaps, extractMechTimeline,
-        extractRuntimeSprites, packageOriginalUiAssets, packageOriginalSpriteThumbnails
+        extractRuntimeSprites, extractRuntimeFx,
+        packageOriginalUiAssets, packageOriginalSpriteThumbnails
     )
 }
 tasks.configureEach {
