@@ -41,6 +41,14 @@ struct CollectionStatus {
 }
 
 #[derive(Serialize)]
+struct WorkerStatus {
+    instance_id: u64,
+    definition_id: i64,
+    owner: u8,
+    is_harvester: bool,
+}
+
+#[derive(Serialize)]
 struct StorageSnapshot<'a> {
     base_resource_limits: crate::ResourceBundle,
     limit_per_level_silo: f64,
@@ -76,6 +84,8 @@ struct SessionSnapshot<'a> {
     unlocked_buildings: &'a [i64],
     constructing_buildings: &'a [ConstructionStatus],
     collection_status: &'a [CollectionStatus],
+    worker_instances: &'a [WorkerStatus],
+    production_options: &'a [crate::catalog::ProductionOption],
     upgrade_options: &'a [UpgradeOption<'a>],
     storage: StorageSnapshot<'a>,
     items: &'a [RenderItem],
@@ -355,6 +365,17 @@ impl NativeSession {
                     ready: remaining_seconds == 0 && remaining_collections != Some(0),
                 })
             }).collect();
+        let worker_instances: Vec<WorkerStatus> = self.world.units.values()
+            .filter_map(|unit| {
+                let definition = self.catalog.units.get(&unit.definition_id)?;
+                definition.is_worker.then_some(WorkerStatus {
+                    instance_id: unit.instance_id,
+                    definition_id: definition.id,
+                    owner: unit.owner,
+                    is_harvester: definition.is_harvester,
+                })
+            })
+            .collect();
         let items = build_render_scene(
             &self.world,
             &self.catalog.buildings,
@@ -412,7 +433,7 @@ impl NativeSession {
             })
             .collect();
         let snapshot = SessionSnapshot {
-            schema_version: 6,
+            schema_version: 7,
             tick: self.world.tick,
             width: self.world.width,
             height: self.world.height,
@@ -427,6 +448,8 @@ impl NativeSession {
             unlocked_buildings: &unlocked_buildings,
             constructing_buildings: &constructing_buildings,
             collection_status: &collection_status,
+            worker_instances: &worker_instances,
+            production_options: &self.catalog.production.options,
             upgrade_options: &upgrade_options,
             storage: StorageSnapshot {
                 base_resource_limits: self.catalog.storage.base_resource_limits.clone(),
@@ -514,7 +537,7 @@ fn advance_level_progression(
 
             let snapshot: serde_json::Value =
                 serde_json::from_slice(&session.snapshot_json().unwrap()).unwrap();
-            assert_eq!(snapshot["schema_version"], 6);
+            assert_eq!(snapshot["schema_version"], 7);
             assert_eq!(snapshot["tick"], 1);
             assert_eq!(snapshot["items"].as_array().unwrap().len(), 2);
             assert!(building_id > 0 && unit_id > 0);
