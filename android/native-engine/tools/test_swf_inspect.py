@@ -65,7 +65,7 @@ class SwfInspectorTests(unittest.TestCase):
             inspect_bytes(bytes(data))
 
     def test_rejects_cws_output_larger_than_declared_body(self) -> None:
-        body = b"\\x00" + struct.pack("<HH", 24 * 256, 1) + tag(0)
+        body = b"\x00" + struct.pack("<HH", 24 * 256, 1) + tag(0)
         header = b"CWS" + bytes([10]) + struct.pack("<I", len(body) + 7)
         with self.assertRaises(SwfError):
             inspect_bytes(header + zlib.compress(body))
