@@ -858,6 +858,16 @@ mod tests {
     use super::*;
 
     #[test]
+    fn imports_preserved_goal_presentation_without_inventing_trigger_rules() {
+        let catalog = NativeCatalog::preserved_154().unwrap();
+        assert_eq!(catalog.goals.len(), 91);
+        let first = catalog.goals.iter().find(|goal| goal.id == 2).unwrap();
+        assert_eq!(first.title, "Train another Villager");
+        assert_eq!(first.reward, 10);
+        assert!(first.description.contains("train villager"));
+    }
+
+    #[test]
     fn imports_original_building_and_unit_records() {
         let source = r#"{
           "items": [
