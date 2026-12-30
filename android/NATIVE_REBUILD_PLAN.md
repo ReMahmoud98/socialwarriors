@@ -450,3 +450,7 @@ The timeline extractor now compares the number of parsed `ShowFrame` records wit
 ### SWF line-gradient validation
 
 The DefineShape4 line-style fill parser now rejects gradient fills with zero stops, matching the validation already applied to shape fill arrays. Focal-gradient values use the bounded signed-UI16 reader so truncated payloads produce a domain-specific `ShapeError` instead of leaking a low-level struct unpack exception. Synthetic cases cover zero-stop line gradients and missing focal-point data. Tests were not run.
+
+### SWF inspector decompression limits
+
+The general SWF inspector now applies explicit compressed-input and decoded-size limits before parsing. CWS inflation is capped at the declared body size plus one byte and validates stream completion and trailing data. ZWS parsing validates the compressed payload length and dictionary size, uses bounded LZMA decompression, and checks completion/trailing data. Synthetic cases cover oversized declared output and CWS output exceeding its declared size. Tests were not run.
