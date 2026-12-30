@@ -1033,6 +1033,8 @@ fn validate_worker_production_state(
             .checked_mul(job.multiplier_milli as i64)
             .map(|amount| amount / 1_000);
         if *worker_id != job.worker_instance_id
+            || job.started_at == 0
+            || job.completes_at <= job.started_at
             || !worker_definition.is_worker
             || !worker_definition.is_harvester
             || worker.owner != job.owner
