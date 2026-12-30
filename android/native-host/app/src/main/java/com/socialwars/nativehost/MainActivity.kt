@@ -185,6 +185,10 @@ class MainActivity : Activity() {
             session.placeBuilding(61, 4, 12)     // Allies Building
             session.placeBuilding(89, 0, 12)     // Nuclear Plant
             session.placeBuilding(37, 8, 11)     // Hangar I
+            session.placeBuilding(92, 2, 7)      // Apple Tree
+            session.placeBuilding(92, 3, 7)      // Apple Tree
+            session.placeBuilding(93, 15, 3)     // Pear Tree
+            session.placeBuilding(93, 15, 4)     // Pear Tree
 
             session.spawnUnit(1001, 4, 5, 1)     // Worker I
             session.spawnUnit(1002, 6, 7, 1)     // Red Tank
