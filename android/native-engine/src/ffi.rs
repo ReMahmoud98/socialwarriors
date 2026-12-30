@@ -912,6 +912,28 @@ mod tests {
     }
 
     #[test]
+    fn exposes_source_catalog_json_through_the_c_abi() {
+        let session = sw_native_session_create(
+            12, 12, 100_000, 100_000, 100_000, 100_000, 100_000
+        );
+        assert!(!session.is_null());
+        let required = unsafe {
+            sw_native_session_catalog_json(session, std::ptr::null_mut(), 0)
+        };
+        assert!(required > 0);
+        let mut bytes = vec![0u8; required as usize];
+        let written = unsafe {
+            sw_native_session_catalog_json(session, bytes.as_mut_ptr(), bytes.len())
+        };
+        assert_eq!(written, required);
+        let catalog: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(catalog["schema_version"], 1);
+        assert!(catalog["buildings"].as_array().unwrap().len() >= 400);
+        assert!(catalog["units"].as_array().unwrap().len() >= 300);
+        unsafe { sw_native_session_destroy(session); }
+    }
+
+    #[test]
     fn rejects_null_pointers_and_invalid_camera() {
         let source = sample_camera();
         let mut output = NativeScreenPoint::default();
