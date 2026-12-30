@@ -137,6 +137,8 @@ controls, a resource HUD, and persistence. Next refine sprite registration/depth
 state mapping, original campaign/base menus, selection/placement previews, combat effects, and
 scalable native screens. No game-engine framework is introduced.
 
+The Android Activity is locked to landscape in the manifest. Mobile input now uses the platform touch-slop threshold to distinguish taps from drags, supports single-finger map panning, and combines two-finger panning with pinch zoom anchored beneath the pinch focus. The command strip is horizontally scrollable so each action keeps a usable minimum touch target on narrow phone screens. These interaction changes are source-reviewed only; physical-device ergonomics and visual parity still require device validation.
+
 ### D. Persistence and compatibility
 Define versioned native save schemas. Import legacy profile/map/catalogue data without losing
 unknown values. Keep migration reversible where practical. The level, collection, construction timestamps, completion flags, worker-production jobs, and
