@@ -22,6 +22,9 @@ internal object NativeBridge {
         placedAtUnixSeconds: Long
     ): Long
 
+    /** Relocate a placed building without resetting its timers or identity. */
+    external fun moveBuilding(handle: Long, instanceId: Long, x: Int, y: Int): Int
+
     /** Returns a positive instance ID, or a negative native status code. */
     external fun spawnUnit(
         handle: Long, definitionId: Long, x: Int, y: Int, owner: Int
