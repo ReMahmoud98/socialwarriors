@@ -339,3 +339,12 @@ remain unchanged (10M sprite-atlas pixels, 2M FX-atlas pixels, 2.5M sprite-vecto
 600K FX-vector pixels, and separate shape-count limits). This expands the set eligible for
 loading without requiring every asset to reside in GPU memory simultaneously. Asset extraction,
 Android packaging, and device rendering have not been run as part of this source update.
+
+### Building catalogue category navigation
+
+The native catalogue now imports the original six building categories and their subcategory names.
+Catalog JSON carries the source names alongside the original numeric IDs; the Android build palette
+uses them to show each building's category path and generate category filters dynamically. The
+palette can switch between all store entries and any category found in the source store data, with
+the item row reset to its start after a filter change. Cards show the original resource cost,
+footprint, and minimum level; unit cards show the source damage/range fields and population cost.
