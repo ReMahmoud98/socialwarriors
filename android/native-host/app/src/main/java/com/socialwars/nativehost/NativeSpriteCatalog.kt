@@ -9,8 +9,11 @@ internal data class NativeSpriteSource(
     val sourceSha256: String,
     val bitmapManifestPath: String,
     val timelineManifestPath: String,
+    val shapeManifestPath: String,
     val bitmapCount: Int,
-    val spriteCount: Int
+    val spriteCount: Int,
+    val shapeCount: Int,
+    val unsupportedShapeCount: Int
 )
 
 /**
@@ -67,8 +70,10 @@ internal class NativeSpriteCatalog private constructor(
 
                     val bitmapRelative = record.getString("bitmap_manifest")
                     val timelineRelative = record.getString("timeline_manifest")
+                    val shapeRelative = record.getString("shape_manifest")
                     if (!isSafeRelativePath(bitmapRelative) ||
-                        !isSafeRelativePath(timelineRelative)
+                        !isSafeRelativePath(timelineRelative) ||
+                        !isSafeRelativePath(shapeRelative)
                     ) return null
 
                     val sourceInfo = NativeSpriteSource(
@@ -77,10 +82,14 @@ internal class NativeSpriteCatalog private constructor(
                         sourceSha256 = hash,
                         bitmapManifestPath = "$parent/$bitmapRelative",
                         timelineManifestPath = "$parent/$timelineRelative",
+                        shapeManifestPath = "$parent/$shapeRelative",
                         bitmapCount = record.optInt("bitmap_count", -1),
-                        spriteCount = record.optInt("sprite_count", -1)
+                        spriteCount = record.optInt("sprite_count", -1),
+                        shapeCount = record.optInt("shape_count", -1),
+                        unsupportedShapeCount = record.optInt("shape_unsupported_count", -1)
                     )
                     if (sourceInfo.bitmapCount < 0 || sourceInfo.spriteCount < 0 ||
+                        sourceInfo.shapeCount < 0 || sourceInfo.unsupportedShapeCount < 0 ||
                         indexed.put(spriteKey, sourceInfo) != null
                     ) return null
                 }
