@@ -59,7 +59,7 @@ typedef struct SWNativeSession SWNativeSession;
  * -13 nothing to collect; -14 collection limit reached; -15 resource overflow;
  * -16 definition mismatch; -17 collection counter overflow; -18 cooldown;
  * -19 invalid timestamp; -20 experience overflow; -22 level requirement not met;
- * -23 no eligible training facility.
+ * -23 no eligible training facility; -24 building is still under construction.
  */
 SWNativeSession *sw_native_session_create(
     uint32_t width, uint32_t height,
@@ -116,7 +116,7 @@ intptr_t sw_native_session_save_json(
     const SWNativeSession *session, uint8_t *output, uintptr_t output_capacity
 );
 intptr_t sw_native_session_snapshot_json(
-    const SWNativeSession *session, uint8_t *output, uintptr_t output_capacity
+    SWNativeSession *session, uint8_t *output, uintptr_t output_capacity
 );
 
 #ifdef __cplusplus
