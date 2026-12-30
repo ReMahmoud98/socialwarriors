@@ -28,7 +28,7 @@ internal class SocialWarsRenderer(
     )
     private companion object {
         const val MAX_TIMELINE_SPRITES = 500
-        const val MAX_RUNTIME_ASSETS = 16
+        const val MAX_RUNTIME_ASSETS = 28
         const val MAX_RUNTIME_ATLAS_PIXELS = 12_000_000L
         const val MAX_RUNTIME_VECTOR_PIXELS = 2_500_000L
         const val MAX_RUNTIME_VECTOR_SHAPES = 384
@@ -413,7 +413,11 @@ internal class SocialWarsRenderer(
         var totalVectorShapes = 0
 
         for (source in catalog.sources.values.take(MAX_RUNTIME_ASSETS)) {
-            val atlas = NativeAssetLoader.load(context.assets, source.bitmapManifestPath) ?: continue
+            val remainingAtlasPixels = (MAX_RUNTIME_ATLAS_PIXELS - totalPixels).coerceAtLeast(0L)
+            if (remainingAtlasPixels == 0L) break
+            val atlas = NativeAssetLoader.load(
+                context.assets, source.bitmapManifestPath, remainingAtlasPixels
+            ) ?: continue
             val pagePixels = atlas.pages.sumOf { it.width.toLong() * it.height.toLong() }
             if (totalPixels + pagePixels > MAX_RUNTIME_ATLAS_PIXELS) {
                 atlas.pages.forEach { if (!it.isRecycled) it.recycle() }
