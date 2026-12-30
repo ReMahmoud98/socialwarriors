@@ -256,3 +256,26 @@ resource units. This rounding behavior still needs comparison against the origin
 claiming exact parity. The source silo-capacity formula is still not sufficiently established, so
 resource-cap enforcement remains open; no guessed silo formula has been shipped. Automated device
 validation, construction/production rendering polish, and broader economy parity remain pending.
+
+### Inventory and source building-upgrade milestone
+
+Native world saves now contain a backwards-compatible inventory map keyed by original catalogue
+item IDs. Inventory quantities are validated when saving and restored with older saves defaulting
+to an empty inventory. The session can grant inventory entries for trusted reward/quest results.
+
+Player building upgrades are now executable along the exact imported `upgrades_to` chain. The
+transaction checks the target level, source/target definitions, target resource costs, exact
+`inventory_ids` requirements, building footprint after rotation, map bounds, nearby buildings,
+units and reserved movement destinations. It preserves the building instance ID and placement,
+consumes the target's required resources/items atomically, applies the target definition, resets
+its collection counter, and starts the target build timer. Instant upgrades grant target XP
+immediately; timed upgrades award it only when construction completes. A building with a worker
+production assignment cannot be upgraded until that assignment is claimed or otherwise released.
+
+The session snapshot now exposes inventory quantities and separates upgrade unlock state,
+resource affordability, inventory availability, and worker-assignment conflicts. Android has a
+map-based upgrade command and the HUD shows inventory entry count and the number of currently
+actionable upgrades. The native C ABI/JNI/Kotlin layers expose both upgrade and trusted inventory
+grant operations. This is not yet a complete inventory/reward system: quests, collections, store
+rewards and mission rewards still need to authoritatively create items in the native inventory.
+No runtime tests or Android device validation were performed for this milestone.
