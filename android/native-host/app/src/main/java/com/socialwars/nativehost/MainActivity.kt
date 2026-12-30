@@ -654,8 +654,17 @@ class MainActivity : Activity() {
     private fun showInventoryDialog() {
         try {
             val snapshot = org.json.JSONObject(gameSession.snapshotJson())
+            val catalog = org.json.JSONObject(gameSession.catalogJson())
             val inventory = snapshot.optJSONObject("inventory")
             val names = snapshot.optJSONObject("inventory_item_names")
+            val definitions = HashMap<Long, org.json.JSONObject>()
+            catalog.optJSONArray("inventory_items")?.let { items ->
+                for (index in 0 until items.length()) {
+                    val definition = items.optJSONObject(index) ?: continue
+                    val id = definition.optLong("id", -1L)
+                    if (id > 0L) definitions[id] = definition
+                }
+            }
             val ids = ArrayList<Long>()
             if (inventory != null) {
                 val keys = inventory.keys()
@@ -669,7 +678,16 @@ class MainActivity : Activity() {
                     val key = itemId.toString()
                     val name = names?.optString(key)?.takeIf { it.isNotBlank() }
                         ?: "عنصر $itemId"
-                    "$name\nالكمية: ${inventory?.optInt(key, 0) ?: 0}  •  ID: $itemId"
+                    val definition = definitions[itemId]
+                    val description = definition?.optString("description")
+                        ?.takeIf { it.isNotBlank() }.orEmpty()
+                    val cashPrice = definition?.optLong("cash_price", 0L) ?: 0L
+                    buildString {
+                        append(name)
+                        append("\\nالكمية: ${inventory?.optInt(key, 0) ?: 0}  •  ID: $itemId")
+                        if (cashPrice > 0L) append("\\nالسعر الأصلي: $cashPrice نقد")
+                        if (description.isNotBlank()) append("\\n$description")
+                    }
                 }
             }
             val body = TextView(this).apply {
