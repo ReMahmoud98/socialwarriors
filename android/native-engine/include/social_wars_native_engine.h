@@ -108,6 +108,10 @@ int32_t sw_native_session_claim_worker_production(
 int32_t sw_native_session_add_inventory_item(
     SWNativeSession *session, int64_t item_id, uint32_t quantity
 );
+/* Consume owned inventory in a trusted quest, purchase, or reward transaction. */
+int32_t sw_native_session_remove_inventory_item(
+    SWNativeSession *session, int64_t item_id, uint32_t quantity
+);
 /* Execute the source-linked building upgrade and return the target catalogue ID. */
 int32_t sw_native_session_upgrade_building(
     SWNativeSession *session, uint64_t instance_id, uint64_t now_unix_seconds,
