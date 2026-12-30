@@ -1213,7 +1213,10 @@ class MainActivity : Activity() {
                     setPadding(dp(8), dp(4), dp(8), dp(8))
                 })
             } else {
-                for (index in 0 until constructionCount) {
+                for (index in (0 until constructionCount).sortedBy { constructionIndex ->
+                    constructing?.optJSONObject(constructionIndex)?.optLong("remaining_seconds")
+                        ?: Long.MAX_VALUE
+                }) {
                     val item = constructing?.optJSONObject(index) ?: continue
                     val instanceId = item.optLong("instance_id", -1L)
                     val remaining = item.optLong("remaining_seconds", 0L)
@@ -1243,7 +1246,14 @@ class MainActivity : Activity() {
                     setPadding(dp(8), dp(4), dp(8), dp(8))
                 })
             } else {
-                for (index in 0 until collectionCount) {
+                for (index in (0 until collectionCount).sortedWith(
+                    compareByDescending<Int> { collectionIndex ->
+                        collections?.optJSONObject(collectionIndex)?.optBoolean("ready", false) ?: false
+                    }.thenBy { collectionIndex ->
+                        collections?.optJSONObject(collectionIndex)?.optLong("remaining_seconds")
+                            ?: Long.MAX_VALUE
+                    }
+                )) {
                     val item = collections?.optJSONObject(index) ?: continue
                     val instanceId = item.optLong("instance_id", -1L)
                     val amount = item.optLong("amount", 0L)
