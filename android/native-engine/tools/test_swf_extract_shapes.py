@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from swf_extract_shapes import ShapeError, extract_shapes, parse_shape
+from swf_extract_shapes import (BitReader, ShapeError, extract_shapes, parse_shape,\n                                read_fill_array_from_single)
 
 
 class BitWriter:
@@ -141,6 +141,17 @@ class ShapeExtractionTests(unittest.TestCase):
     def test_rejects_undefined_fill_style_reference(self):
         with self.assertRaisesRegex(ShapeError, "undefined fill style"):
             parse_shape(triangle_shape(fill_style=2), 2)
+
+    def test_rejects_zero_stop_line_gradient(self):
+        # Linear-gradient fill type, zero matrix, and a zero-stop gradient header.
+        with self.assertRaisesRegex(ShapeError, "line gradient stop count"):
+            read_fill_array_from_single(BitReader(bytes((0x10, 0x00, 0x00))), 4)
+
+    def test_rejects_truncated_focal_gradient_value(self):
+        # Focal-gradient with one valid stop but no trailing focal-point UI16.
+        data = bytes((0x13, 0x00, 0x10, 0x00, 0x00, 0x00, 0xff, 0x00, 0x00, 0x00))
+        with self.assertRaises(ShapeError):
+            read_fill_array_from_single(BitReader(data), 4)
 
     def test_rejects_truncated_shape_header(self):
         with self.assertRaises(ShapeError):
