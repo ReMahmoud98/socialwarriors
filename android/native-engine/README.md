@@ -25,10 +25,14 @@ native model can import/export the required data safely.
 - A standard-library asset inventory tool that records hashes and SWF compression/version/frame metadata.
 - A non-executing SWF structural inspector for FWS/CWS/ZWS headers, nested sprite timelines, tag counts, and bitmap/shape/font/sound references. It indexes ActionScript tags but never runs them.
 - A bounded SWF bitmap extractor for FWS/CWS/ZWS: JPEG2/JPEG3/JPEG4 payloads, lossless format 3/4/5 images, validated JPEG dimensions, grayscale alpha PNGs, and source-hash manifests. ActionScript is never executed.
+- A bounded SWF vector-shape extractor for DefineShape/2/3/4, solid/gradient/bitmap fill metadata, line styles, twip bounds, straight edges, and quadratic curves; it emits per-source provenance manifests without executing ActionScript.
+- A bounded original UI image packager that copies an explicit allow-list of original images with SHA-256 manifests, rejecting unsafe paths, unsupported extensions, oversized files and oversized output.
 - A non-executing timeline extractor for root movies and nested sprites, including frame labels, PlaceObject2/3 character placements and transforms, color transforms, and RemoveObject2 events. PlaceObject3 filter and clip-action payloads are preserved as opaque lengths, not executed.
 - Synthetic SWF parser tests covering uncompressed and zlib files, nested sprites, malformed lengths, and invalid signatures.
 - Synthetic bitmap-extraction tests for JPEG2/JPEG3 alpha, lossless RGB, dimension limits, invalid JPEGs, provenance manifests, and bounded ZWS LZMA.
 - Synthetic timeline tests for nested sprite frames, placements, removals, labels, and malformed transforms.
+- Synthetic vector shape tests for solid fills, straight contours, quadratic curves, malformed records and source provenance.
+- Synthetic UI asset packaging tests for nested image paths, hashes and path/extension rejection.
 
 This is a domain/simulation layer, not yet a playable renderer or Android application. A small C ABI exposes the protocol version and validated isometric camera projection for a future JNI/OpenGL ES host.
 
@@ -76,10 +80,13 @@ This is a domain/simulation layer, not yet a playable renderer or Android applic
 - [x] Native validation and character-ID indexing for extracted bitmap manifests.
 - [x] Native validation and sprite-ID/frame indexing for extracted animation timelines.
 - [x] Deterministic texture-atlas region layout planning for ES2-compatible pages.
-- [ ] Complete asset inventory and SWF-to-native asset conversion pipeline (remaining: JPEG table repair, bitmap alpha compositing, clip-action execution/decoding, vector-shape conversion, fonts/audio, atlas packing).
+- [x] Initial SWF vector-shape extraction for DefineShape/2/3/4 and Android solid/gradient fill rasterization.
+- [x] Bounded original UI image package with SHA-256 provenance and Android loader.
+- [ ] Complete asset inventory and SWF-to-native asset conversion pipeline (remaining: bitmap-filled vector rendering, morph shapes, JPEG table repair, full clip/filter semantics, fonts/audio and broader atlas packing).
 - [x] Initial Android OpenGL ES 2.0 board-preview renderer and pan/pinch camera input.
 - [x] Initial original sprite-texture upload, per-source atlas pages, and root/nested timeline playback for a curated building/unit set.
-- [ ] Full catalogue-driven sprite loading, world-scene placement, atlas batching, and animation parity.
+- [x] Initial 28-source catalogue-backed runtime sprite loading, world-scene placement and ordered bitmap/vector draws.
+- [ ] Full 862-SWF catalogue coverage, exact animation-state parity, filters, fonts and audio.
 - [ ] Animation timeline, sprite atlas, and audio mixer.
 - [ ] Native HUD and base editing interface.
 - [ ] Complete construction/economy/unit/combat rules.
