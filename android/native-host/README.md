@@ -6,19 +6,21 @@ separate from the preserved Ruffle client and does not replace or delete that fa
 ## Current host slice
 
 - Landscape Android Activity with an immersive full-screen surface.
-- OpenGL ES 2.0 renderer drawing an isometric 12×12 world from the Rust session scene snapshot and curated original Social Wars sprites.
+- OpenGL ES 2.0 renderer drawing an isometric 16×16 world from Rust scene snapshots, original SWF bitmaps, and supported vector-shape textures.
 - Pan and pinch-zoom input.
 - JNI bridge for the Rust gameplay session: catalogue building placement, unit training, move/attack orders, simulation ticks, JSON snapshots, and save/restore.
 - Batched world-to-screen projection to avoid one JNI allocation per tile corner.
 - ABI targets: `armeabi-v7a` and `arm64-v8a`.
 
-The current native scene is created from the preserved 1.5.4 catalogue. It starts with a House,
-Command Center, Workshop, Red Tank, Soldier, and Avenger Mech. Rust scene snapshots supply the
-entity IDs, source sprite keys, positions, layers, and building footprints; the renderer no longer
-assigns fixed sample anchors. The six-source asset package is selected in
-`android/native-engine/runtime-sprites.txt`. Each SWF has a separate character-ID namespace and
-source hash, and each nested timeline advances on its own clock. Atlas memory is capped at
-12 million pixels across the runtime set.
+The starter scene is built from the preserved 1.5.4 catalogue and now includes original resource
+factories, market, hospital, command centre, garage, academy, hangars, turrets, bunker, nuclear
+plant, allied building, and land/air/naval units. Rust scene snapshots supply entity IDs, source
+sprite keys, coordinates, layer and footprint data; the renderer does not place sample anchors.
+The 28-source set is selected in `android/native-engine/runtime-sprites.txt`. Each SWF has an
+independent character-ID namespace and SHA-256 provenance. Bitmap and timeline manifests are
+loaded per source; supported DefineShape fills/curves are rasterized to bounded native textures.
+Atlas memory is capped at 12 million pixels globally, while vector rasterization is capped at
+2.5 million pixels and 384 shape textures.
 
 ## Toolchain
 
@@ -56,8 +58,9 @@ This is a first playable-slice implementation, not a claim of full Social Wars p
 Production/research, placement-mode UI, full effects/audio, original profile migration, and
 physical-device validation remain open.
 
-Only the curated six-source sprite set is packaged from the original asset collection. The other
-historical SWFs remain outside the host package; broader catalog extraction stays opt-in.
+Only the curated 28-source SWF set and 28 selected original English UI/campaign images are packaged
+from the much larger original asset collection. The full 862-SWF source set is about 357 MiB and is
+not copied wholesale into the APK. The broader SWF catalogue extraction task remains opt-in.
 
 ## Expanded SWF source catalog
 
