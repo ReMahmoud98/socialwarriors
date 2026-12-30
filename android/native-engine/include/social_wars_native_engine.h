@@ -89,6 +89,21 @@ int32_t sw_native_session_train_unit(
     SWNativeSession *session, int64_t definition_id, int32_t x, int32_t y,
     uint8_t owner, uint64_t now_unix_seconds, uint64_t *output_instance_id
 );
+/* Assign an eligible owned worker to a completed resource depot.
+ * option_index selects one of the imported source COLLECT_MINUTES/MULTIPLIER pairs.
+ */
+int32_t sw_native_session_assign_worker(
+    SWNativeSession *session, uint64_t worker_id, uint64_t building_id,
+    uint8_t owner, uint32_t option_index, uint64_t now_unix_seconds
+);
+/* Claim a completed worker shift; resource codes match collect_building above.
+ * A -33 result indicates the shift is still running and writes remaining seconds.
+ */
+int32_t sw_native_session_claim_worker_production(
+    SWNativeSession *session, uint64_t worker_id, uint64_t now_unix_seconds,
+    int64_t *output_amount, uint8_t *output_resource_code,
+    uint64_t *output_building_id, uint64_t *output_remaining_seconds
+);
 int32_t sw_native_session_order_move(
     SWNativeSession *session, uint64_t unit_id, int32_t x, int32_t y
 );
