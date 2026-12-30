@@ -122,6 +122,11 @@ fn validate_world(world: &World) -> Result<(), SaveError> {
             )));
         }
     }
+    if world.inventory.iter().any(|(item_id, quantity)| *item_id <= 0 || *quantity == 0) {
+        return Err(SaveError::InvalidWorld(
+            "inventory contains a non-positive item ID or quantity".to_owned()
+        ));
+    }
     if world.resources.gold < 0 || world.resources.cash < 0
         || world.resources.wood < 0 || world.resources.oil < 0 || world.resources.steel < 0
     {
