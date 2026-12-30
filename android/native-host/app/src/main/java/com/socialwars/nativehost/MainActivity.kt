@@ -41,6 +41,7 @@ class MainActivity : Activity() {
         }
     }
     private lateinit var experienceValueView: TextView
+    private lateinit var populationValueView: TextView
     private val resourceValueViews = ArrayList<TextView>(5)
     private var selectedUnitId: Long? = null
     private var nextSpawnCell = 0
@@ -150,6 +151,17 @@ class MainActivity : Activity() {
             LinearLayout.LayoutParams.WRAP_CONTENT,
             LinearLayout.LayoutParams.WRAP_CONTENT
         ))
+        populationValueView = TextView(this).apply {
+            text = "سكان 0/0"
+            setTextColor(0xFFD5E0EA.toInt())
+            textSize = 10f
+            setPadding(5, 0, 5, 0)
+            textDirection = View.TEXT_DIRECTION_LOCALE
+        }
+        resourcesHud.addView(populationValueView, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        ))
         root.addView(resourcesHud, FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT,
             FrameLayout.LayoutParams.WRAP_CONTENT,
@@ -188,6 +200,19 @@ class MainActivity : Activity() {
         if (amounts.size >= resourceValueViews.size + 1) {
             resourceValueViews.forEachIndexed { index, view ->
                 view.text = amounts[index].toString()
+            }
+            val populationMatch = Regex("السكان\\s*:\\s*(\\d+)/(\\d+)")
+                .find(message)
+            val availableMatch = Regex("متاح\\s*:\\s*(\\d+)").find(message)
+            if (populationMatch != null) {
+                val used = populationMatch.groupValues[1]
+                val capacity = populationMatch.groupValues[2]
+                val available = availableMatch?.groupValues?.getOrNull(1)
+                populationValueView.text = if (available != null) {
+                    "سكان " + used + "/" + capacity + " (+" + available + ")"
+                } else {
+                    "سكان " + used + "/" + capacity
+                }
             }
             val experience = amounts[resourceValueViews.size]
             val level = amounts.getOrNull(resourceValueViews.size + 1)
