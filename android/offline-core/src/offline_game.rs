@@ -429,7 +429,7 @@ fn apply_supported_command(
             require_args(args, 2)?;
             let goal_index = arg_usize(args, 0)?;
             let progress = parse_json_argument(&args[1])?;
-            set_goal_progress(save, goal_index, progress)
+            set_goal_progress(save, catalog, goal_index, progress)
         }
         "complete_goal" => {
             require_args(args, 1)?;
@@ -1257,9 +1257,16 @@ fn remove_store_item(
 
 fn set_goal_progress(
     save: &mut LegacySave,
+    catalog: &GameCatalog,
     goal_index: usize,
     progress: Value,
 ) -> Result<(), String> {
+    if goal_index >= catalog.goal_count() {
+        return Err(format!(
+            "goal index {goal_index} is outside the source catalogue ({} goals)",
+            catalog.goal_count()
+        ));
+    }
     let goals = private_state_mut(save)?
         .get_mut("goals")
         .and_then(Value::as_array_mut)
