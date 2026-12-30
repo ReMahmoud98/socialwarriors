@@ -24,7 +24,9 @@ internal class SocialWarsRenderer(
         val footprintWidth: Int,
         val footprintHeight: Int,
         val layer: Int,
-        val animation: String
+        val animation: String,
+        val constructionRemainingSeconds: Long? = null,
+        val constructionTotalSeconds: Long? = null
     )
     private companion object {
         const val MAX_TIMELINE_SPRITES = 500
@@ -249,25 +251,34 @@ internal class SocialWarsRenderer(
             val now = System.nanoTime()
             updateNativeSessionScene(now)
             val assetsByKey = runtimeSpriteAssetsByKey
+            val constructionGeometry = FloatGeometry(
+                nativeSceneSprites.count { it.constructionRemainingSeconds != null } * 72
+            )
             for (item in nativeSceneSprites) {
-                val asset = assetsByKey[item.spriteKey] ?: continue
-                val instances = asset.timelinePlayer
-                    ?.frameAt(now - asset.startNanos)
-                    .orEmpty()
-                if (instances.isNotEmpty()) {
-                    drawTimelineBatch(
-                        instances, item.worldX, item.worldY,
-                        asset.textureIds, asset.regionsById, asset.shapesById
-                    )
-                } else {
-                    asset.regionsById.values.firstOrNull()?.let { region ->
-                        drawAtlasSprite(
-                            region, item.worldX, item.worldY,
-                            asset.textureIds
+                val asset = assetsByKey[item.spriteKey]
+                if (asset != null) {
+                    val instances = asset.timelinePlayer
+                        ?.frameAt(now - asset.startNanos)
+                        .orEmpty()
+                    if (instances.isNotEmpty()) {
+                        drawTimelineBatch(
+                            instances, item.worldX, item.worldY,
+                            asset.textureIds, asset.regionsById, asset.shapesById
                         )
+                    } else {
+                        asset.regionsById.values.firstOrNull()?.let { region ->
+                            drawAtlasSprite(
+                                region, item.worldX, item.worldY,
+                                asset.textureIds
+                            )
+                        }
                     }
                 }
+                if (item.constructionRemainingSeconds != null) {
+                    appendConstructionProgress(constructionGeometry, item)
+                }
             }
+            drawSolidGeometry(constructionGeometry)
 
             val effectIterator = activeCombatEffects.iterator()
             while (effectIterator.hasNext()) {
@@ -659,20 +670,37 @@ internal class SocialWarsRenderer(
                     onWorldStatus?.invoke(status)
                 }
             }
+            val constructionRecords = root.optJSONArray("constructing_buildings")
+            val constructionById = HashMap<Long, Pair<Long, Long>>()
+            if (constructionRecords != null) {
+                for (index in 0 until constructionRecords.length()) {
+                    val record = constructionRecords.optJSONObject(index) ?: continue
+                    val instanceId = record.optLong("instance_id", -1L)
+                    val remaining = record.optLong("remaining_seconds", -1L)
+                    val total = record.optLong("total_seconds", -1L)
+                    if (instanceId > 0L && remaining > 0L && total > 0L) {
+                        constructionById[instanceId] = remaining to total
+                    }
+                }
+            }
             val records = root.getJSONArray("items")
             val updated = ArrayList<NativeSceneSprite>(records.length())
             for (index in 0 until records.length()) {
                 val item = records.getJSONObject(index)
+                val instanceId = item.getLong("instance_id")
+                val construction = constructionById[instanceId]
                 updated.add(
                     NativeSceneSprite(
-                        instanceId = item.getLong("instance_id"),
+                        instanceId = instanceId,
                         spriteKey = item.getString("sprite_key"),
                         worldX = item.getDouble("world_x").toFloat(),
                         worldY = item.getDouble("world_y").toFloat(),
                         footprintWidth = item.optInt("footprint_width", 1).coerceAtLeast(1),
                         footprintHeight = item.optInt("footprint_height", 1).coerceAtLeast(1),
                         layer = item.optInt("layer", 0),
-                        animation = item.optString("animation", "idle")
+                        animation = item.optString("animation", "idle"),
+                        constructionRemainingSeconds = construction?.first,
+                        constructionTotalSeconds = construction?.second
                     )
                 )
             }
@@ -1182,6 +1210,74 @@ internal class SocialWarsRenderer(
         GLES20.glDisableVertexAttribArray(texturePositionHandle)
         GLES20.glDisableVertexAttribArray(textureCoordHandle)
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
+        GLES20.glDisable(GLES20.GL_BLEND)
+    }
+
+    private fun appendConstructionProgress(
+        out: FloatGeometry,
+        item: NativeSceneSprite
+    ) {
+        val remaining = item.constructionRemainingSeconds ?: return
+        val total = item.constructionTotalSeconds ?: return
+        if (remaining <= 0L || total <= 0L) return
+        val left = project(item.worldX, item.worldY + item.footprintHeight.toFloat()) ?: return
+        val right = project(
+            item.worldX + item.footprintWidth.toFloat(),
+            item.worldY + item.footprintHeight.toFloat()
+        ) ?: return
+        val barWidth = (right[0] - left[0]) * 0.78f
+        if (barWidth <= 0.012f) return
+        val barLeft = left[0] + (right[0] - left[0] - barWidth) / 2f
+        val barBottom = min(left[1], right[1]) - 0.038f
+        val barHeight = 0.012f
+        val background = floatArrayOf(0.035f, 0.055f, 0.07f, 0.92f)
+        val progressColor = floatArrayOf(0.20f, 0.72f, 0.48f, 1f)
+        val a = floatArrayOf(barLeft, barBottom)
+        val b = floatArrayOf(barLeft + barWidth, barBottom)
+        val c = floatArrayOf(barLeft + barWidth, barBottom + barHeight)
+        val d = floatArrayOf(barLeft, barBottom + barHeight)
+        quad(out, a, b, c, d, background)
+
+        val progress = (1.0 - remaining.toDouble() / total.toDouble())
+            .toFloat().coerceIn(0f, 1f)
+        val fillWidth = barWidth * progress
+        if (fillWidth > 0.002f) {
+            val p0 = floatArrayOf(barLeft, barBottom)
+            val p1 = floatArrayOf(barLeft + fillWidth, barBottom)
+            val p2 = floatArrayOf(barLeft + fillWidth, barBottom + barHeight)
+            val p3 = floatArrayOf(barLeft, barBottom + barHeight)
+            quad(out, p0, p1, p2, p3, progressColor)
+        }
+    }
+
+    private fun drawSolidGeometry(geometry: FloatGeometry) {
+        if (geometry.size == 0) return
+        val packed = geometry.toFloatArray()
+        val positions = FloatArray(packed.size / 6 * 2)
+        val colors = FloatArray(packed.size / 6 * 4)
+        var positionIndex = 0
+        var colorIndex = 0
+        var index = 0
+        while (index < packed.size) {
+            positions[positionIndex++] = packed[index++]
+            positions[positionIndex++] = packed[index++]
+            colors[colorIndex++] = packed[index++]
+            colors[colorIndex++] = packed[index++]
+            colors[colorIndex++] = packed[index++]
+            colors[colorIndex++] = packed[index++]
+        }
+        val positionBuffer = floatBuffer(positions)
+        val colorBuffer = floatBuffer(colors)
+        GLES20.glUseProgram(program)
+        GLES20.glEnableVertexAttribArray(positionHandle)
+        GLES20.glEnableVertexAttribArray(colorHandle)
+        GLES20.glVertexAttribPointer(positionHandle, 2, GLES20.GL_FLOAT, false, 0, positionBuffer)
+        GLES20.glVertexAttribPointer(colorHandle, 4, GLES20.GL_FLOAT, false, 0, colorBuffer)
+        GLES20.glEnable(GLES20.GL_BLEND)
+        GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
+        GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, positions.size / 2)
+        GLES20.glDisableVertexAttribArray(positionHandle)
+        GLES20.glDisableVertexAttribArray(colorHandle)
         GLES20.glDisable(GLES20.GL_BLEND)
     }
 
