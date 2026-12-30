@@ -5,6 +5,14 @@ use crate::{BuildingDefinition, ResourceBundle, ResourceKind, UnitDefinition};
 use serde_json::Value;
 use std::collections::BTreeMap;
 
+#[derive(Clone, Debug, Default)]
+pub struct StorageConfig {
+    pub base_resource_limits: ResourceBundle,
+    pub limit_per_level_silo: f64,
+    /// Original resource-code to catalogue building-ID mapping.
+    pub depot_limits: BTreeMap<String, Vec<i64>>,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LevelDefinition {
     /// Original catalogue level number, starting at one.
@@ -21,6 +29,7 @@ pub struct NativeCatalog {
     pub buildings: BTreeMap<i64, BuildingDefinition>,
     pub units: BTreeMap<i64, UnitDefinition>,
     pub levels: Vec<LevelDefinition>,
+    pub storage: StorageConfig,
 }
 
 impl NativeCatalog {
@@ -61,6 +70,7 @@ impl NativeCatalog {
             .ok_or(CatalogError::MissingItems)?;
         let mut catalog = Self::default();
         catalog.levels = parse_levels(root.get("levels"))?;
+        catalog.storage = parse_storage_config(root.get("globals"))?;
 
         for (index, item) in items.iter().enumerate() {
             let kind = item.get("type").and_then(Value::as_str).unwrap_or_default();
@@ -139,11 +149,16 @@ impl NativeCatalog {
                 let upgrade_to = parse_upgrade_target(item.get("upgrades_to"), index)?;
                 let upgrade_inventory_requirements =
                     parse_inventory_requirements(item.get("inventory_ids"), index)?;
+                let properties = parse_properties(item.get("properties"), index)?;
+                let population = non_negative_u64(item.get("population")).unwrap_or(0);
+                let unit_capacity = non_negative_u32(item.get("unit_capacity")).unwrap_or(0);
+                let is_silo = properties.get("silo").and_then(number).is_some_and(|value| value > 0);
+                let is_depot = properties.get("depot").and_then(number).is_some_and(|value| value > 0);
                 let definition = BuildingDefinition {
                     id, name, width, height, max_health: health, min_level,
                     build_time_seconds, experience_reward, trains_unit_ids, upgrade_to,
-                    upgrade_inventory_requirements, cost, sprite_key,
-                    collect_amount, collect_resource, collect_experience,
+                    upgrade_inventory_requirements, population, unit_capacity, is_silo, is_depot,
+                    cost, sprite_key, collect_amount, collect_resource, collect_experience,
                     activation_seconds, max_collects,
                 };
                 if catalog.buildings.insert(id, definition).is_some() {
@@ -215,6 +230,95 @@ fn parse_training_ids(value: Option<&Value>, index: usize) -> Result<Vec<i64>, C
         }
     }
     Ok(ids)
+}
+
+fn parse_properties(value: Option<&Value>, index: usize) -> Result<Value, CatalogError> {
+    let Some(value) = value else { return Ok(Value::Object(Default::default())) };
+    let Some(encoded) = value.as_str() else {
+        if value.is_null() { return Ok(Value::Object(Default::default())) }
+        return Err(CatalogError::InvalidProperties {
+            index, reason: "properties must be a JSON object string".to_owned(),
+        });
+    };
+    if encoded.trim().is_empty() || encoded.trim() == "null" {
+        return Ok(Value::Object(Default::default()));
+    }
+    let parsed: Value = serde_json::from_str(encoded).map_err(|error| {
+        CatalogError::InvalidProperties {
+            index, reason: format!("invalid properties JSON: {error}"),
+        }
+    })?;
+    if !parsed.is_object() {
+        return Err(CatalogError::InvalidProperties {
+            index, reason: "properties must decode to an object".to_owned(),
+        });
+    }
+    Ok(parsed)
+}
+
+fn non_negative_u64(value: Option<&Value>) -> Option<u64> {
+    number(value).and_then(|value| u64::try_from(value).ok())
+}
+
+fn non_negative_u32(value: Option<&Value>) -> Option<u32> {
+    number(value).and_then(|value| u32::try_from(value).ok())
+}
+
+fn parse_storage_config(globals: Option<&Value>) -> Result<StorageConfig, CatalogError> {
+    let Some(globals) = globals else { return Ok(StorageConfig::default()) };
+    let base = globals.get("BASE_RESOURCE_LIMITS").unwrap_or(&Value::Null);
+    let base_resource_limits = ResourceBundle {
+        gold: number(base.get("g")).unwrap_or(0),
+        cash: number(base.get("c")).unwrap_or(0),
+        wood: number(base.get("w")).unwrap_or(0),
+        oil: number(base.get("o")).unwrap_or(0),
+        steel: number(base.get("s")).unwrap_or(0),
+    };
+
+    let limit_value = globals.get("LIMIT_PER_LEVEL_SILO")
+        .and_then(|value| value.as_f64().or_else(|| value.as_str()?.parse::<f64>().ok()))
+        .unwrap_or(0.0);
+    if !limit_value.is_finite() || !(0.0..=1.0).contains(&limit_value) {
+        return Err(CatalogError::InvalidStorageConfig(
+            "LIMIT_PER_LEVEL_SILO must be between zero and one".to_owned()
+        ));
+    }
+
+    let mut depot_limits = BTreeMap::new();
+    if let Some(encoded) = globals.get("DEPOT_LIMITS").and_then(Value::as_str) {
+        let normalized = encoded.trim().strip_suffix(';').unwrap_or(encoded.trim());
+        if !normalized.is_empty() {
+            let parsed: Value = serde_json::from_str(normalized).map_err(|error| {
+                CatalogError::InvalidStorageConfig(format!("invalid DEPOT_LIMITS JSON: {error}"))
+            })?;
+            let object = parsed.as_object().ok_or_else(|| {
+                CatalogError::InvalidStorageConfig("DEPOT_LIMITS must be an object".to_owned())
+            })?;
+            for (resource, values) in object {
+                let entries = values.as_array().ok_or_else(|| {
+                    CatalogError::InvalidStorageConfig(format!(
+                        "DEPOT_LIMITS entry '{resource}' must be an array"
+                    ))
+                })?;
+                let mut ids = Vec::with_capacity(entries.len());
+                for value in entries {
+                    let id = number(Some(value)).filter(|value| *value > 0).ok_or_else(|| {
+                        CatalogError::InvalidStorageConfig(format!(
+                            "DEPOT_LIMITS entry '{resource}' contains an invalid building ID"
+                        ))
+                    })?;
+                    ids.push(id);
+                }
+                depot_limits.insert(resource.clone(), ids);
+            }
+        }
+    }
+
+    Ok(StorageConfig {
+        base_resource_limits,
+        limit_per_level_silo: limit_value,
+        depot_limits,
+    })
 }
 
 fn parse_upgrade_target(value: Option<&Value>, index: usize) -> Result<Option<i64>, CatalogError> {
@@ -391,6 +495,8 @@ pub enum CatalogError {
     InvalidMinimumLevel { index: usize, reason: String },
     InvalidBuildTime { index: usize, reason: String },
     InvalidUpgrade { index: usize, reason: String },
+    InvalidProperties { index: usize, reason: String },
+    InvalidStorageConfig(String),
     UnknownUpgradeTarget { building_id: i64, target_id: i64 },
     UnknownTrainingUnit { building_id: i64, unit_id: i64 },
     InvalidLevels(String),
@@ -456,6 +562,14 @@ mod tests {
         assert_eq!(catalog.buildings.get(&18).unwrap().upgrade_to, Some(90));
         assert_eq!(catalog.buildings.get(&90).unwrap().upgrade_inventory_requirements,
             [(1, 2), (16, 1), (38, 1)].into_iter().collect());
+        assert!(catalog.buildings.get(&932).unwrap().is_silo);
+        assert_eq!(catalog.buildings.get(&932).unwrap().population, 20_000);
+        assert_eq!(catalog.buildings.get(&941).unwrap().population, 25_000);
+        assert_eq!(catalog.buildings.get(&942).unwrap().population, 30_000);
+        assert!(catalog.buildings.get(&2).unwrap().is_depot);
+        assert_eq!(catalog.storage.base_resource_limits.wood, 20_000);
+        assert_eq!(catalog.storage.limit_per_level_silo, 0.2);
+        assert_eq!(catalog.storage.depot_limits["w"], vec![1, 5, 15, 25]);
         assert_eq!(catalog.buildings.get(&6).unwrap().build_time_seconds, 1800);
         let soldier = catalog.units.get(&1007).unwrap();
         assert_eq!(soldier.experience_reward, 3);
