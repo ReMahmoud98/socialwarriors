@@ -5,6 +5,7 @@ import android.os.Bundle
 import android.view.Gravity
 import android.view.View
 import android.widget.Button
+import android.widget.ImageView
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -14,7 +15,8 @@ class MainActivity : Activity() {
     private lateinit var surface: SocialWarsSurface
     private lateinit var gameSession: NativeGameSession
     private lateinit var status: TextView
-    private lateinit var resourcesHud: TextView
+    private lateinit var resourcesHud: LinearLayout
+    private val resourceValueViews = ArrayList<TextView>(5)
     private var selectedUnitId: Long? = null
     private var nextSpawnCell = 0
     private var restoredAtStartup = false
@@ -55,14 +57,50 @@ class MainActivity : Activity() {
             FrameLayout.LayoutParams.WRAP_CONTENT,
             Gravity.TOP or Gravity.START
         ))
-        resourcesHud = TextView(this).apply {
-            text = "..."
-            setTextColor(0xFFE8F0F7.toInt())
-            textSize = 11f
-            setPadding(14, 12, 14, 12)
-            setBackgroundColor(0xCC0B1724.toInt())
-            textDirection = View.TEXT_DIRECTION_RTL
+        resourcesHud = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
+            setPadding(8, 5, 8, 5)
+            setBackgroundColor(0xCC0B1724.toInt())
+        }
+        val resourceArtwork = listOf(
+            "ذهب" to "expansion_gold.jpg",
+            "نقد" to "expansion_cash.jpg",
+            "خشب" to "collect_w0.jpg",
+            "نفط" to "collect_o0.jpg",
+            "فولاذ" to "collect_s0.jpg"
+        )
+        resourceArtwork.forEach { (label, assetPath) ->
+            val item = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER
+                setPadding(5, 2, 5, 2)
+                contentDescription = label
+            }
+            val image = ImageView(this).apply {
+                NativeUiAssets.drawable(this@MainActivity, assetPath)?.let { setImageDrawable(it) }
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                contentDescription = label
+            }
+            item.addView(image, LinearLayout.LayoutParams(
+                (22 * resources.displayMetrics.density).toInt(),
+                (22 * resources.displayMetrics.density).toInt()
+            ))
+            val value = TextView(this).apply {
+                text = "0"
+                setTextColor(0xFFFFE6A6.toInt())
+                textSize = 10f
+                setPadding(3, 0, 3, 0)
+                textDirection = View.TEXT_DIRECTION_LTR
+            }
+            resourceValueViews.add(value)
+            item.addView(value, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ))
+            resourcesHud.addView(item, LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
+            ))
         }
         root.addView(resourcesHud, FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT,
@@ -77,13 +115,24 @@ class MainActivity : Activity() {
             status.text = "تعذر قراءة الحفظ السابق؛ تم إنشاء عالم جديد"
         }
         surface.onCommandFeedback = { message -> status.text = message }
-        surface.onWorldStatus = { message -> resourcesHud.text = message }
+        surface.onWorldStatus = { message -> updateResourceHud(message) }
         root.addView(buildControls(), FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT,
             FrameLayout.LayoutParams.WRAP_CONTENT,
             Gravity.BOTTOM
         ))
         setContentView(root)
+    }
+
+    private fun updateResourceHud(message: String) {
+        val amounts = Regex("\\d+").findAll(message).mapNotNull {
+            it.value.toLongOrNull()
+        }.toList()
+        if (amounts.size == resourceValueViews.size) {
+            resourceValueViews.forEachIndexed { index, view ->
+                view.text = amounts[index].toString()
+            }
+        }
     }
 
     private fun restoreOrCreateStartingSession(): NativeGameSession {
