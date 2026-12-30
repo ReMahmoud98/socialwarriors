@@ -174,9 +174,13 @@ impl NativeCatalog {
                 let move_per_tick = number(item.get("velocity"))
                     .and_then(|value| u16::try_from(value).ok())
                     .unwrap_or(0);
+                let properties = parse_properties(item.get("properties"), index)?;
+                let is_worker = number(properties.get("worker")).is_some_and(|value| value > 0);
+                let is_harvester = number(properties.get("harvester")).is_some_and(|value| value > 0);
                 let definition = UnitDefinition {
                     id, name, max_health: health, damage, attack_range,
                     move_per_tick, min_level, experience_reward, cost, sprite_key,
+                    is_worker, is_harvester,
                 };
                 if catalog.units.insert(id, definition).is_some() {
                     return Err(CatalogError::DuplicateId { id, kind: "unit" });
@@ -571,7 +575,11 @@ mod tests {
         assert_eq!(catalog.storage.limit_per_level_silo, 0.2);
         assert_eq!(catalog.storage.depot_limits["w"], vec![1, 5, 15, 25]);
         assert_eq!(catalog.buildings.get(&6).unwrap().build_time_seconds, 1800);
+        let worker = catalog.units.get(&1001).unwrap();
+        assert!(worker.is_worker);
+        assert!(worker.is_harvester);
         let soldier = catalog.units.get(&1007).unwrap();
+        assert!(!soldier.is_worker);
         assert_eq!(soldier.experience_reward, 3);
         assert_eq!(soldier.min_level, 1);
         assert_eq!(catalog.units.get(&1027).unwrap().min_level, 4);
