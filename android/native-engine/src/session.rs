@@ -671,6 +671,40 @@ fn advance_level_progression(
         }
 
         #[test]
+        fn worker_shift_persists_until_claim_and_credits_the_depot_resource() {
+            let mut session = NativeSession::new(12, 12, rich_resources()).unwrap();
+            let factory_id = session.seed_building(
+                2, GridPoint { x: 2, y: 2 }, 0,
+            ).unwrap();
+            let worker_id = session.seed_unit(
+                1001, GridPoint { x: 0, y: 0 }, 1,
+            ).unwrap();
+            let started_at = 1_700_000_000_u64;
+
+            session.assign_worker(worker_id, factory_id, 1, 0, started_at).unwrap();
+            assert!(matches!(
+                session.claim_worker_production(worker_id, started_at + 299),
+                Err(SessionError::Engine(EngineError::ProductionNotReady {
+                    remaining_seconds: 1,
+                }))
+            ));
+
+            let save = session.save_json().unwrap();
+            let mut restored = NativeSession::from_save(&save).unwrap();
+            let snapshot: serde_json::Value =
+                serde_json::from_slice(&restored.snapshot_json().unwrap()).unwrap();
+            assert_eq!(snapshot["worker_production_jobs"].as_array().unwrap().len(), 1);
+            assert_eq!(snapshot["worker_production_jobs"][0]["ready"], false);
+
+            let claimed = restored.claim_worker_production(worker_id, started_at + 300).unwrap();
+            assert_eq!(claimed.amount, 37);
+            assert_eq!(claimed.resource, crate::ResourceKind::Wood);
+            assert_eq!(claimed.building_instance_id, factory_id);
+            assert_eq!(restored.world.resources.wood, 1_000_037);
+            assert!(!restored.world.worker_jobs.contains_key(&worker_id));
+        }
+
+        #[test]
         fn session_uses_preserved_catalogue_and_orders_real_units() {
             let mut session = NativeSession::new(12, 12, rich_resources()).unwrap();
             let building_id = session.seed_building(1, GridPoint { x: 2, y: 2 }, 0).unwrap();
