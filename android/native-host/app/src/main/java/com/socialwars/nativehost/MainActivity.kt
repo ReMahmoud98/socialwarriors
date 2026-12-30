@@ -451,14 +451,51 @@ class MainActivity : Activity() {
             addView(buildingItems)
         }
 
+        val workerItems = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val workerShiftOptions = listOf(
+            "5د ×0.25" to 0,
+            "1س ×1" to 1,
+            "4س ×2" to 2,
+            "8س ×3" to 3
+        )
+        workerShiftOptions.forEach { (label, optionIndex) ->
+            workerItems.addView(makeButton(label) {
+                val workerId = selectedUnitId
+                if (workerId == null) {
+                    status.text = "حدد عاملاً أولاً من الخريطة"
+                } else {
+                    togglePalette(0)
+                    surface.setWorkerProductionMode(workerId, optionIndex)
+                }
+            }, weightedParams())
+        }
+        workerItems.addView(makeButton("استلام") {
+            val workerId = selectedUnitId
+            if (workerId == null) status.text = "حدد العامل الذي انتهت مهمته"
+            else {
+                togglePalette(0)
+                surface.claimWorkerProduction(workerId)
+            }
+        }, weightedParams())
+        val workerPalette = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            visibility = View.GONE
+            addView(workerItems)
+        }
+
         var openPalette = 0
         fun togglePalette(requested: Int) {
             openPalette = if (openPalette == requested) 0 else requested
             trainingPalette.visibility = if (openPalette == 1) View.VISIBLE else View.GONE
             buildingPalette.visibility = if (openPalette == 2) View.VISIBLE else View.GONE
+            workerPalette.visibility = if (openPalette == 3) View.VISIBLE else View.GONE
             status.text = when (openPalette) {
                 1 -> "اختر وحدة من صور Social Wars الأصلية"
                 2 -> "اختر مبنى أو مورداً من الكتالوج الأصلي"
+                3 -> "حدد عاملاً واختر مدة العمل أو استلم الإنتاج"
                 else -> "الخريطة جاهزة"
             }
         }
@@ -472,6 +509,9 @@ class MainActivity : Activity() {
         }, weightedParams())
         commands.addView(makeButton("مباني", "button_generic_openBuilding.png") {
             togglePalette(2)
+        }, weightedParams())
+        commands.addView(makeButton("عمال") {
+            togglePalette(3)
         }, weightedParams())
         commands.addView(makeButton("حركة") {
             val unitId = selectedUnitId
@@ -508,6 +548,9 @@ class MainActivity : Activity() {
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
         ))
         controls.addView(buildingPalette, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        ))
+        controls.addView(workerPalette, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
         ))
         return controls
