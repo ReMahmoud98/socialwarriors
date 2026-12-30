@@ -348,24 +348,6 @@ pub unsafe extern "C" fn sw_native_session_move_building(
         .map_or_else(session_error_code, |_| 0)
 }
 
-/// Relocate an existing building without resetting its state or construction timers.
-///
-/// # Safety
-/// session must be a live session handle.
-#[no_mangle]
-pub unsafe extern "C" fn sw_native_session_move_building(
-    session: *mut SWNativeSession,
-    instance_id: u64,
-    x: i32,
-    y: i32,
-) -> i32 {
-    if session.is_null() || instance_id == 0 { return -1; }
-    // SAFETY: pointer validity is part of the C ABI contract.
-    let session = unsafe { &mut *session };
-    session.inner.move_building(instance_id, GridPoint { x, y })
-        .map_or_else(session_error_code, |_| 0)
-}
-
 /// Seed a pre-existing catalogue unit without player training XP; writes its instance ID.
 ///
 /// # Safety
