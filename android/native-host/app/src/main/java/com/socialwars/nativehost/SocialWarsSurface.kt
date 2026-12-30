@@ -12,7 +12,7 @@ internal class SocialWarsSurface(
     private var gameSession: NativeGameSession = initialSession
     private val gameRenderer = SocialWarsRenderer(context, initialSession)
 
-    private enum class CommandMode { NONE, MOVE, ATTACK, PLACE_BUILDING }
+    private enum class CommandMode { NONE, MOVE, ATTACK, PLACE_BUILDING, COLLECT }
     private var commandMode = CommandMode.NONE
     private var selectedUnitId: Long? = null
     private var selectedBuildingDefinitionId: Long? = null
@@ -55,6 +55,12 @@ internal class SocialWarsSurface(
         commandMode = CommandMode.ATTACK
         queueEvent { gameRenderer.setSelectedUnit(unitId) }
         onCommandFeedback?.invoke("اضغط بالقرب من المبنى المراد مهاجمته")
+    }
+
+    fun setCollectMode() {
+        selectedBuildingDefinitionId = null
+        commandMode = CommandMode.COLLECT
+        onCommandFeedback?.invoke("اضغط على مبنى منتج لتحصيل موارده")
     }
 
     fun setPlaceBuildingMode(definitionId: Long) {
@@ -170,6 +176,7 @@ internal class SocialWarsSurface(
                 CommandMode.MOVE -> gameRenderer.orderMoveAt(x, y, unitId!!)
                 CommandMode.ATTACK -> gameRenderer.orderAttackAt(x, y, unitId!!)
                 CommandMode.PLACE_BUILDING -> gameRenderer.placeBuildingAt(x, y, buildingId!!)
+                CommandMode.COLLECT -> gameRenderer.collectBuildingAt(x, y)
                 CommandMode.NONE -> ""
             }
             post { onCommandFeedback?.invoke(result) }
