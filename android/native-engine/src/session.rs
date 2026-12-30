@@ -1150,6 +1150,31 @@ fn advance_level_progression(
             assert_eq!(session.world.resources, starting_resources);
         }
 
+        #[test]
+        fn population_estimate_includes_starting_allowance_and_applies_source_cap() {
+            let mut session = NativeSession::new(30, 30, rich_resources()).unwrap();
+            session.world.level = 11;
+            for row in 0..10 {
+                for column in 0..10 {
+                    session.seed_building(
+                        1,
+                        GridPoint {
+                            x: column * 3,
+                            y: row * 3,
+                        },
+                        0,
+                    ).unwrap();
+                }
+            }
+            let snapshot: serde_json::Value =
+                serde_json::from_slice(&session.snapshot_json().unwrap()).unwrap();
+            assert_eq!(snapshot["population"]["base_allowance"], 20);
+            assert_eq!(snapshot["population"]["housing_capacity"], 300);
+            assert_eq!(snapshot["population"]["per_level_allowance"], 33);
+            assert_eq!(snapshot["population"]["maximum_cap"], 175);
+            assert_eq!(snapshot["population"]["estimated_capacity"], 175);
+        }
+
         fn rich_resources() -> ResourceBundle {
             ResourceBundle {
                 gold: 1_000_000,
