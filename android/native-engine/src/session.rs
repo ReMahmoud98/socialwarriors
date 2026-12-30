@@ -31,6 +31,16 @@ struct SiloStatus {
 }
 
 #[derive(Serialize)]
+struct CollectionStatus {
+    instance_id: u64,
+    resource: crate::ResourceKind,
+    amount: i64,
+    remaining_seconds: u64,
+    remaining_collections: Option<u32>,
+    ready: bool,
+}
+
+#[derive(Serialize)]
 struct StorageSnapshot<'a> {
     base_resource_limits: crate::ResourceBundle,
     limit_per_level_silo: f64,
@@ -65,6 +75,7 @@ struct SessionSnapshot<'a> {
     available_training_units: &'a [i64],
     unlocked_buildings: &'a [i64],
     constructing_buildings: &'a [ConstructionStatus],
+    collection_status: &'a [CollectionStatus],
     upgrade_options: &'a [UpgradeOption<'a>],
     storage: StorageSnapshot<'a>,
     items: &'a [RenderItem],
@@ -320,6 +331,30 @@ impl NativeSession {
                     .saturating_sub(building.construction_started_at),
             })
             .collect();
+        // Expose the same cooldown and finite-use rules as collect_building to
+        // the host, so UI can show readiness without attempting a mutation.
+        let collection_status: Vec<CollectionStatus> = self.world.buildings.values()
+            .filter_map(|building| {
+                let definition = self.catalog.buildings.get(&building.definition_id)?;
+                let resource = definition.collect_resource?;
+                if definition.collect_amount <= 0 { return None; }
+                let remaining_collections = (definition.max_collects > 0)
+                    .then_some(definition.max_collects.saturating_sub(building.collections_used));
+                let cooldown = if building.last_collected_at > 0 {
+                    building.last_collected_at.saturating_add(definition.activation_seconds)
+                        .saturating_sub(now_unix_seconds)
+                } else { 0 };
+                let construction = building.construction_complete_at.saturating_sub(now_unix_seconds);
+                let remaining_seconds = cooldown.max(construction);
+                Some(CollectionStatus {
+                    instance_id: building.instance_id,
+                    resource,
+                    amount: definition.collect_amount,
+                    remaining_seconds,
+                    remaining_collections,
+                    ready: remaining_seconds == 0 && remaining_collections != Some(0),
+                })
+            }).collect();
         let items = build_render_scene(
             &self.world,
             &self.catalog.buildings,
@@ -391,6 +426,7 @@ impl NativeSession {
             available_training_units: &available_training_units,
             unlocked_buildings: &unlocked_buildings,
             constructing_buildings: &constructing_buildings,
+            collection_status: &collection_status,
             upgrade_options: &upgrade_options,
             storage: StorageSnapshot {
                 base_resource_limits: self.catalog.storage.base_resource_limits.clone(),
