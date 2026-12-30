@@ -362,6 +362,9 @@ impl NativeSession {
                 required: definition.min_level, current: self.world.level,
             });
         }
+        if !definition.in_store {
+            return Err(SessionError::Engine(EngineError::BuildingNotPurchasable));
+        }
         let mut next_world = self.world.clone();
         let instance_id = next_world.place_building_at(
             definition, position, rotation_quadrants, placed_at_unix_seconds,
