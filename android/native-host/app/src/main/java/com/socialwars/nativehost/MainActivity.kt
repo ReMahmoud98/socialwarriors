@@ -626,6 +626,10 @@ class MainActivity : Activity() {
             togglePalette(0)
             showUpgradeDialog()
         }, weightedParams())
+        economyItems.addView(makeButton("متابعة") {
+            togglePalette(0)
+            showBuildingStatusDialog()
+        }, weightedParams())
         economyPalette.addView(economyItems)
 
         val commands = LinearLayout(this).apply {
@@ -1002,6 +1006,225 @@ class MainActivity : Activity() {
                 .show()
         } catch (error: Exception) {
             status.text = error.message ?: "تعذر فتح المخزون"
+        }
+    }
+
+    private fun showBuildingStatusDialog() {
+        try {
+            val snapshot = org.json.JSONObject(gameSession.snapshotJson())
+            val catalog = org.json.JSONObject(gameSession.catalogJson())
+            val density = resources.displayMetrics.density
+            fun dp(value: Int): Int = (value * density).toInt()
+            fun formatDuration(totalSeconds: Long): String {
+                val seconds = totalSeconds.coerceAtLeast(0L)
+                val hours = seconds / 3600L
+                val minutes = (seconds % 3600L) / 60L
+                val remainder = seconds % 60L
+                return when {
+                    hours > 0L -> hours.toString() + " س " + minutes + " د"
+                    minutes > 0L -> minutes.toString() + " د " + remainder + " ث"
+                    else -> remainder.toString() + " ث"
+                }
+            }
+            fun resourceName(code: String): String = when (code.lowercase()) {
+                "gold" -> "ذهب"
+                "cash" -> "نقد"
+                "wood" -> "خشب"
+                "oil" -> "نفط"
+                "steel" -> "فولاذ"
+                else -> code.ifBlank { "موارد" }
+            }
+            fun normalizedSpriteKey(value: String): String =
+                value.removePrefix("sprites/").removeSuffix(".swf")
+
+            val buildingNamesBySprite = HashMap<String, String>()
+            catalog.optJSONArray("buildings")?.let { buildings ->
+                for (index in 0 until buildings.length()) {
+                    val building = buildings.optJSONObject(index) ?: continue
+                    val key = normalizedSpriteKey(building.optString("sprite_key"))
+                    val name = building.optString("name")
+                    if (key.isNotBlank() && name.isNotBlank()) buildingNamesBySprite[key] = name
+                }
+            }
+            val spriteByInstance = HashMap<Long, String>()
+            snapshot.optJSONArray("items")?.let { items ->
+                for (index in 0 until items.length()) {
+                    val item = items.optJSONObject(index) ?: continue
+                    val instanceId = item.optLong("instance_id", -1L)
+                    val spriteKey = item.optString("sprite_key")
+                    if (instanceId > 0L && spriteKey.isNotBlank()) {
+                        spriteByInstance[instanceId] = normalizedSpriteKey(spriteKey)
+                    }
+                }
+            }
+            fun buildingName(instanceId: Long): String {
+                val sprite = spriteByInstance[instanceId]
+                return sprite?.let { buildingNamesBySprite[it] }
+                    ?: ("مبنى #" + instanceId)
+            }
+
+            val constructing = snapshot.optJSONArray("constructing_buildings")
+            val collections = snapshot.optJSONArray("collection_status")
+            val constructionCount = constructing?.length() ?: 0
+            val readyCount = if (collections == null) 0 else {
+                (0 until collections.length()).count { index ->
+                    collections.optJSONObject(index)?.optBoolean("ready", false) == true
+                }
+            }
+            val content = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(12), dp(6), dp(12), dp(4))
+            }
+            content.addView(TextView(this).apply {
+                text = "قيد الإنشاء: " + constructionCount + "  •  جاهز للتحصيل: " + readyCount
+                textSize = 13f
+                setTextColor(0xFFE3D2A8.toInt())
+                setPadding(dp(12), dp(9), dp(12), dp(9))
+                setBackgroundColor(0xFF172838.toInt())
+            }, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ))
+            val entries = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(0, dp(8), 0, dp(4))
+            }
+            fun addSectionTitle(label: String) {
+                entries.addView(TextView(this).apply {
+                    text = label
+                    textSize = 14f
+                    setTextColor(0xFFE8F0F7.toInt())
+                    setTypeface(typeface, android.graphics.Typeface.BOLD)
+                    setPadding(dp(3), dp(8), dp(3), dp(6))
+                })
+            }
+            fun addStatusCard(title: String, detail: String, state: String, ready: Boolean) {
+                val card = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp(11), dp(9), dp(11), dp(9))
+                    background = android.graphics.drawable.GradientDrawable().apply {
+                        shape = android.graphics.drawable.GradientDrawable.RECTANGLE
+                        cornerRadius = dp(9).toFloat()
+                        setColor(0xFF192A39.toInt())
+                        setStroke(dp(1), if (ready) 0xFF36574C.toInt() else 0xFF334354.toInt())
+                    }
+                }
+                card.addView(TextView(this).apply {
+                    text = title
+                    textSize = 13f
+                    setTextColor(0xFFE8F0F7.toInt())
+                    setTypeface(typeface, android.graphics.Typeface.BOLD)
+                })
+                card.addView(TextView(this).apply {
+                    text = detail
+                    textSize = 11f
+                    setTextColor(0xFFC4D0DB.toInt())
+                    setPadding(0, dp(4), 0, dp(4))
+                    maxLines = 3
+                })
+                card.addView(TextView(this).apply {
+                    text = state
+                    textSize = 11f
+                    setTextColor(if (ready) 0xFFA9D0B9.toInt() else 0xFFE3C7A8.toInt())
+                    gravity = Gravity.END
+                })
+                entries.addView(card, LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    bottomMargin = dp(7)
+                })
+            }
+
+            addSectionTitle("المباني قيد الإنشاء")
+            if (constructionCount == 0) {
+                entries.addView(TextView(this).apply {
+                    text = "لا توجد مبانٍ قيد الإنشاء حالياً."
+                    textSize = 12f
+                    setTextColor(0xFFB6C4D1.toInt())
+                    setPadding(dp(8), dp(4), dp(8), dp(8))
+                })
+            } else {
+                for (index in 0 until constructionCount) {
+                    val item = constructing?.optJSONObject(index) ?: continue
+                    val instanceId = item.optLong("instance_id", -1L)
+                    val remaining = item.optLong("remaining_seconds", 0L)
+                    val total = item.optLong("total_seconds", 0L)
+                    val elapsed = (total - remaining).coerceAtLeast(0L)
+                    val progress = if (total > 0L) {
+                        ((elapsed * 100L) / total).coerceIn(0L, 100L)
+                    } else {
+                        0L
+                    }
+                    addStatusCard(
+                        buildingName(instanceId),
+                        "المبنى #" + instanceId + "  •  المدة الأصلية: " + formatDuration(total),
+                        "المتبقي: " + formatDuration(remaining) + "  •  التقدم: " + progress + "%",
+                        false
+                    )
+                }
+            }
+
+            addSectionTitle("المباني المنتجة والتحصيل")
+            val collectionCount = collections?.length() ?: 0
+            if (collectionCount == 0) {
+                entries.addView(TextView(this).apply {
+                    text = "لا توجد مبانٍ منتجة تعرض حالة التحصيل حالياً."
+                    textSize = 12f
+                    setTextColor(0xFFB6C4D1.toInt())
+                    setPadding(dp(8), dp(4), dp(8), dp(8))
+                })
+            } else {
+                for (index in 0 until collectionCount) {
+                    val item = collections?.optJSONObject(index) ?: continue
+                    val instanceId = item.optLong("instance_id", -1L)
+                    val amount = item.optLong("amount", 0L)
+                    val resource = resourceName(item.optString("resource"))
+                    val remaining = item.optLong("remaining_seconds", 0L)
+                    val ready = item.optBoolean("ready", false)
+                    val remainingCollectionsValue = item.opt("remaining_collections")
+                    val usesText = if (
+                        remainingCollectionsValue == null ||
+                        remainingCollectionsValue == org.json.JSONObject.NULL
+                    ) {
+                        "عدد مرات التحصيل غير محدود"
+                    } else {
+                        "مرات التحصيل المتبقية: " + item.optInt("remaining_collections")
+                    }
+                    val state = when {
+                        ready -> "جاهز للتحصيل"
+                        item.optInt("remaining_collections", -1) == 0 -> "اكتملت مرات التحصيل"
+                        else -> "المتبقي: " + formatDuration(remaining)
+                    }
+                    addStatusCard(
+                        buildingName(instanceId),
+                        "إنتاج: +" + amount + " " + resource + "  •  المبنى #" + instanceId +
+                            "\n" + usesText,
+                        state,
+                        ready
+                    )
+                }
+            }
+
+            val scroll = ScrollView(this).apply {
+                isFillViewport = true
+                addView(entries, ScrollView.LayoutParams(
+                    ScrollView.LayoutParams.MATCH_PARENT,
+                    ScrollView.LayoutParams.WRAP_CONTENT
+                ))
+            }
+            content.addView(scroll, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                (resources.displayMetrics.heightPixels * 0.5f).toInt().coerceAtLeast(dp(140))
+            ))
+            AlertDialog.Builder(this)
+                .setTitle("متابعة المباني والإنتاج")
+                .setView(content)
+                .setPositiveButton("تحديث") { _, _ -> showBuildingStatusDialog() }
+                .setNegativeButton("إغلاق", null)
+                .show()
+        } catch (error: Exception) {
+            status.text = error.message ?: "تعذر تحميل متابعة المباني"
         }
     }
 
