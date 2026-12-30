@@ -150,49 +150,81 @@ class MainActivity : Activity() {
             setPadding(8, 4, 8, 6)
             setBackgroundColor(0xDD0B1724.toInt())
         }
-        val commands = LinearLayout(this).apply {
+        val training = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
         }
-        commands.addView(makeButton("تدريب جندي") { trainSoldier() }, weightedParams())
-        commands.addView(makeButton("حركة") {
+        training.addView(makeButton("جندي", "button_popupRecruitment.png") {
+            trainUnit(1007, "الجندي")
+        }, weightedParams())
+        training.addView(makeButton("عامل") {
+            trainUnit(1001, "العامل")
+        }, weightedParams())
+        training.addView(makeButton("دبابة") {
+            trainUnit(1002, "الدبابة")
+        }, weightedParams())
+        training.addView(makeButton("بازوكا") {
+            trainUnit(1008, "البازوكا")
+        }, weightedParams())
+
+        val orders = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        orders.addView(makeButton("حركة") {
             val unitId = selectedUnitId
             if (unitId == null) status.text = "درّب وحدة أولاً"
             else surface.setMoveMode(unitId)
         }, weightedParams())
-        commands.addView(makeButton("هجوم") {
+        orders.addView(makeButton("هجوم") {
             val unitId = selectedUnitId
             if (unitId == null) status.text = "درّب وحدة أولاً"
             else surface.setAttackMode(unitId)
         }, weightedParams())
+        orders.addView(makeButton("إلغاء") { surface.cancelCommandMode() }, weightedParams())
 
-        val world = LinearLayout(this).apply {
+        val construction = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
         }
-        world.addView(makeButton("بناء بيت") {
+        construction.addView(makeButton("بيت", "button_generic_openBuilding.png") {
             surface.setPlaceBuildingMode(1)
         }, weightedParams())
-        world.addView(makeButton("حفظ") { saveWorld() }, weightedParams())
-        world.addView(makeButton("استعادة") { restoreWorld() }, weightedParams())
+        construction.addView(makeButton("مصنع خشب", "button_generic_openBuilding.png") {
+            surface.setPlaceBuildingMode(2)
+        }, weightedParams())
+        construction.addView(makeButton("مصنع نفط", "button_generic_openBuilding.png") {
+            surface.setPlaceBuildingMode(3)
+        }, weightedParams())
+        construction.addView(makeButton("حفظ") { saveWorld() }, weightedParams())
+        construction.addView(makeButton("استعادة") { restoreWorld() }, weightedParams())
 
-        controls.addView(commands, LinearLayout.LayoutParams(
+        controls.addView(training, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
         ))
-        controls.addView(world, LinearLayout.LayoutParams(
+        controls.addView(orders, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        ))
+        controls.addView(construction, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
         ))
         return controls
     }
 
-    private fun makeButton(label: String, action: () -> Unit): Button =
-        Button(this).apply {
-            text = label
-            textSize = 11f
-            isAllCaps = false
-            setPadding(4, 4, 4, 4)
-            setOnClickListener { action() }
+    private fun makeButton(
+        label: String,
+        originalUiAsset: String? = null,
+        action: () -> Unit
+    ): Button = Button(this).apply {
+        text = label
+        textSize = 10f
+        isAllCaps = false
+        setPadding(3, 3, 3, 3)
+        originalUiAsset?.let { path ->
+            NativeUiAssets.drawable(this@MainActivity, path)?.let { background = it }
         }
+        setOnClickListener { action() }
+    }
 
     private fun weightedParams() = LinearLayout.LayoutParams(
         0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
@@ -201,21 +233,22 @@ class MainActivity : Activity() {
         marginEnd = 2
     }
 
-    private fun trainSoldier() {
+    private fun trainUnit(definitionId: Long, unitLabel: String) {
         try {
-            var created: Long? = null
-            while (nextSpawnCell < spawnCells.size && created == null) {
+            while (nextSpawnCell < spawnCells.size) {
                 val (x, y) = spawnCells[nextSpawnCell++]
-                created = runCatching {
-                    surface.spawnUnit(1007, x, y, 1)
-                }.getOrNull()
+                try {
+                    val created = surface.spawnUnit(definitionId, x, y, 1)
+                    selectedUnitId = created
+                    status.text = "تم تدريب $unitLabel #$created"
+                    return
+                } catch (error: NativeGameCommandException) {
+                    if (error.nativeStatus == -3 || error.nativeStatus == -2) continue
+                    status.text = error.message ?: "تعذر تدريب الوحدة"
+                    return
+                }
             }
-            selectedUnitId = created
-            status.text = if (created != null) {
-                "تم تدريب الجندي ${created}; اختر الحركة أو الهجوم"
-            } else {
-                "لا توجد خلية تدريب خالية أو الموارد غير كافية"
-            }
+            status.text = "لا توجد خلية تدريب خالية"
         } catch (error: Exception) {
             status.text = error.message ?: "تعذر تدريب الوحدة"
         }
