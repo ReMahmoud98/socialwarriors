@@ -339,44 +339,96 @@ class MainActivity : Activity() {
                     .thenBy { it.optLong("id") }
             )
         }
-        storeBuildings.forEach { record ->
-            val definitionId = record.optLong("id", -1L)
-            val sourceName = record.optString("name", "مبنى $definitionId")
-            val requiredLevel = record.optInt("min_level", 1)
-            val label = if (requiredLevel > initialSnapshot.optInt("level", 1)) {
-                "$sourceName • مستوى $requiredLevel"
+        fun renderBuildingItems(categoryFilter: Int?) {
+            buildingItems.removeAllViews()
+            val visibleBuildings = if (categoryFilter == null) {
+                storeBuildings
             } else {
-                sourceName
+                storeBuildings.filter { it.optInt("category_id") == categoryFilter }
             }
-            val spriteKey = record.optString("sprite_key")
-                .removePrefix("sprites/")
-                .removeSuffix(".swf")
-            val size = "${record.optInt("width")}×${record.optInt("height")}"
-            val category = record.optString("category_name")
-            val subcategory = record.optString("subcategory_name")
-            val categoryPath = listOf(category, subcategory)
-                .filter { it.isNotBlank() }.joinToString(" / ")
-            val details = (if (categoryPath.isNotBlank()) "$categoryPath • " else "") +
-                "$size • مستوى $requiredLevel\nالتكلفة: ${formatResourceCost(record.optJSONObject("cost"))}"
-            buildingItems.addView(
-                paletteButton(label, "button_generic_openBuilding.png", spriteKey, details) {
-                    if (surface.setPlaceBuildingMode(definitionId)) {
-                        status.text = "اختر مكان: $sourceName"
-                    }
+            visibleBuildings.forEach { record ->
+                val definitionId = record.optLong("id", -1L)
+                val sourceName = record.optString("name", "مبنى $definitionId")
+                val requiredLevel = record.optInt("min_level", 1)
+                val label = if (requiredLevel > initialSnapshot.optInt("level", 1)) {
+                    "$sourceName • مستوى $requiredLevel"
+                } else {
+                    sourceName
                 }
-            )
+                val spriteKey = record.optString("sprite_key")
+                    .removePrefix("sprites/")
+                    .removeSuffix(".swf")
+                val size = "${record.optInt("width")}×${record.optInt("height")}"
+                val category = record.optString("category_name")
+                val subcategory = record.optString("subcategory_name")
+                val categoryPath = listOf(category, subcategory)
+                    .filter { it.isNotBlank() }.joinToString(" / ")
+                val details = (if (categoryPath.isNotBlank()) "$categoryPath • " else "") +
+                    "$size • مستوى $requiredLevel\nالتكلفة: ${formatResourceCost(record.optJSONObject("cost"))}"
+                buildingItems.addView(
+                    paletteButton(label, "button_generic_openBuilding.png", spriteKey, details) {
+                        if (surface.setPlaceBuildingMode(definitionId)) {
+                            status.text = "اختر مكان: $sourceName"
+                        }
+                    }
+                )
+            }
+            if (visibleBuildings.isEmpty()) {
+                buildingItems.addView(TextView(this).apply {
+                    text = if (storeBuildings.isEmpty()) {
+                        "تعذر تحميل مباني المتجر الأصلي"
+                    } else {
+                        "لا توجد مبانٍ في هذه الفئة"
+                    }
+                    setTextColor(0xFFE8F0F7.toInt())
+                    setPadding(14, 12, 14, 12)
+                })
+            }
         }
-        if (storeBuildings.isEmpty()) {
-            buildingItems.addView(TextView(this).apply {
-                text = "تعذر تحميل مباني المتجر الأصلي"
-                setTextColor(0xFFE8F0F7.toInt())
-                setPadding(14, 12, 14, 12)
-            })
+        renderBuildingItems(null)
+
+        val categoryButtons = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
         }
-        val buildingPalette = HorizontalScrollView(this).apply {
+        categoryButtons.addView(makeButton("الكل") {
+            renderBuildingItems(null)
+            buildingItemsScroll.scrollTo(0, 0)
+        }, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        ))
+        val sourceCategories = storeBuildings
+            .distinctBy { it.optInt("category_id") }
+            .sortedBy { it.optInt("category_id") }
+        sourceCategories.forEach { record ->
+            val categoryId = record.optInt("category_id")
+            val categoryName = record.optString("category_name")
+                .ifBlank { "فئة $categoryId" }
+            categoryButtons.addView(makeButton(categoryName) {
+                renderBuildingItems(categoryId)
+                buildingItemsScroll.scrollTo(0, 0)
+                status.text = "فئة البناء: $categoryName"
+            }, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
+            ))
+        }
+        val categoryScroll = HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
-            visibility = View.GONE
+            addView(categoryButtons)
+        }
+        val buildingItemsScroll = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
             addView(buildingItems)
+        }
+        val buildingPalette = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
+            addView(categoryScroll, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+            ))
+            addView(buildingItemsScroll, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+            ))
         }
 
         val workerPalette = HorizontalScrollView(this).apply {
