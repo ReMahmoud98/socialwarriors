@@ -254,7 +254,19 @@ class MainActivity : Activity() {
             Triple("سفينة", 1019L, "button_popupRecruitment.png"),
             Triple("مروحية", 1027L, "button_popupRecruitment.png"),
             Triple("جيب", 1006L, "button_popupRecruitment.png"),
-            Triple("Reptile", 1245L, "button_popupRoboticCenter.png")
+            Triple("Reptile", 1245L, "button_popupRoboticCenter.png"),
+            Triple("قاذف لهب", 1046L, "button_popupRecruitment.png"),
+            Triple("مسعف", 1050L, "button_popupRecruitment.png"),
+            Triple("مهندس", 1051L, "button_popupRecruitment.png"),
+            Triple("هاون", 1060L, "button_popupRecruitment.png"),
+            Triple("سكارليت", 1009L, "button_popupRecruitment.png"),
+            Triple("جندي II", 1020L, "button_popupRecruitment.png"),
+            Triple("جندي III", 1021L, "button_popupRecruitment.png"),
+            Triple("دبابة ثقيلة", 1016L, "button_popupRecruitment.png"),
+            Triple("ميغا تانك", 1037L, "button_popupRecruitment.png"),
+            Triple("GunBot", 1061L, "button_popupRoboticCenter.png"),
+            Triple("MegaBot", 1062L, "button_popupRoboticCenter.png"),
+            Triple("شاحنة", 1013L, "button_popupRecruitment.png")
         )
         val unitSpriteKeys = mapOf(
             1007L to "1007_soldier_1_m",
@@ -268,7 +280,19 @@ class MainActivity : Activity() {
             1019L to "1019_ship_m2",
             1027L to "1027_helicopter_1_m",
             1006L to "1006_red_bazooka_jeep_m",
-            1245L to "1245_reptile_gun"
+            1245L to "1245_reptile_gun",
+            1046L to "1046_flamethrower_m",
+            1050L to "1050_medic_m",
+            1051L to "1051_mechanic_m",
+            1060L to "1060_mortar_m",
+            1009L to "1009_good_girl_m",
+            1020L to "1020_soldier_2_m",
+            1021L to "1021_soldier_3_m",
+            1016L to "1016_cannon_1_m",
+            1037L to "1037_megatank",
+            1061L to "1061_baby_robot_m",
+            1062L to "1062_bumblebee_m",
+            1013L to "1013_truck_1_m"
         )
         unitOptions.forEach { (label, definitionId, assetPath) ->
             trainingItems.addView(
@@ -314,7 +338,18 @@ class MainActivity : Activity() {
             Triple("Reptile Academy", 283L, "button_popupRoboticCenter.png"),
             Triple("Assault", 10051L, "button_popupRoboticCenter.png"),
             Triple("Spider Bot", 10053L, "button_popupRoboticCenter.png"),
-            Triple("Skyscraper", 252L, "button_generic_openBuilding.png")
+            Triple("Skyscraper", 252L, "button_generic_openBuilding.png"),
+            Triple("سجن", 19L, "button_generic_openBuilding.png"),
+            Triple("مختبر تحكم", 118L, "button_popupRoboticCenter.png"),
+            Triple("مهبط طائرات", 122L, "button_popupDragonCenter.png"),
+            Triple("قلعة حمراء", 123L, "button_generic_openBuilding.png"),
+            Triple("Cash Wonder", 176L, "button_generic_openBuilding.png"),
+            Triple("ميناء Orc", 203L, "button_generic_openBuilding.png"),
+            Triple("برلمان", 253L, "button_generic_openBuilding.png"),
+            Triple("ميناء صغير", 907L, "button_generic_openBuilding.png"),
+            Triple("ميناء", 908L, "button_generic_openBuilding.png"),
+            Triple("محطة فضاء", 909L, "button_generic_openBuilding.png"),
+            Triple("مطار الخصم", 126L, "button_generic_openBuilding.png")
         )
         val buildingSpriteKeys = mapOf(
             1L to "0001_house_1_m",
@@ -343,7 +378,18 @@ class MainActivity : Activity() {
             283L to "283_reptile_gun_hangar",
             10051L to "10051_chained_assault_pack",
             10053L to "10053_chained_spider_bot",
-            252L to "252_skyscraper"
+            252L to "252_skyscraper",
+            19L to "0019_prision_m",
+            118L to "0118_laboratory_m",
+            122L to "0122_helipuerto_m",
+            123L to "0123_red_fortress_m",
+            176L to "0176_maravilla_m",
+            203L to "0203_orc_harbour",
+            253L to "253_parliament",
+            907L to "10007_port_1",
+            908L to "10008_harbour",
+            909L to "0199_space_station",
+            126L to "0126_enemy_airport_m"
         )
         buildingOptions.forEach { (label, definitionId, assetPath) ->
             buildingItems.addView(
