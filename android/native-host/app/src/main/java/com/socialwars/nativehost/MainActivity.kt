@@ -577,7 +577,11 @@ class MainActivity : Activity() {
                     return
                 } catch (error: NativeGameCommandException) {
                     if (error.nativeStatus == -3 || error.nativeStatus == -2) continue
-                    status.text = error.message ?: "تعذر تدريب الوحدة"
+                    status.text = if (error.nativeStatus == -21) {
+                        error.reason
+                    } else {
+                        error.message ?: "تعذر تدريب الوحدة"
+                    }
                     return
                 }
             }
