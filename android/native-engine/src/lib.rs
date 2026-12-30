@@ -940,6 +940,7 @@ mod tests {
             id: 2,
             name: "Rifle Unit".to_owned(),
             max_health: 50,
+            population: 1,
             damage: 50,
             attack_range: 1,
             move_per_tick: 2,
