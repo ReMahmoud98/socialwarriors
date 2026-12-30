@@ -222,6 +222,7 @@ internal class NativeGameSession private constructor(initialHandle: Long) : Auto
             -22 -> "المستوى الحالي لا يسمح بهذه العملية"
             -23 -> "لا يوجد مبنى تدريب مناسب ومتاح لهذه الوحدة"
             -24 -> "المبنى قيد الإنشاء"
+            -25 -> "تعذر حساب موعد اكتمال البناء"
             else -> "native engine error ($status)"
         }
         throw NativeGameCommandException(operation, reason, status)
