@@ -23,6 +23,22 @@ struct ConstructionStatus {
 }
 
 #[derive(Serialize)]
+struct SiloStatus {
+    instance_id: u64,
+    definition_id: i64,
+    population_value: u64,
+    required_level: u16,
+}
+
+#[derive(Serialize)]
+struct StorageSnapshot<'a> {
+    base_resource_limits: crate::ResourceBundle,
+    limit_per_level_silo: f64,
+    depot_limits: &'a std::collections::BTreeMap<String, Vec<i64>>,
+    placed_silos: &'a [SiloStatus],
+}
+
+#[derive(Serialize)]
 struct UpgradeOption<'a> {
     source_instance_id: u64,
     source_definition_id: i64,
@@ -50,6 +66,7 @@ struct SessionSnapshot<'a> {
     unlocked_buildings: &'a [i64],
     constructing_buildings: &'a [ConstructionStatus],
     upgrade_options: &'a [UpgradeOption<'a>],
+    storage: StorageSnapshot<'a>,
     items: &'a [RenderItem],
     combat_events: &'a [CombatEvent],
 }
@@ -327,6 +344,18 @@ impl NativeSession {
             .filter(|definition| definition.min_level <= self.world.level)
             .map(|definition| definition.id)
             .collect();
+        let placed_silos: Vec<SiloStatus> = self.world.buildings.values()
+            .filter_map(|instance| {
+                let definition = self.catalog.buildings.get(&instance.definition_id)?;
+                if !definition.is_silo { return None; }
+                Some(SiloStatus {
+                    instance_id: instance.instance_id,
+                    definition_id: definition.id,
+                    population_value: definition.population,
+                    required_level: definition.min_level,
+                })
+            })
+            .collect();
         let upgrade_options: Vec<UpgradeOption<'_>> = self.world.buildings.values()
             .filter(|building| building.construction_complete_at == 0)
             .filter_map(|instance| {
@@ -347,7 +376,7 @@ impl NativeSession {
             })
             .collect();
         let snapshot = SessionSnapshot {
-            schema_version: 5,
+            schema_version: 6,
             tick: self.world.tick,
             width: self.world.width,
             height: self.world.height,
@@ -362,6 +391,12 @@ impl NativeSession {
             unlocked_buildings: &unlocked_buildings,
             constructing_buildings: &constructing_buildings,
             upgrade_options: &upgrade_options,
+            storage: StorageSnapshot {
+                base_resource_limits: self.catalog.storage.base_resource_limits.clone(),
+                limit_per_level_silo: self.catalog.storage.limit_per_level_silo,
+                depot_limits: &self.catalog.storage.depot_limits,
+                placed_silos: &placed_silos,
+            },
             items: &items,
             combat_events: &self.last_combat_events,
         };
@@ -442,7 +477,7 @@ fn advance_level_progression(
 
             let snapshot: serde_json::Value =
                 serde_json::from_slice(&session.snapshot_json().unwrap()).unwrap();
-            assert_eq!(snapshot["schema_version"], 5);
+            assert_eq!(snapshot["schema_version"], 6);
             assert_eq!(snapshot["tick"], 1);
             assert_eq!(snapshot["items"].as_array().unwrap().len(), 2);
             assert!(building_id > 0 && unit_id > 0);
@@ -579,6 +614,29 @@ fn advance_level_progression(
             let second = restored.collect_building(factory, now + 1).unwrap();
             assert_eq!(second.amount, 150);
             assert_eq!(restored.world.experience, 19);
+        }
+
+        #[test]
+        fn snapshot_exposes_original_storage_globals_and_placed_silo_metadata() {
+            let mut session = NativeSession::new(12, 12, rich_resources()).unwrap();
+            session.seed_building(932, GridPoint { x: 1, y: 1 }, 0).unwrap();
+            session.seed_building(941, GridPoint { x: 6, y: 1 }, 0).unwrap();
+
+            let snapshot: serde_json::Value =
+                serde_json::from_slice(&session.snapshot_json().unwrap()).unwrap();
+            let storage = &snapshot["storage"];
+            assert_eq!(storage["base_resource_limits"]["gold"], 20_000);
+            assert_eq!(storage["base_resource_limits"]["wood"], 20_000);
+            assert_eq!(storage["base_resource_limits"]["oil"], 20_000);
+            assert_eq!(storage["base_resource_limits"]["steel"], 20_000);
+            assert_eq!(storage["limit_per_level_silo"], 0.2);
+            assert_eq!(storage["depot_limits"]["g"][0], 1);
+            assert_eq!(storage["depot_limits"]["w"][3], 25);
+
+            let silos = storage["placed_silos"].as_array().unwrap();
+            assert_eq!(silos.len(), 2);
+            assert!(silos.iter().any(|silo| silo["population_value"] == 20_000));
+            assert!(silos.iter().any(|silo| silo["population_value"] == 25_000));
         }
 
         #[test]
