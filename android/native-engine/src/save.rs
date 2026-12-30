@@ -103,6 +103,25 @@ fn validate_world(world: &World) -> Result<(), SaveError> {
             }
         }
     }
+    for (worker_id, job) in &world.worker_jobs {
+        let Some(worker) = world.units.get(worker_id) else {
+            return Err(SaveError::InvalidWorld(format!(
+                "worker production job references missing worker {worker_id}"
+            )));
+        };
+        if *worker_id != job.worker_instance_id
+            || worker.owner != job.owner
+            || !world.buildings.contains_key(&job.building_instance_id)
+            || job.started_at == 0
+            || job.completes_at <= job.started_at
+            || job.amount <= 0
+            || job.multiplier_milli == 0
+        {
+            return Err(SaveError::InvalidWorld(format!(
+                "invalid worker production job for worker {worker_id}"
+            )));
+        }
+    }
     if world.resources.gold < 0 || world.resources.cash < 0
         || world.resources.wood < 0 || world.resources.oil < 0 || world.resources.steel < 0
     {
