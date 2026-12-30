@@ -47,6 +47,9 @@ internal object NativeBridge {
     /** Add an item from an authoritative in-game reward or quest result. */
     external fun addInventoryItem(handle: Long, itemId: Long, quantity: Int): Int
 
+    /** Consume inventory in an authoritative game transaction. */
+    external fun removeInventoryItem(handle: Long, itemId: Long, quantity: Int): Int
+
     /** Returns the target catalogue ID when the upgrade succeeds, or a negative status. */
     external fun upgradeBuilding(handle: Long, instanceId: Long, nowUnixSeconds: Long): Long
 
