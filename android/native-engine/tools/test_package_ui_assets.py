@@ -1,0 +1,54 @@
+"""Tests for the bounded original Social Wars UI asset packager."""
+import hashlib
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+from package_ui_assets import UiAssetError, package_assets
+
+
+class UiAssetPackageTests(unittest.TestCase):
+    def test_packages_nested_ui_images_with_hash_manifest(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            source = root / "source"
+            output = root / "output"
+            (source / "chapters").mkdir(parents=True)
+            (source / "button.png").write_bytes(b"png-data")
+            (source / "chapters" / "chapter_1.jpg").write_bytes(b"jpeg-data")
+            include = root / "include.txt"
+            include.write_text("button.png\nchapters/chapter_1.jpg\n", encoding="utf-8")
+
+            result = package_assets(source, output, include)
+            self.assertEqual(result["file_count"], 2)
+            self.assertEqual(result["total_bytes"], len(b"png-data") + len(b"jpeg-data"))
+            manifest = json.loads((output / "manifest.json").read_text(encoding="utf-8"))
+            by_path = {item["path"]: item for item in manifest["files"]}
+            self.assertEqual(by_path["button.png"]["sha256"], hashlib.sha256(b"png-data").hexdigest())
+            self.assertTrue((output / "chapters" / "chapter_1.jpg").is_file())
+
+    def test_rejects_parent_traversal(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            source = root / "source"
+            source.mkdir()
+            include = root / "include.txt"
+            include.write_text("../outside.png\n", encoding="utf-8")
+            with self.assertRaises(UiAssetError):
+                package_assets(source, root / "output", include)
+
+    def test_rejects_non_image_formats(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            source = root / "source"
+            source.mkdir()
+            (source / "script.js").write_text("not an image", encoding="utf-8")
+            include = root / "include.txt"
+            include.write_text("script.js\n", encoding="utf-8")
+            with self.assertRaises(UiAssetError):
+                package_assets(source, root / "output", include)
+
+
+if __name__ == "__main__":
+    unittest.main()
