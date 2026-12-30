@@ -1,0 +1,10 @@
+# Original Social Wars projectile, impact, smoke and explosion effects.
+b.bazookaSmall.swf
+b.blueExplosion.swf
+b.fireExplosion.swf
+b.missile.swf
+b.nuclear.swf
+b.smoke.swf
+p.bullet.swf
+p.missileM.swf
+p.nuclear.swf
