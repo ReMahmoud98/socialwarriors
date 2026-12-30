@@ -156,6 +156,26 @@ val packageOriginalUiAssets by tasks.registering(Exec::class) {
 
 
 /**
+ * Packages an explicit set of original Social Wars MP3 UI/combat sounds.
+ */
+val packageOriginalAudioAssets by tasks.registering(Exec::class) {
+    val packager = rootProject.file("../native-engine/tools/package_audio_assets.py")
+    val includeList = rootProject.file("../native-engine/runtime-audio-assets.txt")
+    val sourceDir = rootProject.file("../../assets/sounds")
+    val outputDir = layout.buildDirectory.dir("generated/socialwars-runtime-assets/socialwars/audio").get().asFile
+    commandLine(
+        "python3", packager.absolutePath,
+        "--source", sourceDir.absolutePath,
+        "--output", outputDir.absolutePath,
+        "--include-list", includeList.absolutePath
+    )
+    inputs.file(packager)
+    inputs.file(includeList)
+    inputs.dir(sourceDir)
+    outputs.dir(outputDir)
+}
+
+/**
  * Extracts a small original combat-FX set into an independent fx/ namespace.
  */
 val extractRuntimeFx by tasks.registering(Exec::class) {
@@ -209,7 +229,7 @@ tasks.named("preBuild").configure {
     dependsOn(
         buildRustNative, extractMechBitmaps, extractMechTimeline,
         extractRuntimeSprites, extractRuntimeFx,
-        packageOriginalUiAssets, packageOriginalSpriteThumbnails
+        packageOriginalUiAssets, packageOriginalSpriteThumbnails, packageOriginalAudioAssets
     )
 }
 tasks.configureEach {
