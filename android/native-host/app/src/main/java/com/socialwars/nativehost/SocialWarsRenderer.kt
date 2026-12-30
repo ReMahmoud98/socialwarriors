@@ -806,9 +806,23 @@ internal class SocialWarsRenderer(
                     ""
                 }
                 val inventory = root.optJSONObject("inventory")
+                val inventoryNames = root.optJSONObject("inventory_item_names")
                 val inventoryTypeCount = inventory?.length() ?: 0
+                val inventoryPreview = ArrayList<String>(2)
+                if (inventory != null) {
+                    val keys = inventory.keys()
+                    while (keys.hasNext() && inventoryPreview.size < 2) {
+                        val itemId = keys.next()
+                        val itemName = inventoryNames?.optString(itemId)
+                            ?.takeIf { !it.isNullOrBlank() }
+                            ?: "عنصر $itemId"
+                        inventoryPreview.add("$itemName ×${inventory.optInt(itemId)}")
+                    }
+                }
                 val inventoryStatus = if (inventoryTypeCount > 0) {
-                    " • عناصر المخزون: $inventoryTypeCount"
+                    val preview = inventoryPreview.joinToString("، ")
+                    " • المخزون: $inventoryTypeCount أنواع" +
+                        if (preview.isNotBlank()) " ($preview)" else ""
                 } else {
                     " • المخزون: فارغ"
                 }
