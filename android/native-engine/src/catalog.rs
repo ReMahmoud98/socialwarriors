@@ -1,7 +1,7 @@
 //! Imports the preserved Social Wars item catalogue into native definitions.
 //! Input must be the fully patched 1.5.4 catalogue produced by the preservation data pipeline.
 
-use crate::{BuildingDefinition, ResourceBundle, UnitDefinition};
+use crate::{BuildingDefinition, ResourceBundle, ResourceKind, UnitDefinition};
 use serde_json::Value;
 use std::collections::BTreeMap;
 
@@ -76,8 +76,30 @@ impl NativeCatalog {
                     .ok_or(CatalogError::MissingField { index, field: "width" })?;
                 let height = positive_u16(item.get("height"))
                     .ok_or(CatalogError::MissingField { index, field: "height" })?;
+                let collect_amount = number(item.get("collect")).unwrap_or(0);
+                if collect_amount < 0 {
+                    return Err(CatalogError::InvalidCollect {
+                        index, reason: "collect amount cannot be negative".to_owned(),
+                    });
+                }
+                let collect_resource = if collect_amount > 0 {
+                    let code = item.get("collect_type").and_then(Value::as_str).unwrap_or_default();
+                    Some(ResourceKind::from_catalog_code(code).ok_or_else(|| {
+                        CatalogError::InvalidCollect {
+                            index, reason: format!("unsupported collect_type '{code}'"),
+                        }
+                    })?)
+                } else {
+                    None
+                };
+                let max_collects_value = number(item.get("max_collects")).unwrap_or(0);
+                let max_collects = u32::try_from(max_collects_value)
+                    .map_err(|_| CatalogError::InvalidCollect {
+                        index, reason: "max_collects must be a non-negative 32-bit value".to_owned(),
+                    })?;
                 let definition = BuildingDefinition {
                     id, name, width, height, max_health: health, cost, sprite_key,
+                    collect_amount, collect_resource, max_collects,
                 };
                 if catalog.buildings.insert(id, definition).is_some() {
                     return Err(CatalogError::DuplicateId { id, kind: "building" });
@@ -150,6 +172,7 @@ pub enum CatalogError {
     MissingItems,
     MissingField { index: usize, field: &'static str },
     InvalidCost { index: usize, reason: String },
+    InvalidCollect { index: usize, reason: String },
     DuplicateId { id: i64, kind: &'static str },
     NoUsableDefinitions,
 }
@@ -190,6 +213,24 @@ mod tests {
         assert_eq!(tank.cost.oil, 600);
     }
 
+
+    #[test]
+    fn imports_original_building_collection_rules() {
+        let catalog = NativeCatalog::preserved_154().unwrap();
+        let wood_factory = catalog.buildings.get(&2).unwrap();
+        assert_eq!(wood_factory.collect_amount, 150);
+        assert_eq!(wood_factory.collect_resource, Some(ResourceKind::Wood));
+        assert_eq!(wood_factory.max_collects, 0);
+
+        let stoneage = catalog.buildings.get(&66).unwrap();
+        assert_eq!(stoneage.collect_amount, 1800);
+        assert_eq!(stoneage.collect_resource, Some(ResourceKind::Steel));
+        assert_eq!(stoneage.max_collects, 25);
+
+        let house = catalog.buildings.get(&1).unwrap();
+        assert_eq!(house.collect_amount, 0);
+        assert_eq!(house.collect_resource, None);
+    }
 
     #[test]
     fn imports_the_preserved_base_catalogue() {
