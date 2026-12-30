@@ -89,6 +89,11 @@ impl NativeSession {
     ) -> Result<u64, SessionError> {
         let definition = self.catalog.buildings.get(&definition_id)
             .ok_or(SessionError::BuildingDefinitionMissing)?;
+        if definition.min_level > self.world.level {
+            return Err(SessionError::BuildingLevelLocked {
+                required: definition.min_level, current: self.world.level,
+            });
+        }
         let mut next_world = self.world.clone();
         let instance_id = next_world.place_building_at(
             definition, position, rotation_quadrants, placed_at_unix_seconds,
@@ -127,6 +132,45 @@ impl NativeSession {
     ) -> Result<u64, SessionError> {
         let definition = self.catalog.units.get(&definition_id)
             .ok_or(SessionError::UnitDefinitionMissing)?;
+        let mut next_world = self.world.clone();
+        let instance_id = next_world.spawn_unit(definition, position, owner)
+            .map_err(SessionError::Engine)?;
+        grant_experience(
+            &mut next_world, definition.experience_reward, &self.catalog.levels,
+        )?;
+        self.world = next_world;
+        Ok(instance_id)
+    }
+
+    /// Player-facing training path. Unlike the starter-village seed path, this
+    /// requires the source level and a placed, eligible training facility.
+    pub fn train_unit(
+        &mut self,
+        definition_id: i64,
+        position: GridPoint,
+        owner: u8,
+        now_unix_seconds: u64,
+    ) -> Result<u64, SessionError> {
+        if now_unix_seconds == 0 {
+            return Err(SessionError::Engine(EngineError::InvalidTimestamp));
+        }
+        let definition = self.catalog.units.get(&definition_id)
+            .ok_or(SessionError::UnitDefinitionMissing)?;
+        if definition.min_level > self.world.level {
+            return Err(SessionError::UnitLevelLocked {
+                required: definition.min_level, current: self.world.level,
+            });
+        }
+        let has_facility = self.world.buildings.values().any(|building| {
+            self.catalog.buildings.get(&building.definition_id).is_some_and(|facility| {
+                facility.min_level <= self.world.level
+                    && facility.trains_unit_ids.contains(&definition_id)
+            })
+        });
+        if !has_facility {
+            return Err(SessionError::TrainingFacilityMissing(definition_id));
+        }
+
         let mut next_world = self.world.clone();
         let instance_id = next_world.spawn_unit(definition, position, owner)
             .map_err(SessionError::Engine)?;
@@ -475,6 +519,9 @@ pub enum SessionError {
     BuildingDefinitionMissing,
     UnitDefinitionMissing,
     InvalidLevelState(u16),
+    BuildingLevelLocked { required: u16, current: u16 },
+    UnitLevelLocked { required: u16, current: u16 },
+    TrainingFacilityMissing(i64),
 }
 
 impl std::fmt::Display for SessionError {
