@@ -629,6 +629,8 @@ mod tests {
         let value: serde_json::Value = serde_json::from_slice(&snapshot).unwrap();
         assert_eq!(value["items"].as_array().unwrap().len(), 2);
         assert_eq!(value["tick"], 1);
+        assert_eq!(value["experience"], 0);
+        assert_eq!(value["level"], 1);
 
         let restored = unsafe {
             sw_native_session_load(save.as_ptr(), save.len())
