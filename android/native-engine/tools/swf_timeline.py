@@ -252,6 +252,9 @@ def _parse_stream(data: bytes, start: int, end: int, sprite_id: int | None,
             timeline = _parse_stream(data, payload_start + 4, payload_end, child_id,
                                      depth + 1, sprites, counter)
             timeline["declared_frame_count"] = declared_frames
+            timeline["frame_count_matches_declared"] = (
+                timeline["frame_count"] == declared_frames
+            )
             sprites.append(timeline)
         elif code == 4:
             events.append(_parse_place_object(data, payload_start, payload_end))
@@ -297,6 +300,10 @@ def extract_timeline(raw: bytes, source_name: str = "input.swf") -> dict[str, An
     frame_rate_raw, declared_frame_count = struct.unpack_from("<HH", body, rect)
     frame_rate = frame_rate_raw / 256.0
     root = _parse_stream(body, rect + 4, len(body), None, 0, sprites, [0])
+    root["declared_frame_count"] = declared_frame_count
+    root["frame_count_matches_declared"] = (
+        root["frame_count"] == declared_frame_count
+    )
     return {
         "schema_version": 1,
         "frame_rate": frame_rate,
