@@ -670,6 +670,30 @@ pub fn advance_simulation_tick(
     max_path_expansions: usize,
 ) -> Result<Vec<CombatEvent>, EngineError> {
     world.advance_tick()?;
+
+    // Hostile owner 2 units acquire the nearest building when idle. Player units
+    // (owner 1) and neutral/test units (owner 0) remain fully command-driven.
+    // BTreeMap iteration plus (distance, instance ID) ordering keeps target choice deterministic.
+    let autonomous_orders: Vec<(u64, u64)> = world.units.values()
+        .filter(|unit| unit.owner == 2
+            && unit.target_building.is_none()
+            && unit.movement_target.is_none())
+        .filter_map(|unit| {
+            world.buildings.values()
+                .map(|building| (
+                    distance_to_building(unit.position, building),
+                    building.instance_id,
+                ))
+                .min()
+                .map(|(_, target_id)| (unit.instance_id, target_id))
+        })
+        .collect();
+    for (unit_id, target_id) in autonomous_orders {
+        if let Some(unit) = world.units.get_mut(&unit_id) {
+            unit.target_building = Some(target_id);
+        }
+    }
+
     let unit_ids: Vec<u64> = world.units.keys().copied().collect();
     let mut combat_events = Vec::new();
 
@@ -929,6 +953,30 @@ mod tests {
             }, GridPoint { x: 7, y: 7 }, 0),
             Err(EngineError::InsufficientResources)
         );
+    }
+
+    #[test]
+    fn hostile_owner_two_units_acquire_nearest_building_while_player_units_do_not() {
+        let mut world = World::new(10, 10, ResourceBundle::default()).unwrap();
+        let fort = building(1, 1, 1, ResourceBundle::default());
+        let first_target = world.place_building(&fort, GridPoint { x: 6, y: 5 }, 0).unwrap();
+        let second_target = world.place_building(&fort, GridPoint { x: 2, y: 2 }, 0).unwrap();
+        let enemy = unit(2, 10, 1);
+        let enemy_id = world.spawn_unit(&enemy, GridPoint { x: 0, y: 2 }, 2).unwrap();
+        let friendly_id = world.spawn_unit(&unit(3, 10, 1), GridPoint { x: 0, y: 8 }, 1).unwrap();
+        let definitions = [
+            (enemy.id, enemy),
+            (3, unit(3, 10, 1)),
+        ].into_iter().collect();
+
+        advance_simulation_tick(&mut world, &definitions, 500).unwrap();
+
+        assert_eq!(
+            world.units[&enemy_id].target_building,
+            Some(second_target)
+        );
+        assert_eq!(world.units[&friendly_id].target_building, None);
+        assert_ne!(world.units[&enemy_id].target_building, Some(first_target));
     }
 
     #[test]
