@@ -1208,10 +1208,12 @@ internal class SocialWarsRenderer(
         quad(out, p0, p1, p2, p3, color)
     }
     private fun triangle(out: FloatGeometry, a: FloatArray, b: FloatArray, c: FloatArray, color: FloatArray) {
-        for (p in arrayOf(a, b, c)) {
-            out.add(p[0]); out.add(p[1])
-            out.add(color[0]); out.add(color[1]); out.add(color[2]); out.add(color[3])
-        }
+        out.add(a[0]); out.add(a[1])
+        out.add(color[0]); out.add(color[1]); out.add(color[2]); out.add(color[3])
+        out.add(b[0]); out.add(b[1])
+        out.add(color[0]); out.add(color[1]); out.add(color[2]); out.add(color[3])
+        out.add(c[0]); out.add(c[1])
+        out.add(color[0]); out.add(color[1]); out.add(color[2]); out.add(color[3])
     }
     private fun compile(type: Int, source: String): Int {
         val shader = GLES20.glCreateShader(type)
