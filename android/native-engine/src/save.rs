@@ -168,7 +168,8 @@ mod tests {
             cost: ResourceBundle::default(), sprite_key: "sprites/house.swf".to_owned(),
             experience_reward: 0, trains_unit_ids: Vec::new(), upgrade_to: None,
             upgrade_inventory_requirements: std::collections::BTreeMap::new(), population: 0,
-            unit_capacity: 0, is_silo: false, is_depot: false, collect_amount: 0, collect_resource: None, collect_experience: 0,
+            unit_capacity: 0, grants_population: false, raises_population_cap: false,
+            is_silo: false, is_depot: false, collect_amount: 0, collect_resource: None, collect_experience: 0,
             activation_seconds: 0, max_collects: 0,
         };
         world.place_building(&house, GridPoint { x: 2, y: 3 }, 0).unwrap();
@@ -186,7 +187,8 @@ mod tests {
             cost: ResourceBundle::default(), sprite_key: "house".to_owned(),
             experience_reward: 0, trains_unit_ids: Vec::new(), upgrade_to: None,
             upgrade_inventory_requirements: std::collections::BTreeMap::new(), population: 0,
-            unit_capacity: 0, is_silo: false, is_depot: false, collect_amount: 0, collect_resource: None, collect_experience: 0,
+            unit_capacity: 0, grants_population: false, raises_population_cap: false,
+            is_silo: false, is_depot: false, collect_amount: 0, collect_resource: None, collect_experience: 0,
             activation_seconds: 0, max_collects: 0,
         };
         world.place_building(&house, GridPoint { x: 1, y: 1 }, 0).unwrap();
@@ -217,7 +219,8 @@ mod tests {
             cost: ResourceBundle::default(), sprite_key: "house".to_owned(),
             experience_reward: 0, trains_unit_ids: Vec::new(), upgrade_to: None,
             upgrade_inventory_requirements: std::collections::BTreeMap::new(), population: 0,
-            unit_capacity: 0, is_silo: false, is_depot: false, collect_amount: 0, collect_resource: None, collect_experience: 0,
+            unit_capacity: 0, grants_population: false, raises_population_cap: false,
+            is_silo: false, is_depot: false, collect_amount: 0, collect_resource: None, collect_experience: 0,
             activation_seconds: 0, max_collects: 0,
         };
         world.place_building(&house, GridPoint { x: 1, y: 1 }, 0).unwrap();
