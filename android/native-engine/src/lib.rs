@@ -108,6 +108,11 @@ pub struct BuildingDefinition {
     pub max_health: u32,
     /// Original catalogue level required to place this building.
     pub min_level: u16,
+    /// Whether the original catalogue exposes this definition in the build store.
+    pub in_store: bool,
+    pub category_id: u16,
+    pub subcategory_id: u16,
+    pub display_order: i32,
     /// Original construction duration, expressed in seconds.
     pub build_time_seconds: u64,
     /// Experience granted when this building is successfully placed/completed.
@@ -823,6 +828,7 @@ pub enum EngineError {
     InsufficientInventoryItems,
     UpgradeUnavailable,
     UpgradeCollision,
+    BuildingNotPurchasable,
     TargetMissing,
     UnitMissing,
     UnitDefinitionMissing,
@@ -848,7 +854,8 @@ mod tests {
     fn building(id: i64, width: u16, height: u16, cost: ResourceBundle) -> BuildingDefinition {
         BuildingDefinition {
             id, name: format!("building-{id}"), width, height, max_health: 100,
-            min_level: 1, build_time_seconds: 0, experience_reward: 0,
+            min_level: 1, in_store: false, category_id: 0, subcategory_id: 0,
+            display_order: 0, build_time_seconds: 0, experience_reward: 0,
             trains_unit_ids: Vec::new(), upgrade_to: None,
             upgrade_inventory_requirements: BTreeMap::new(), population: 0,
             unit_capacity: 0, grants_population: false, raises_population_cap: false,
