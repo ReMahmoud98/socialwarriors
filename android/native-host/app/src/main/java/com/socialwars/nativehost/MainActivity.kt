@@ -223,7 +223,7 @@ class MainActivity : Activity() {
         val controls = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setPadding(8, 4, 8, 6)
+            setPadding(6, 3, 6, 5)
             setBackgroundColor(0xDD0B1724.toInt())
         }
 
@@ -243,7 +243,7 @@ class MainActivity : Activity() {
             Triple("سفينة", 1019L, "button_popupRecruitment.png"),
             Triple("مروحية", 1027L, "button_popupRecruitment.png"),
             Triple("جيب", 1006L, "button_popupRecruitment.png"),
-            Triple("Reptile Gun", 1245L, "button_popupRoboticCenter.png")
+            Triple("Reptile", 1245L, "button_popupRoboticCenter.png")
         )
         val unitSpriteKeys = mapOf(
             1007L to "1007_soldier_1_m",
@@ -261,33 +261,16 @@ class MainActivity : Activity() {
         )
         unitOptions.forEach { (label, definitionId, assetPath) ->
             trainingItems.addView(
-                paletteButton(
-                    label, assetPath, unitSpriteKeys[definitionId].orEmpty()
-                ) { trainUnit(definitionId, label) }
+                paletteButton(label, assetPath, unitSpriteKeys[definitionId].orEmpty()) {
+                    trainUnit(definitionId, label)
+                }
             )
         }
         val trainingPalette = HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
+            visibility = View.GONE
             addView(trainingItems)
         }
-
-        val orders = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-        }
-        orders.addView(makeButton("حركة") {
-            val unitId = selectedUnitId
-            if (unitId == null) status.text = "درّب وحدة أولاً"
-            else surface.setMoveMode(unitId)
-        }, weightedParams())
-        orders.addView(makeButton("هجوم") {
-            val unitId = selectedUnitId
-            if (unitId == null) status.text = "درّب وحدة أولاً"
-            else surface.setAttackMode(unitId)
-        }, weightedParams())
-        orders.addView(makeButton("إلغاء") { surface.cancelCommandMode() }, weightedParams())
-        orders.addView(makeButton("حفظ") { saveWorld() }, weightedParams())
-        orders.addView(makeButton("استعادة") { restoreWorld() }, weightedParams())
 
         val buildingItems = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -315,10 +298,10 @@ class MainActivity : Activity() {
             Triple("عنب", 108L, "button_generic_openBuilding.png"),
             Triple("ذرة", 109L, "button_generic_openBuilding.png"),
             Triple("قاذف", 128L, "button_popupRoboticCenter.png"),
-            Triple("مستشفى ميداني", 134L, "button_generic_openBuilding.png"),
+            Triple("ميداني", 134L, "button_generic_openBuilding.png"),
             Triple("Skylander", 168L, "button_popupDragonCenter.png"),
             Triple("Reptile Academy", 283L, "button_popupRoboticCenter.png"),
-            Triple("Assault Pack", 10051L, "button_popupRoboticCenter.png"),
+            Triple("Assault", 10051L, "button_popupRoboticCenter.png"),
             Triple("Spider Bot", 10053L, "button_popupRoboticCenter.png"),
             Triple("Skyscraper", 252L, "button_generic_openBuilding.png")
         )
@@ -353,9 +336,7 @@ class MainActivity : Activity() {
         )
         buildingOptions.forEach { (label, definitionId, assetPath) ->
             buildingItems.addView(
-                paletteButton(
-                    label, assetPath, buildingSpriteKeys[definitionId].orEmpty()
-                ) {
+                paletteButton(label, assetPath, buildingSpriteKeys[definitionId].orEmpty()) {
                     surface.setPlaceBuildingMode(definitionId)
                     status.text = "اختر مكان: $label"
                 }
@@ -363,13 +344,59 @@ class MainActivity : Activity() {
         }
         val buildingPalette = HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
+            visibility = View.GONE
             addView(buildingItems)
         }
 
-        controls.addView(trainingPalette, LinearLayout.LayoutParams(
+        var openPalette = 0
+        fun togglePalette(requested: Int) {
+            openPalette = if (openPalette == requested) 0 else requested
+            trainingPalette.visibility = if (openPalette == 1) View.VISIBLE else View.GONE
+            buildingPalette.visibility = if (openPalette == 2) View.VISIBLE else View.GONE
+            status.text = when (openPalette) {
+                1 -> "اختر وحدة من صور Social Wars الأصلية"
+                2 -> "اختر مبنى أو مورداً من الكتالوج الأصلي"
+                else -> "الخريطة جاهزة"
+            }
+        }
+
+        val commands = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        commands.addView(makeButton("وحدات", "button_popupRecruitment.png") {
+            togglePalette(1)
+        }, weightedParams())
+        commands.addView(makeButton("مباني", "button_generic_openBuilding.png") {
+            togglePalette(2)
+        }, weightedParams())
+        commands.addView(makeButton("حركة") {
+            val unitId = selectedUnitId
+            if (unitId == null) status.text = "درّب وحدة أولاً"
+            else {
+                togglePalette(0)
+                surface.setMoveMode(unitId)
+            }
+        }, weightedParams())
+        commands.addView(makeButton("هجوم") {
+            val unitId = selectedUnitId
+            if (unitId == null) status.text = "درّب وحدة أولاً"
+            else {
+                togglePalette(0)
+                surface.setAttackMode(unitId)
+            }
+        }, weightedParams())
+        commands.addView(makeButton("إلغاء") {
+            togglePalette(0)
+            surface.cancelCommandMode()
+        }, weightedParams())
+        commands.addView(makeButton("حفظ") { saveWorld() }, weightedParams())
+        commands.addView(makeButton("استعادة") { restoreWorld() }, weightedParams())
+
+        controls.addView(commands, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
         ))
-        controls.addView(orders, LinearLayout.LayoutParams(
+        controls.addView(trainingPalette, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
         ))
         controls.addView(buildingPalette, LinearLayout.LayoutParams(
