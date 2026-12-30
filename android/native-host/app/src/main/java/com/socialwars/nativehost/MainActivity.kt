@@ -684,9 +684,9 @@ class MainActivity : Activity() {
                     val cashPrice = definition?.optLong("cash_price", 0L) ?: 0L
                     buildString {
                         append(name)
-                        append("\\nالكمية: ${inventory?.optInt(key, 0) ?: 0}  •  ID: $itemId")
-                        if (cashPrice > 0L) append("\\nالسعر الأصلي: $cashPrice نقد")
-                        if (description.isNotBlank()) append("\\n$description")
+                        append("\nالكمية: ${inventory?.optInt(key, 0) ?: 0}  •  ID: $itemId")
+                        if (cashPrice > 0L) append("\nالسعر الأصلي: $cashPrice نقد")
+                        if (description.isNotBlank()) append("\n$description")
                     }
                 }
             }
