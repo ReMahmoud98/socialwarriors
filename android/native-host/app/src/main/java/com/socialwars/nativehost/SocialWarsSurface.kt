@@ -92,7 +92,7 @@ internal class SocialWarsSurface(
                 -21
             )
         }
-        return gameSession.spawnUnit(definitionId, x, y, owner).also {
+        return gameSession.trainUnit(definitionId, x, y, owner).also {
             selectedUnitId = it
             commandMode = CommandMode.NONE
             queueEvent { gameRenderer.setSelectedUnit(it) }
