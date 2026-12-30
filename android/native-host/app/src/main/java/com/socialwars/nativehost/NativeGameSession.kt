@@ -208,6 +208,15 @@ internal class NativeGameSession private constructor(initialHandle: Long) : Auto
     }
 
     @Synchronized
+    fun consumeInventoryItem(itemId: Long, quantity: Int) {
+        require(itemId > 0L && quantity > 0) { "Inventory item ID and quantity must be positive" }
+        checkStatus(
+            NativeBridge.removeInventoryItem(checkedHandle(), itemId, quantity),
+            "remove inventory item"
+        )
+    }
+
+    @Synchronized
     fun upgradeBuilding(instanceId: Long): Long {
         require(instanceId > 0L) { "Building instance ID must be positive" }
         val nowUnixSeconds = System.currentTimeMillis() / 1_000L
