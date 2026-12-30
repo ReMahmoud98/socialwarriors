@@ -34,7 +34,7 @@ simulation ticks, and versioned save/load. Scene snapshots carry source sprite k
 positions, footprints, and idle/move/attack intent. A persistent native session is exposed through
 C ABI and JNI to Android.
 
-The native catalogue also imports the original economy storage metadata as typed configuration, while its runtime cap calculation remains intentionally gated on verifying the source formulas. The original collection contains 862 SWF sprite files (about 357 MiB), hundreds of UI/background
+The native catalogue imports the original economy storage metadata and worker-production schedule as typed configuration. Runtime storage-cap calculation remains gated on verifying the exact source formula rather than guessing from silo fields. The original collection contains 862 SWF sprite files (about 357 MiB), hundreds of UI/background
 images, and audio/font resources. The build intentionally avoids copying this entire collection
 into the app. Instead, 69 selected original SWFs are extracted into independent source-hash
 namespaces. The selection covers the original houses, command centre, resource factories/fields,
@@ -238,3 +238,21 @@ inventing a silo-capacity formula that has not yet been verified.
 The building definition now contains the population, unit-capacity, silo, and depot fields that
 were already parsed by the catalogue and consumed by session snapshots. This restores consistency
 between the source parser and the native type. No tests or APK packaging were run for this change.
+
+### Worker production milestone
+
+The native catalogue imports the original worker/harvester flags, each resource producer's worker
+capacity, and the four original shift choices (5 minutes, 1 hour, 4 hours, 8 hours) with their
+configured multipliers. Native sessions now assign eligible owned workers to completed resource
+factories and worker-operated fields, enforce each producer's worker-slot capacity, persist each
+shift's start/completion timestamps and reward, expose live/ready job state in snapshots, and
+allow a completed shift to be claimed. Claiming credits the configured resource and releases the
+worker. Assigned workers cannot receive conflicting move/attack orders; stale jobs are discarded
+if their worker or target building no longer exists. Android exposes duration selection, map-based
+producer selection, claiming, and available/busy/ready counts in the HUD.
+
+The current integer reward calculation uses fixed-point multipliers and rounds down to whole
+resource units. This rounding behavior still needs comparison against the original runtime before
+claiming exact parity. The source silo-capacity formula is still not sufficiently established, so
+resource-cap enforcement remains open; no guessed silo formula has been shipped. Automated device
+validation, construction/production rendering polish, and broader economy parity remain pending.
