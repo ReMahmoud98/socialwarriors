@@ -446,3 +446,7 @@ The vector-shape extractor now rejects a shape when its edge records reference a
 ### SWF timeline frame-count diagnostics
 
 The timeline extractor now compares the number of parsed `ShowFrame` records with the frame count declared in the root SWF header and each `DefineSprite` header. The manifest exposes both declared and parsed counts plus a boolean match indicator for each timeline. Mismatches are reported as diagnostics rather than silently accepted as matching; extraction remains available so source assets can be audited without discarding their parsed timeline data. Synthetic regression cases cover root and nested-sprite mismatches. Tests were not run.
+
+### SWF line-gradient validation
+
+The DefineShape4 line-style fill parser now rejects gradient fills with zero stops, matching the validation already applied to shape fill arrays. Focal-gradient values use the bounded signed-UI16 reader so truncated payloads produce a domain-specific `ShapeError` instead of leaking a low-level struct unpack exception. Synthetic cases cover zero-stop line gradients and missing focal-point data. Tests were not run.
