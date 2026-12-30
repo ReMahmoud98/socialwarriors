@@ -267,6 +267,31 @@ Java_com_socialwars_nativehost_NativeBridge_orderAttack(
     );
 }
 
+extern "C" JNIEXPORT jlongArray JNICALL
+Java_com_socialwars_nativehost_NativeBridge_collectBuilding(
+    JNIEnv *env, jclass, jlong handle, jlong buildingId) {
+    SWNativeSession *session = sessionFromHandle(handle);
+    jlong values[4] = { -1, 0, 0, -1 };
+    if (session != nullptr) {
+        int64_t amount = 0;
+        uint8_t resourceCode = 0;
+        int64_t remaining = -1;
+        const int32_t status = sw_native_session_collect_building(
+            session, static_cast<uint64_t>(buildingId),
+            &amount, &resourceCode, &remaining
+        );
+        values[0] = static_cast<jlong>(status);
+        values[1] = static_cast<jlong>(amount);
+        values[2] = static_cast<jlong>(resourceCode);
+        values[3] = static_cast<jlong>(remaining);
+    }
+    jlongArray result = env->NewLongArray(4);
+    if (result == nullptr) return nullptr;
+    env->SetLongArrayRegion(result, 0, 4, values);
+    if (env->ExceptionCheck()) return nullptr;
+    return result;
+}
+
 extern "C" JNIEXPORT jint JNICALL
 Java_com_socialwars_nativehost_NativeBridge_advanceSessionTick(
     JNIEnv *, jclass, jlong handle) {
