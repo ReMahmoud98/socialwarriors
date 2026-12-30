@@ -80,7 +80,9 @@ struct BuildingCatalogEntry<'a> {
     min_level: u16,
     in_store: bool,
     category_id: u16,
+    category_name: &'a str,
     subcategory_id: u16,
+    subcategory_name: &'a str,
     display_order: i32,
     width: u16,
     height: u16,
@@ -916,7 +918,14 @@ impl NativeSession {
                 min_level: definition.min_level,
                 in_store: definition.in_store,
                 category_id: definition.category_id,
+                category_name: self.catalog.building_categories
+                    .get(&definition.category_id).map(|category| category.name.as_str())
+                    .unwrap_or(""),
                 subcategory_id: definition.subcategory_id,
+                subcategory_name: self.catalog.building_categories
+                    .get(&definition.category_id)
+                    .and_then(|category| category.subcategories.get(&definition.subcategory_id))
+                    .map(String::as_str).unwrap_or(""),
                 display_order: definition.display_order,
                 width: definition.width,
                 height: definition.height,
