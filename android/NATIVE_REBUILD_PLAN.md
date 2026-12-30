@@ -75,8 +75,12 @@ Combat events include the target footprint and world location so the renderer ca
 FX after a target is destroyed. The FX package uses a separate fx/ character-ID namespace and
 independent memory ceilings from the building/unit atlases.
 
-This remains an evolving native gameplay slice, not yet full Social Wars parity. Production and
-economy timers, upgrades/research, complete mission/campaign flow, richer AI, audio, remaining
+This remains an evolving native gameplay slice, not yet full Social Wars parity. The native
+session now imports the original 100-entry level table, persists the player's level, advances levels
+from cumulative experience, grants the matching source-catalogue resource reward once, and exposes
+level/next-threshold data to the Android HUD. Legacy saves without a level derive it from existing
+experience without replaying historical rewards. Production accumulation and storage limits,
+construction timers/upgrades, research, complete mission/campaign flow, richer AI, remaining
 morph/filter/font support, exact sprite registration/depth and target-device visual verification
 remain open. A first original MP3 sound pack is now wired to UI/build/train/combat actions, with
 optional background and battle music; full sound coverage and sound mixing remain open. Ruffle
@@ -93,10 +97,11 @@ and improved SWF filter/clip semantics. Preserve paths, hashes, and IDs; never m
 
 ### B. Simulation
 Construction/resource checks, training costs, pathfinding, manual move orders, attack orders,
-footprint/range checks, and deterministic tick-based combat are implemented in Rust. A persistent
-session now connects the catalogue and world state to Android through JNI. Next add production and
-storage queues, construction timers/upgrades, research, target/AI rules, rewards, campaign
-progression, and later authoritative server support for online battles.
+footprint/range checks, deterministic tick-based combat, and source-catalogue level progression and
+level-up rewards are implemented in Rust. A persistent session now connects the catalogue and world
+state to Android through JNI. Next add production and storage queues, construction timers/upgrades,
+research, target/AI rules, remaining reward systems, campaign progression, and later authoritative
+server support for online battles.
 
 ### C. Rendering and interaction
 The Android GLES2 host now renders a 20x20 catalogue-backed world, per-source bitmap atlases,
@@ -183,4 +188,4 @@ then request a deterministic atlas layout through the same native library.
 
 ### Resource collection milestone
 
-The native engine now reads the source catalogue's `collect`, `collect_type`, and `max_collects` attributes. Manual collection from a placed building uses checked resource arithmetic, validates the building instance/definition, enforces finite per-building counts, and persists usage counters without invalidating older saves. The Android host has a tap-to-collect command and routes results through Rust C ABI/JNI. Collection respects the original `activation` interval from placement and between collections, and awards the original `collect_xp` value; the timestamp, count and world experience are persisted with backwards-compatible defaults. Automatic background production, storage limits and level progression are still pending.
+The native engine now reads the source catalogue's `collect`, `collect_type`, and `max_collects` attributes. Manual collection from a placed building uses checked resource arithmetic, validates the building instance/definition, enforces finite per-building counts, and persists usage counters without invalidating older saves. The Android host has a tap-to-collect command and routes results through Rust C ABI/JNI. Collection respects the original `activation` interval from placement and between collections, and awards the original `collect_xp` value; the timestamp, count and world experience are persisted with backwards-compatible defaults. The original 100-level table is now imported; cumulative experience advances the saved level and grants the corresponding original resource reward once, and the HUD shows the level and experience remaining to the next threshold. Automatic production accumulation and source-accurate storage capacity enforcement remain pending; the source exposes base resource limits and silo/depot flags, but their level/count formulas still need explicit mapping before implementation.
