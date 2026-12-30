@@ -108,6 +108,8 @@ pub struct BuildingDefinition {
     pub max_health: u32,
     /// Experience granted when this building is successfully placed/completed.
     pub experience_reward: u64,
+    /// Original catalogue unit IDs that this building is allowed to train.
+    pub trains_unit_ids: Vec<i64>,
     pub cost: ResourceBundle,
     pub sprite_key: String,
     pub collect_amount: i64,
@@ -724,7 +726,8 @@ mod tests {
     fn building(id: i64, width: u16, height: u16, cost: ResourceBundle) -> BuildingDefinition {
         BuildingDefinition {
             id, name: format!("building-{id}"), width, height, max_health: 100,
-            experience_reward: 0, cost, sprite_key: format!("building/{id}"), collect_amount: 0,
+            experience_reward: 0, trains_unit_ids: Vec::new(), cost,
+            sprite_key: format!("building/{id}"), collect_amount: 0,
             collect_resource: None, collect_experience: 0, activation_seconds: 0,
             max_collects: 0,
         }
