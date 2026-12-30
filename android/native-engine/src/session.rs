@@ -365,6 +365,8 @@ fn advance_level_progression(
             let mut session = NativeSession::new(12, 12, rich_resources()).unwrap();
             session.place_building(26, GridPoint { x: 1, y: 1 }, 0).unwrap();
             session.place_building(30, GridPoint { x: 6, y: 1 }, 0).unwrap();
+            // This facility is present in the village but remains locked until level 18.
+            session.place_building(54, GridPoint { x: 1, y: 6 }, 0).unwrap();
 
             let snapshot: serde_json::Value =
                 serde_json::from_slice(&session.snapshot_json().unwrap()).unwrap();
@@ -377,7 +379,8 @@ fn advance_level_progression(
             assert!(unlocked_ids.contains(&26));
             assert!(unlocked_ids.contains(&30));
             assert!(!unlocked_ids.contains(&40)); // Jeep Garage I requires level 5.
-            assert!(!ids.contains(&1027)); // Helicopter requires its level-18 hangar.
+            assert!(!unlocked_ids.contains(&54)); // Helicopter Hangar I requires level 18.
+            assert!(!ids.contains(&1027)); // A placed but level-locked hangar cannot train helicopters.
         }
 
         #[test]
