@@ -8,6 +8,7 @@ import android.widget.Button
 import android.widget.ImageView
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.widget.HorizontalScrollView
 import android.widget.TextView
 import java.io.File
 
@@ -264,6 +265,46 @@ class MainActivity : Activity() {
         construction.addView(makeButton("حفظ") { saveWorld() }, weightedParams())
         construction.addView(makeButton("استعادة") { restoreWorld() }, weightedParams())
 
+        val advancedBuildings = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val buildingOptions = listOf(
+            "مصنع صلب" to 4L,
+            "مصنع ذهب" to 5L,
+            "سوق" to 18L,
+            "برج" to 22L,
+            "مستشفى" to 28L,
+            "أكاديمية" to 30L,
+            "بيت II" to 47L,
+            "مخبأ" to 50L,
+            "حظيرة" to 37L,
+            "حظيرة مروحية" to 54L,
+            "مبنى الحلفاء" to 61L,
+            "محطة نووية" to 89L,
+            "شجرة تفاح" to 92L,
+            "شجرة كمثرى" to 93L
+        )
+        buildingOptions.forEach { (label, definitionId) ->
+            advancedBuildings.addView(
+                makeButton(label, "button_generic_openBuilding.png") {
+                    surface.setPlaceBuildingMode(definitionId)
+                    status.text = "اختر مكان: $label"
+                },
+                LinearLayout.LayoutParams(
+                    (104 * resources.displayMetrics.density).toInt(),
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    marginStart = 3
+                    marginEnd = 3
+                }
+            )
+        }
+        val buildingPalette = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(advancedBuildings)
+        }
+
         controls.addView(training, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
         ))
@@ -272,6 +313,10 @@ class MainActivity : Activity() {
         ))
         controls.addView(construction, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        ))
+        controls.addView(buildingPalette, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
         ))
         return controls
     }
