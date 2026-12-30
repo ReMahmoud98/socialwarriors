@@ -41,6 +41,22 @@ class TimelineExtractionTests(unittest.TestCase):
         self.assertEqual(frame["events"][0]["character_id"], 123)
         self.assertEqual(frame["events"][0]["depth"], 4)
 
+    def test_reports_root_frame_count_mismatch(self):
+        raw = bytearray(movie(tag(1) + tag(0)))
+        # Frame count is the second UI16 after the frame RECT and frame rate.
+        struct.pack_into("<H", raw, 13, 3)
+        result = extract_timeline(bytes(raw))
+        self.assertEqual(result["root_timeline"]["frame_count"], 1)
+        self.assertEqual(result["root_timeline"]["declared_frame_count"], 3)
+        self.assertFalse(result["root_timeline"]["frame_count_matches_declared"])
+
+    def test_reports_sprite_frame_count_mismatch(self):
+        sprite = struct.pack("<HH", 99, 2) + tag(1) + tag(0)
+        result = extract_timeline(movie(tag(39, sprite) + tag(1) + tag(0)))
+        self.assertEqual(result["sprites"][0]["frame_count"], 1)
+        self.assertEqual(result["sprites"][0]["declared_frame_count"], 2)
+        self.assertFalse(result["sprites"][0]["frame_count_matches_declared"])
+
     def test_extracts_place_object_matrix(self):
         placement = bytes([0x06]) + struct.pack("<HH", 3, 88) + b"\x00"
         result = extract_timeline(movie(tag(26, placement) + tag(1) + tag(0)))
