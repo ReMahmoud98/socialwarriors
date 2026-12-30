@@ -626,8 +626,14 @@ mod tests {
         );
         assert!(!session.is_null());
         let mut building_id = 0u64;
+        let now = 1_700_000_000_u64;
+        let placed_at = now - 1;
         assert_eq!(
-            unsafe { sw_native_session_place_building(session, 2, 2, 2, 0, &mut building_id) },
+            unsafe {
+                sw_native_session_place_building_at(
+                    session, 2, 2, 2, 0, placed_at, &mut building_id,
+                )
+            },
             0
         );
 
@@ -636,7 +642,15 @@ mod tests {
         let mut remaining = 0i64;
         let mut experience = 0u64;
         let mut cooldown = 0u64;
-        let now = 1_700_000_000_u64;
+        let early_status = unsafe {
+            sw_native_session_collect_building(
+                session, building_id, placed_at, &mut amount, &mut resource_code, &mut remaining,
+                &mut experience, &mut cooldown,
+            )
+        };
+        assert_eq!(early_status, -18);
+        assert_eq!(cooldown, 1);
+
         let status = unsafe {
             sw_native_session_collect_building(
                 session, building_id, now, &mut amount, &mut resource_code, &mut remaining,
