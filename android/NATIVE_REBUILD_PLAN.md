@@ -348,3 +348,5 @@ uses them to show each building's category path and generate category filters dy
 palette can switch between all store entries and any category found in the source store data, with
 the item row reset to its start after a filter change. Cards show the original resource cost,
 footprint, and minimum level; unit cards show the source damage/range fields and population cost.
+The building-store palette also includes live search by building name, category, or subcategory.
+Search combines with the selected category filter and resets the horizontal item strip to its start.
