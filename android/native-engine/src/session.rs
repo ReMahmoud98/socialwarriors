@@ -66,9 +66,11 @@ struct WorkerJobStatus {
 #[derive(Serialize)]
 struct PopulationSnapshot {
     used: u64,
+    base_allowance: u64,
     housing_capacity: u64,
     raised_cap_bonus: u64,
     per_level_allowance: u64,
+    maximum_cap: u64,
     estimated_capacity: u64,
     estimated_available: u64,
 }
@@ -841,10 +843,12 @@ impl NativeSession {
             .collect();
         let mut population = PopulationSnapshot {
             used: 0,
+            base_allowance: self.catalog.start_max_population as u64,
             housing_capacity: 0,
             raised_cap_bonus: 0,
             per_level_allowance: self.catalog.max_population_per_level as u64
                 * self.world.level as u64,
+            maximum_cap: self.catalog.max_population_cap as u64,
             estimated_capacity: 0,
             estimated_available: 0,
         };
@@ -867,14 +871,20 @@ impl NativeSession {
                 population.used = population.used.saturating_add(definition.population as u64);
             }
         }
-        population.estimated_capacity = population.housing_capacity
+        let uncapped_capacity = population.base_allowance
+            .saturating_add(population.housing_capacity)
             .saturating_add(population.raised_cap_bonus)
             .saturating_add(population.per_level_allowance);
+        population.estimated_capacity = if population.maximum_cap > 0 {
+            uncapped_capacity.min(population.maximum_cap)
+        } else {
+            uncapped_capacity
+        };
         population.estimated_available =
             population.estimated_capacity.saturating_sub(population.used);
 
         let snapshot = SessionSnapshot {
-            schema_version: 10,
+            schema_version: 11,
             tick: self.world.tick,
             width: self.world.width,
             height: self.world.height,
@@ -1172,13 +1182,16 @@ fn advance_level_progression(
 
             let snapshot: serde_json::Value =
                 serde_json::from_slice(&session.snapshot_json().unwrap()).unwrap();
-            assert_eq!(snapshot["schema_version"], 10);
+            assert_eq!(snapshot["schema_version"], 11);
             assert_eq!(snapshot["inventory"]["2"], 1);
             assert_eq!(snapshot["inventory"]["17"], 2);
             assert_eq!(snapshot["inventory_item_names"]["2"], "Wood");
             assert_eq!(snapshot["inventory_item_names"]["17"], "Plank");
+            assert_eq!(snapshot["population"]["base_allowance"], 20);
             assert_eq!(snapshot["population"]["housing_capacity"], 3);
             assert_eq!(snapshot["population"]["per_level_allowance"], 33);
+            assert_eq!(snapshot["population"]["maximum_cap"], 175);
+            assert_eq!(snapshot["population"]["estimated_capacity"], 56);
             let option = &snapshot["upgrade_options"][0];
             assert_eq!(option["source_definition_id"], 2);
             assert_eq!(option["target_definition_id"], 6);
