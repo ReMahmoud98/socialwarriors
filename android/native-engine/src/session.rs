@@ -225,6 +225,7 @@ impl NativeSession {
         if now_unix_seconds == 0 {
             return Err(SessionError::Engine(EngineError::InvalidTimestamp));
         }
+        self.complete_due_constructions(now_unix_seconds)?;
         let worker = self.world.units.get(&worker_id)
             .ok_or(SessionError::Engine(EngineError::UnitMissing))?;
         let worker_definition = self.catalog.units.get(&worker.definition_id)
