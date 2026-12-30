@@ -119,6 +119,11 @@ def read_ui16(reader: BitReader) -> int:
     return value
 
 
+def read_si16(reader: BitReader) -> int:
+    value = read_ui16(reader)
+    return value - 0x10000 if value & 0x8000 else value
+
+
 def read_fill_array(reader: BitReader, version: int, max_styles: int = 65535) -> list[dict[str, Any]]:
     reader.align()
     count = read_ui8(reader)
@@ -155,9 +160,7 @@ def read_fill_array(reader: BitReader, version: int, max_styles: int = 65535) ->
             }
             if kind == 0x13:
                 reader.align()
-                focal_raw = struct.unpack_from("<h", reader.data, reader.offset)[0]
-                reader.bit = (reader.offset + 2) * 8
-                gradient["focal_point"] = focal_raw / 256.0
+                gradient["focal_point"] = read_si16(reader) / 256.0
             fills.append(gradient)
         elif 0x40 <= kind <= 0x43:
             bitmap_id = read_ui16(reader)
@@ -225,6 +228,8 @@ def read_fill_array_from_single(reader: BitReader, version: int) -> dict[str, An
         matrix = read_matrix(reader)
         reader.align()
         spread, interpolation, count = reader.read(2), reader.read(2), reader.read(4)
+        if count == 0 or count > 15:
+            raise ShapeError("invalid SWF line gradient stop count")
         stops = []
         for _ in range(count):
             stops.append({"ratio": read_ui8(reader), "color": read_color(reader, True)})
