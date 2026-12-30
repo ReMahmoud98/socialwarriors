@@ -354,3 +354,12 @@ The Android palette refreshes its available-unit list from the live native sessi
 training palette opens, so newly completed training buildings expose their eligible units without
 restarting the game. The build palette likewise refreshes level-locked labels when reopened while
 preserving the active category and search query.
+
+### Population estimate uses the original starting and maximum globals
+
+The native catalogue now imports `START_MAX_POPULATION` (20) and `MAX_POPULATION_CAP` (175)
+alongside `MAX_POPULATION_PER_LEVEL` (3). The HUD snapshot includes the base allowance and hard
+ceiling, and its displayed capacity estimate includes the starting allowance before adding completed
+housing, population-cap buildings, and the per-level allowance. The estimate is clamped to the
+source maximum. It remains informational: the engine still does not block training against this
+estimate until all original population exceptions and special unit cases are verified.
