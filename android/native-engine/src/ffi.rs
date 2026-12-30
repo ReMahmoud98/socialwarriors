@@ -445,6 +445,10 @@ pub unsafe extern "C" fn sw_native_session_collect_building(
             unsafe { *output_cooldown_remaining = remaining_seconds; }
             -18
         }
+        Err(SessionError::Engine(crate::EngineError::BuildingUnderConstruction { remaining_seconds })) => {
+            unsafe { *output_cooldown_remaining = remaining_seconds; }
+            -24
+        }
         Err(error) => session_error_code(error),
     }
 }
