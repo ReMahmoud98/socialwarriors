@@ -51,7 +51,7 @@ them in timeline order when no bitmap atlas region exists. Unsupported shape rec
 remain explicitly recorded; bitmap-filled vectors, morph shapes, full clip/filter semantics, and
 pixel-identical Flash rendering are still open.
 
-The Android GLES2 host now loads the selected original SWFs and a curated package of 28 original
+The Android GLES2 host now loads the selected original SWFs and a curated package of 42 original
 English UI/campaign images. It validates source hashes, builds per-file bitmap atlases, advances
 nested SWF timelines independently, batches contiguous bitmap quads, and renders supported vector
 shapes in the original display-list order. Memory ceilings bound atlas pixels, vector pixels, and
