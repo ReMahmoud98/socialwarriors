@@ -36,7 +36,7 @@ C ABI and JNI to Android.
 
 The original collection contains 862 SWF sprite files (about 357 MiB), hundreds of UI/background
 images, and audio/font resources. The build intentionally avoids copying this entire collection
-into the app. Instead, 41 selected original SWFs are extracted into independent source-hash
+into the app. Instead, 64 selected original SWFs are extracted into independent source-hash
 namespaces. The selection covers the original houses, command centre, resource factories/fields,
 market, hospital, academy, hangars, turrets, bunker, nuclear plant, allied/Stoneage structures,
 rocket launcher, chained assets, trees, general, workers, soldiers, tanks, jeeps, bazooka, APC,
@@ -50,8 +50,8 @@ supported vector fills (including atlas-backed bitmap fills) to bounded textures
 timeline order where no bitmap-region record exists. Unsupported shape records remain recorded;
 morph shapes, advanced clip/filter behavior, and exact Flash pixel parity remain open.
 
-The Android GLES2 host loads the curated 41-source sprite pack, 24 original combat-FX SWFs, 42
-original English UI/campaign images, 41 exact source-matched building/unit thumbnails, and 21
+The Android GLES2 host loads the curated 64-source sprite pack, 24 original combat-FX SWFs, 42
+original English UI/campaign images, 64 exact source-matched building/unit thumbnails, and 21
 original MP3 UI/combat/music sounds. It validates source hashes, builds per-source bitmap atlases, advances nested SWF timelines
 independently, batches contiguous bitmap quads, renders supported vector shapes in display-list
 order, and plays weapon-specific original bullet, rocket, laser, smoke, water and explosion timelines at Rust combat-event positions and dispatches
@@ -87,7 +87,7 @@ remains available as a fallback.
 ### A. Asset conversion
 The SWF scanner, bitmap/timeline/vector-shape extractors, bounded batch pipeline, namespaced
 provenance manifests, GLES2 atlases, nested timeline playback, and supported vector-fill rasterization
-are in place. The selected 41-source catalogue set and curated 42-image original UI/campaign pack are integrated.
+are in place. The selected 64-source catalogue set and curated 42-image original UI/campaign pack are integrated.
 Initial bitmap-filled vector rendering is in place. Next add morph-shape support, more catalogue categories, fonts/audio,
 and improved SWF filter/clip semantics. Preserve paths, hashes, and IDs; never merge character IDs.
 
@@ -100,7 +100,7 @@ progression, and later authoritative server support for online battles.
 
 ### C. Rendering and interaction
 The Android GLES2 host now renders a 20x20 catalogue-backed world, per-source bitmap atlases,
-nested SWF timelines, supported solid/gradient/bitmap-filled vector shapes, nine original combat-FX
+nested SWF timelines, supported solid/gradient/bitmap-filled vector shapes, 24 original combat-FX
 timelines, matched sprite thumbnails, and selected original UI/resource art. It
 includes ordered sprite batching, building-footprint hit testing, construction/training/move/attack
 controls, a resource HUD, and persistence. Next refine sprite registration/depth, exact animation
