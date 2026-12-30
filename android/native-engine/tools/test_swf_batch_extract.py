@@ -75,7 +75,7 @@ class BatchExtractionTests(unittest.TestCase):
             root.mkdir()
             (root / "b.explosion.swf").write_bytes(minimal_movie())
             include_list = Path(temporary) / "runtime-fx.txt"
-            include_list.write_text("b.explosion.swf\\n", encoding="utf-8")
+            include_list.write_text("b.explosion.swf\n", encoding="utf-8")
 
             catalog = extract_batch(
                 root, output, 10, 1024 * 1024, 4 * 1024 * 1024,
