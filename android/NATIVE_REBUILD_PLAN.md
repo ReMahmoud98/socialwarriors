@@ -36,7 +36,7 @@ C ABI and JNI wrapper to Android.
 
 The source collection contains 862 SWF sprite files (about 357 MiB), hundreds of UI/background
 images, and additional audio/font resources. The build intentionally does not package the entire
-historical collection. Instead, a selected 28-source SWF set is extracted into separate
+historical collection. Instead, a selected 30-source SWF set is extracted into separate
 source-hash namespaces. The selection spans original resource factories, houses, command centre,
 market, hospital, academy, hangars, turrets, bunker, nuclear plant, allied building, workers,
 soldiers, tanks, bazooka units, APC, aircraft, helicopter, ship, general, and Avenger Mech.
@@ -77,7 +77,7 @@ visual verification remain open. Ruffle remains available as a fallback.
 ### A. Asset conversion
 The SWF scanner, bitmap/timeline/vector-shape extractors, bounded batch pipeline, namespaced
 provenance manifests, GLES2 atlases, nested timeline playback, and supported vector-fill rasterization
-are in place. The selected 28-source catalogue set and curated original UI image pack are integrated.
+are in place. The selected 30-source catalogue set and curated original UI image pack are integrated.
 Next add bitmap-filled vector rendering, morph-shape support, more catalogue categories, fonts/audio,
 and improved SWF filter/clip semantics. Preserve paths, hashes, and IDs; never merge character IDs.
 
