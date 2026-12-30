@@ -22,6 +22,7 @@ MAX_EDGES_PER_SHAPE = 250_000
 MAX_TOTAL_EDGES = 2_000_000
 MAX_OUTPUT_BYTES = 96 * 1024 * 1024
 SHAPE_TAGS = {2: 1, 22: 2, 32: 3, 83: 4}
+MORPH_SHAPE_TAGS = {46, 84}
 
 
 class ShapeError(ValueError):
@@ -434,10 +435,18 @@ def extract_shapes(raw: bytes, source_name: str = "input.swf") -> dict[str, Any]
     total_edges = 0
     failures = []
     for code, payload, depth in _tags(body, rect + 4):
-        if code not in SHAPE_TAGS:
+        if code not in SHAPE_TAGS and code not in MORPH_SHAPE_TAGS:
             continue
         if len(records) + len(failures) >= MAX_SHAPES:
             raise ShapeError("SWF shape count exceeds safety limit")
+        if code in MORPH_SHAPE_TAGS:
+            failures.append({
+                "character_id": struct.unpack_from("<H", payload, 0)[0] if len(payload) >= 2 else None,
+                "tag_code": code,
+                "tag_depth": depth,
+                "reason": "DefineMorphShape start/end geometry is recognized but not yet decoded",
+            })
+            continue
         try:
             shape = parse_shape(payload, code)
             total_edges += shape["edge_count"]
