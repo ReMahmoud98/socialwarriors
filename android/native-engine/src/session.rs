@@ -3,6 +3,7 @@
 use crate::{
     advance_simulation_tick, build_render_scene, CatalogError, CombatEvent, EngineError,
     CollectionResult, GridPoint, NativeCatalog, ResourceBundle, RenderItem, SaveError, World,
+    WorkerProductionJob, WorkerProductionResult,
 };
 use crate::catalog::LevelDefinition;
 use serde::Serialize;
@@ -46,6 +47,20 @@ struct WorkerStatus {
     definition_id: i64,
     owner: u8,
     is_harvester: bool,
+    assigned: bool,
+}
+
+#[derive(Serialize)]
+struct WorkerJobStatus {
+    worker_instance_id: u64,
+    building_instance_id: u64,
+    resource: crate::ResourceKind,
+    amount: i64,
+    multiplier_milli: u32,
+    started_at: u64,
+    completes_at: u64,
+    remaining_seconds: u64,
+    ready: bool,
 }
 
 #[derive(Serialize)]
@@ -85,6 +100,7 @@ struct SessionSnapshot<'a> {
     constructing_buildings: &'a [ConstructionStatus],
     collection_status: &'a [CollectionStatus],
     worker_instances: &'a [WorkerStatus],
+    worker_production_jobs: &'a [WorkerJobStatus],
     production_options: &'a [crate::catalog::ProductionOption],
     upgrade_options: &'a [UpgradeOption<'a>],
     storage: StorageSnapshot<'a>,
@@ -194,6 +210,117 @@ impl NativeSession {
         advance_level_progression(&mut next_world, &self.catalog.levels)?;
         self.world = next_world;
         Ok(result)
+    }
+
+    /// Assign one owned worker to a completed resource depot for a source-configured shift.
+    /// The job is persisted and remains assigned until its reward is claimed.
+    pub fn assign_worker(
+        &mut self,
+        worker_id: u64,
+        building_id: u64,
+        owner: u8,
+        option_index: usize,
+        now_unix_seconds: u64,
+    ) -> Result<(), SessionError> {
+        if now_unix_seconds == 0 {
+            return Err(SessionError::Engine(EngineError::InvalidTimestamp));
+        }
+        let worker = self.world.units.get(&worker_id)
+            .ok_or(SessionError::Engine(EngineError::UnitMissing))?;
+        let worker_definition = self.catalog.units.get(&worker.definition_id)
+            .ok_or(SessionError::UnitDefinitionMissing)?;
+        if !worker_definition.is_worker || !worker_definition.is_harvester
+            || worker.owner != owner || worker.target_building.is_some()
+            || worker.movement_target.is_some()
+        {
+            return Err(SessionError::Engine(EngineError::WorkerNotEligible));
+        }
+        if self.world.worker_jobs.contains_key(&worker_id) {
+            return Err(SessionError::Engine(EngineError::WorkerAlreadyAssigned));
+        }
+
+        let building = self.world.buildings.get(&building_id)
+            .ok_or(SessionError::Engine(EngineError::BuildingMissing))?;
+        let building_definition = self.catalog.buildings.get(&building.definition_id)
+            .ok_or(SessionError::BuildingDefinitionMissing)?;
+        let resource = building_definition.collect_resource
+            .filter(|_| building_definition.collect_amount > 0)
+            .filter(|_| building_definition.is_depot)
+            .ok_or(SessionError::Engine(EngineError::ProductionBuildingIneligible))?;
+        if building.construction_complete_at > now_unix_seconds {
+            return Err(SessionError::Engine(EngineError::BuildingUnderConstruction {
+                remaining_seconds: building.construction_complete_at - now_unix_seconds,
+            }));
+        }
+        if building_definition.min_level > self.world.level {
+            return Err(SessionError::BuildingLevelLocked {
+                required: building_definition.min_level,
+                current: self.world.level,
+            });
+        }
+        let assigned_count = self.world.worker_jobs.values()
+            .filter(|job| job.building_instance_id == building_id)
+            .count();
+        if building_definition.unit_capacity == 0
+            || assigned_count >= building_definition.unit_capacity as usize
+        {
+            return Err(SessionError::Engine(EngineError::ProductionCapacityReached));
+        }
+        let option = self.catalog.production.options.get(option_index)
+            .ok_or(SessionError::Engine(EngineError::ProductionOptionMissing))?;
+        let completes_at = now_unix_seconds.checked_add(option.duration_seconds)
+            .ok_or(SessionError::Engine(EngineError::ProductionTimeOverflow))?;
+        let scaled_amount = building_definition.collect_amount
+            .checked_mul(option.multiplier_milli as i64)
+            .ok_or(SessionError::Engine(EngineError::ProductionYieldInvalid))?;
+        // Resource balances are integral. Preserve the source multiplier as fixed
+        // thousandths and round the shift yield down to a whole resource unit.
+        let amount = scaled_amount / 1_000;
+        if amount <= 0 {
+            return Err(SessionError::Engine(EngineError::ProductionYieldInvalid));
+        }
+        let job = WorkerProductionJob {
+            worker_instance_id: worker_id,
+            building_instance_id: building_id,
+            owner,
+            resource,
+            amount,
+            multiplier_milli: option.multiplier_milli,
+            started_at: now_unix_seconds,
+            completes_at,
+        };
+        self.world.worker_jobs.insert(worker_id, job);
+        Ok(())
+    }
+
+    /// Claim a completed worker shift and return the worker to the available pool.
+    pub fn claim_worker_production(
+        &mut self,
+        worker_id: u64,
+        now_unix_seconds: u64,
+    ) -> Result<WorkerProductionResult, SessionError> {
+        if now_unix_seconds == 0 {
+            return Err(SessionError::Engine(EngineError::InvalidTimestamp));
+        }
+        let job = self.world.worker_jobs.get(&worker_id)
+            .ok_or(SessionError::Engine(EngineError::WorkerNotEligible))?;
+        if now_unix_seconds < job.completes_at {
+            return Err(SessionError::Engine(EngineError::ProductionNotReady {
+                remaining_seconds: job.completes_at - now_unix_seconds,
+            }));
+        }
+        let job = job.clone();
+        let next_resources = self.world.resources
+            .checked_add_collection(job.resource, job.amount)
+            .ok_or(SessionError::Engine(EngineError::ResourceOverflow))?;
+        self.world.resources = next_resources;
+        self.world.worker_jobs.remove(&worker_id);
+        Ok(WorkerProductionResult {
+            amount: job.amount,
+            resource: job.resource,
+            worker_instance_id: worker_id,
+            building_instance_id: job.building_instance_id,
+        })
     }
 
     /// Add a pre-existing unit to a seeded/restored scenario without granting training XP.
@@ -373,9 +500,25 @@ impl NativeSession {
                     definition_id: definition.id,
                     owner: unit.owner,
                     is_harvester: definition.is_harvester,
+                    assigned: self.world.worker_jobs.contains_key(&unit.instance_id),
                 })
             })
             .collect();
+        let worker_production_jobs: Vec<WorkerJobStatus> = self.world.worker_jobs.values()
+            .map(|job| {
+                let remaining_seconds = job.completes_at.saturating_sub(now_unix_seconds);
+                WorkerJobStatus {
+                    worker_instance_id: job.worker_instance_id,
+                    building_instance_id: job.building_instance_id,
+                    resource: job.resource,
+                    amount: job.amount,
+                    multiplier_milli: job.multiplier_milli,
+                    started_at: job.started_at,
+                    completes_at: job.completes_at,
+                    remaining_seconds,
+                    ready: remaining_seconds == 0,
+                }
+            }).collect();
         let items = build_render_scene(
             &self.world,
             &self.catalog.buildings,
@@ -433,7 +576,7 @@ impl NativeSession {
             })
             .collect();
         let snapshot = SessionSnapshot {
-            schema_version: 7,
+            schema_version: 8,
             tick: self.world.tick,
             width: self.world.width,
             height: self.world.height,
@@ -449,6 +592,7 @@ impl NativeSession {
             constructing_buildings: &constructing_buildings,
             collection_status: &collection_status,
             worker_instances: &worker_instances,
+            worker_production_jobs: &worker_production_jobs,
             production_options: &self.catalog.production.options,
             upgrade_options: &upgrade_options,
             storage: StorageSnapshot {
@@ -537,7 +681,7 @@ fn advance_level_progression(
 
             let snapshot: serde_json::Value =
                 serde_json::from_slice(&session.snapshot_json().unwrap()).unwrap();
-            assert_eq!(snapshot["schema_version"], 7);
+            assert_eq!(snapshot["schema_version"], 8);
             assert_eq!(snapshot["tick"], 1);
             assert_eq!(snapshot["items"].as_array().unwrap().len(), 2);
             assert!(building_id > 0 && unit_id > 0);
