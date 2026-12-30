@@ -33,6 +33,14 @@ carry the target world location and footprint; the renderer plays the matching o
 timeline at the impact point. FX atlases and vector textures have smaller independent budgets so
 they cannot consume the building/unit texture allocation.
 
+The selected original audio pack contains 21 MP3s (about 3.28 MiB): interface clicks,
+construction/resource collection, unit voice acknowledgements, bullets, missiles, anti-tank,
+robot-laser and destruction sounds, plus the original background and battle tracks. Short effects
+are played through SoundPool when a matching Rust combat event or UI action occurs. Background
+and battle music are optional and cycle through off/background/battle modes. Audio files are
+SHA-256 checked and copied lazily into app-private cache; the complete 140-file sound library is
+not loaded into memory.
+
 ## Toolchain
 
 - Android Studio / Android Gradle Plugin 8.7.3
