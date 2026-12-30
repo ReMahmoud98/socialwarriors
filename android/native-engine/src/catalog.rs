@@ -572,6 +572,11 @@ fn parse_production_config(globals: Option<&Value>) -> Result<ProductionConfig, 
                 "COLLECT_MINUTES entry {index} overflows seconds"
             ))
         })?;
+        if options.iter().any(|option: &ProductionOption| option.duration_seconds == duration_seconds) {
+            return Err(CatalogError::InvalidProductionConfig(format!(
+                "COLLECT_MINUTES entry {index} duplicates an existing worker shift duration"
+            )));
+        }
         options.push(ProductionOption {
             duration_seconds,
             multiplier_milli: rounded as u32,
