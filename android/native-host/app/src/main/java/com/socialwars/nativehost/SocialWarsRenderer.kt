@@ -28,7 +28,7 @@ internal class SocialWarsRenderer(
     )
     private companion object {
         const val MAX_TIMELINE_SPRITES = 500
-        const val MAX_RUNTIME_ASSETS = 30
+        const val MAX_RUNTIME_ASSETS = 41
         const val MAX_RUNTIME_ATLAS_PIXELS = 12_000_000L
         const val MAX_RUNTIME_VECTOR_PIXELS = 2_500_000L
         const val MAX_RUNTIME_VECTOR_SHAPES = 384
@@ -111,9 +111,9 @@ internal class SocialWarsRenderer(
     private var colorHandle = 0
     private var width = 1
     private var height = 1
-    private var centerX = 8f
-    private var centerY = 8f
-    private var zoom = 0.65f
+    private var centerX = 10f
+    private var centerY = 10f
+    private var zoom = 0.55f
     private val tileWidth = 64f
     private val tileHeight = 32f
 
@@ -167,10 +167,10 @@ internal class SocialWarsRenderer(
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
         if (program == 0) return
         val vertices = ArrayList<Float>(16 * 16 * 6 * 6)
-        val worldX = FloatArray(17 * 17)
+        val worldX = FloatArray(21 * 21)
         val worldY = FloatArray(17 * 17)
         var pointIndex = 0
-        for (x in 0..16) for (y in 0..16) {
+        for (x in 0..20) for (y in 0..20) {
             worldX[pointIndex] = x.toFloat()
             worldY[pointIndex] = y.toFloat()
             pointIndex++
@@ -179,10 +179,10 @@ internal class SocialWarsRenderer(
             centerX, centerY, zoom, width, height, tileWidth, tileHeight, worldX, worldY
         ) ?: return
         fun gridPoint(x: Int, y: Int): FloatArray {
-            val index = (x * 17 + y) * 2
+            val index = (x * 21 + y) * 2
             return floatArrayOf(projected[index] / width * 2f - 1f, 1f - projected[index + 1] / height * 2f)
         }
-        for (y in 0 until 16) for (x in 0 until 16) {
+        for (y in 0 until 20) for (x in 0 until 20) {
             val shade = if ((x + y) % 2 == 0) 0.19f else 0.22f
             val color = floatArrayOf(shade, shade + 0.10f, shade + 0.08f, 1f)
             val p0 = gridPoint(x, y)
@@ -350,7 +350,7 @@ internal class SocialWarsRenderer(
         if (!worldX.isFinite() || !worldY.isFinite()) return null
         val cellX = worldX.roundToInt()
         val cellY = worldY.roundToInt()
-        if (cellX !in 0..15 || cellY !in 0..15) return null
+        if (cellX !in 0..19 || cellY !in 0..19) return null
         return cellX to cellY
     }
 
