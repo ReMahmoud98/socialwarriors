@@ -1042,6 +1042,7 @@ fn advance_level_progression(
             let mut session = NativeSession::new(20, 20, rich_resources()).unwrap();
             session.world.level = 11;
             session.seed_building(2, GridPoint { x: 2, y: 2 }, 0).unwrap();
+            session.seed_building(1, GridPoint { x: 7, y: 7 }, 0).unwrap();
             session.add_inventory_item(2, 1).unwrap();
             session.add_inventory_item(17, 2).unwrap();
 
