@@ -54,6 +54,20 @@ internal class NativeGameSession private constructor(initialHandle: Long) : Auto
         return checkedInstanceId(result, "place building")
     }
 
+    /** Used only while seeding the fixed starter village; bypasses player construction timers. */
+    @Synchronized
+    fun placeBuildingInstant(
+        definitionId: Long,
+        x: Int,
+        y: Int,
+        rotationQuadrants: Int = 0
+    ): Long {
+        val result = NativeBridge.placeBuilding(
+            checkedHandle(), definitionId, x, y, rotationQuadrants, 0L
+        )
+        return checkedInstanceId(result, "seed building")
+    }
+
     @Synchronized
     fun spawnUnit(
         definitionId: Long,
