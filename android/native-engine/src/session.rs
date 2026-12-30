@@ -580,6 +580,18 @@ fn advance_level_progression(
         }
 
         #[test]
+        fn starter_seeding_does_not_grant_player_construction_or_training_xp() {
+            let mut session = NativeSession::new(12, 12, rich_resources()).unwrap();
+            session.seed_building(1, GridPoint { x: 1, y: 1 }, 0).unwrap();
+            session.seed_unit(1007, GridPoint { x: 5, y: 5 }, 1).unwrap();
+            assert_eq!(session.world.experience, 0);
+            assert_eq!(session.world.level, 1);
+            let seeded = session.world.buildings.values().next().unwrap();
+            assert_eq!(seeded.construction_complete_at, 0);
+            assert!(!seeded.construction_xp_pending);
+        }
+
+        #[test]
         fn placement_and_training_award_the_original_catalogue_experience() {
             let mut session = NativeSession::new(12, 12, rich_resources()).unwrap();
             let house = session.place_building(1, GridPoint { x: 2, y: 2 }, 0).unwrap();
