@@ -1059,6 +1059,30 @@ fn advance_level_progression(
     mod tests {
         use super::*;
 
+        #[test]
+        fn catalog_json_exposes_complete_store_entries_and_unit_source_data() {
+            let session = NativeSession::new(12, 12, rich_resources()).unwrap();
+            let catalog: serde_json::Value =
+                serde_json::from_slice(&session.catalog_json().unwrap()).unwrap();
+            assert_eq!(catalog["schema_version"], 1);
+
+            let buildings = catalog["buildings"].as_array().unwrap();
+            let house = buildings.iter().find(|entry| entry["id"] == 1).unwrap();
+            assert_eq!(house["in_store"], true);
+            assert_eq!(house["category_id"], 1);
+            assert_eq!(house["subcategory_id"], 11);
+            assert_eq!(house["display_order"], 10);
+            let command_center = buildings.iter()
+                .find(|entry| entry["id"] == 26).unwrap();
+            assert_eq!(command_center["in_store"], false);
+
+            let units = catalog["units"].as_array().unwrap();
+            let worker = units.iter().find(|entry| entry["id"] == 1001).unwrap();
+            assert_eq!(worker["name"], "Worker I");
+            assert_eq!(worker["population"], 1);
+            assert_eq!(worker["sprite_key"], "sprites/1001_worker_m.swf");
+        }
+
         fn rich_resources() -> ResourceBundle {
             ResourceBundle {
                 gold: 1_000_000,
