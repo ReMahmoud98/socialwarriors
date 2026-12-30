@@ -16,7 +16,7 @@ The starter scene is built from the preserved 1.5.4 catalogue and now includes o
 factories, market, hospital, command centre, garage, academy, hangars, turrets, bunker, nuclear
 plant, allied building, and land/air/naval units. Rust scene snapshots supply entity IDs, source
 sprite keys, coordinates, layer and footprint data; the renderer does not place sample anchors.
-The 28-source set is selected in `android/native-engine/runtime-sprites.txt`. Each SWF has an
+The 30-source set is selected in `android/native-engine/runtime-sprites.txt`. Each SWF has an
 independent character-ID namespace and SHA-256 provenance. Bitmap and timeline manifests are
 loaded per source; supported DefineShape fills/curves are rasterized to bounded native textures.
 Atlas memory is capped at 12 million pixels globally, while vector rasterization is capped at
@@ -58,7 +58,7 @@ This is a first playable-slice implementation, not a claim of full Social Wars p
 Production/research, placement-mode UI, full effects/audio, original profile migration, and
 physical-device validation remain open.
 
-Only the curated 28-source SWF set and 28 selected original English UI/campaign images are packaged
+Only the curated 30-source SWF set and 28 selected original English UI/campaign images are packaged
 from the much larger original asset collection. The full 862-SWF source set is about 357 MiB and is
 not copied wholesale into the APK. The broader SWF catalogue extraction task remains opt-in.
 
