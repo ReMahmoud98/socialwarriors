@@ -520,9 +520,100 @@ class MainActivity : Activity() {
             isHorizontalScrollBarEnabled = false
             visibility = View.GONE
         }
+        val workerStatus = TextView(this).apply {
+            text = "حدد عاملاً من الخريطة لعرض حالة الإنتاج"
+            textSize = 11f
+            setTextColor(0xFFD5E0EA.toInt())
+            setPadding(10, 6, 10, 6)
+            setBackgroundColor(0xAA0B1724.toInt())
+            maxLines = 2
+            maxWidth = (resources.displayMetrics.widthPixels * 0.72f).toInt()
+        }
+        fun refreshWorkerStatus() {
+            try {
+                val snapshot = org.json.JSONObject(gameSession.snapshotJson())
+                val workers = snapshot.optJSONArray("worker_instances")
+                val selectedId = selectedUnitId
+                if (selectedId == null) {
+                    var idleWorkers = 0
+                    var assignedWorkers = 0
+                    if (workers != null) {
+                        for (index in 0 until workers.length()) {
+                            val worker = workers.optJSONObject(index) ?: continue
+                            if (!worker.optBoolean("is_harvester", false)) continue
+                            if (worker.optBoolean("assigned", false)) assignedWorkers++
+                            else idleWorkers++
+                        }
+                    }
+                    workerStatus.text =
+                        "عمال الإنتاج: $idleWorkers متاحون • $assignedWorkers قيد العمل. حدد عاملاً لعرض التفاصيل."
+                    return
+                }
+
+                var selectedWorker: org.json.JSONObject? = null
+                if (workers != null) {
+                    for (index in 0 until workers.length()) {
+                        val worker = workers.optJSONObject(index) ?: continue
+                        if (worker.optLong("instance_id", -1L) == selectedId) {
+                            selectedWorker = worker
+                            break
+                        }
+                    }
+                }
+                val worker = selectedWorker
+                if (worker == null || !worker.optBoolean("is_harvester", false)) {
+                    workerStatus.text = "الوحدة المحددة #$selectedId ليست عاملاً مخصصاً للإنتاج."
+                    return
+                }
+
+                val jobs = snapshot.optJSONArray("worker_production_jobs")
+                var selectedJob: org.json.JSONObject? = null
+                if (jobs != null) {
+                    for (index in 0 until jobs.length()) {
+                        val job = jobs.optJSONObject(index) ?: continue
+                        if (job.optLong("worker_instance_id", -1L) == selectedId) {
+                            selectedJob = job
+                            break
+                        }
+                    }
+                }
+                val job = selectedJob
+                if (job == null) {
+                    workerStatus.text = "العامل #$selectedId جاهز لإسناد مهمة إنتاج."
+                } else {
+                    val resource = when (job.optString("resource").lowercase()) {
+                        "gold" -> "ذهب"
+                        "cash" -> "نقد"
+                        "wood" -> "خشب"
+                        "oil" -> "نفط"
+                        "steel" -> "فولاذ"
+                        else -> job.optString("resource", "موارد")
+                    }
+                    val remaining = job.optLong("remaining_seconds", 0L).coerceAtLeast(0L)
+                    val hours = remaining / 3600L
+                    val minutes = (remaining % 3600L) / 60L
+                    val seconds = remaining % 60L
+                    val timeLabel = when {
+                        hours > 0L -> "$hours س $minutes د"
+                        minutes > 0L -> "$minutes د $seconds ث"
+                        else -> "$seconds ث"
+                    }
+                    val progress = if (job.optBoolean("ready", false)) {
+                        "جاهز للاستلام"
+                    } else {
+                        "المتبقي: $timeLabel"
+                    }
+                    workerStatus.text =
+                        "العامل #$selectedId • الإنتاج: +${job.optLong("amount", 0L)} $resource • $progress"
+                }
+            } catch (error: Exception) {
+                workerStatus.text = error.message ?: "تعذر تحديث حالة إنتاج العمال"
+            }
+        }
         var openPalette = 0
         fun togglePalette(requested: Int) {
             openPalette = if (openPalette == requested) 0 else requested
+            if (openPalette == 3) refreshWorkerStatus()
             if (openPalette == 1) {
                 renderTrainingItems()
                 trainingItemsScroll.scrollTo(0, 0)
@@ -573,7 +664,18 @@ class MainActivity : Activity() {
                 surface.claimWorkerProduction(workerId)
             }
         }, weightedParams())
-        workerPalette.addView(workerItems)
+        val workerContent = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(workerStatus, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ))
+            addView(workerItems, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ))
+        }
+        workerPalette.addView(workerContent)
 
         val economyItems = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
