@@ -40,7 +40,7 @@ class MainActivity : Activity() {
             workerStatusHandler.postDelayed(this, WORKER_STATUS_REFRESH_INTERVAL_MS)
         }
     }
-    private lateinit var experienceValueView
+    private lateinit var experienceValueView: TextView
     private val resourceValueViews = ArrayList<TextView>(5)
     private var selectedUnitId: Long? = null
     private var nextSpawnCell = 0
