@@ -183,6 +183,9 @@ pub struct UnitDefinition {
     pub experience_reward: u64,
     pub cost: ResourceBundle,
     pub sprite_key: String,
+    /// Source properties identifying workers and resource-harvesting units.
+    pub is_worker: bool,
+    pub is_harvester: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -788,6 +791,7 @@ mod tests {
             id, name: format!("unit-{id}"), max_health: 50, damage,
             attack_range: range, move_per_tick: 1, min_level: 1, experience_reward: 0,
             cost: ResourceBundle::default(), sprite_key: format!("unit/{id}"),
+            is_worker: false, is_harvester: false,
         }
     }
 
