@@ -582,6 +582,22 @@ pub unsafe extern "C" fn sw_native_session_advance_tick(session: *mut SWNativeSe
     session.inner.advance_tick().map_or_else(session_error_code, |_| 0)
 }
 
+/// Return the source catalogue used to build Android's build and training palettes.
+#[no_mangle]
+pub unsafe extern "C" fn sw_native_session_catalog_json(
+    session: *const SWNativeSession,
+    output: *mut u8,
+    output_capacity: usize,
+) -> isize {
+    if session.is_null() || (output.is_null() && output_capacity != 0) { return -1; }
+    // SAFETY: pointer validity is part of the C ABI contract.
+    let session = unsafe { &*session };
+    match session.inner.catalog_json() {
+        Ok(json) => write_ffi_bytes(&json, output, output_capacity),
+        Err(_) => -2,
+    }
+}
+
 /// Serialize the current versioned world save. Null output with capacity zero queries size.
 ///
 /// # Safety
