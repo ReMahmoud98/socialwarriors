@@ -267,6 +267,12 @@ internal class NativeGameSession private constructor(initialHandle: Long) : Auto
             ?: throw IllegalStateException("Native scene snapshot is unavailable")
 
     @Synchronized
+    fun catalogJson(): String =
+        NativeBridge.catalogSession(checkedHandle())
+            ?.toString(Charsets.UTF_8)
+            ?: throw IllegalStateException("Native game catalogue is unavailable")
+
+    @Synchronized
     override fun close() {
         val current = handle
         if (current != 0L) {
