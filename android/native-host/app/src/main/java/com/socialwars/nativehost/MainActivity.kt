@@ -11,6 +11,7 @@ import android.text.TextWatcher
 import android.view.Gravity
 import android.view.View
 import android.widget.Button
+import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.ImageView
 import android.widget.FrameLayout
@@ -426,6 +427,7 @@ class MainActivity : Activity() {
         }
         var activeBuildingCategory: Int? = null
         var buildingSearchQuery = ""
+        var showOnlyUnlockedBuildings = false
         fun renderBuildingItems(categoryFilter: Int?) {
             activeBuildingCategory = categoryFilter
             val currentLevel = org.json.JSONObject(gameSession.snapshotJson())
@@ -438,7 +440,9 @@ class MainActivity : Activity() {
                     || record.optString("name").contains(buildingSearchQuery, ignoreCase = true)
                     || record.optString("category_name").contains(buildingSearchQuery, ignoreCase = true)
                     || record.optString("subcategory_name").contains(buildingSearchQuery, ignoreCase = true)
-                categoryMatches && queryMatches
+                val levelMatches = !showOnlyUnlockedBuildings ||
+                    record.optInt("min_level", 1) <= currentLevel
+                categoryMatches && queryMatches && levelMatches
             }
             visibleBuildings.forEach { record ->
                 val definitionId = record.optLong("id", -1L)
@@ -472,6 +476,7 @@ class MainActivity : Activity() {
                     text = when {
                         storeBuildings.isEmpty() -> "تعذر تحميل مباني المتجر الأصلي"
                         buildingSearchQuery.isNotBlank() -> "لا توجد مبانٍ مطابقة للبحث"
+                        showOnlyUnlockedBuildings -> "لا توجد مبانٍ متاحة في هذه الفئة بمستواك الحالي"
                         else -> "لا توجد مبانٍ في هذه الفئة"
                     }
                     setTextColor(0xFFE8F0F7.toInt())
@@ -538,10 +543,24 @@ class MainActivity : Activity() {
                 override fun afterTextChanged(text: Editable?) = Unit
             })
         }
+        val unlockedBuildingFilter = CheckBox(this).apply {
+            text = "المباني المتاحة بمستواي فقط"
+            textSize = 11f
+            setTextColor(0xFFD5E0EA.toInt())
+            setPadding(10, 3, 10, 3)
+            setOnCheckedChangeListener { _, checked ->
+                showOnlyUnlockedBuildings = checked
+                renderBuildingItems(activeBuildingCategory)
+                buildingItemsScroll.scrollTo(0, 0)
+            }
+        }
         val buildingPalette = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             visibility = View.GONE
             addView(buildingSearch, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+            ))
+            addView(unlockedBuildingFilter, LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
             ))
             addView(categoryScroll, LinearLayout.LayoutParams(
