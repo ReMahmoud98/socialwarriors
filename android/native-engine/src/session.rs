@@ -64,6 +64,16 @@ struct WorkerJobStatus {
 }
 
 #[derive(Serialize)]
+struct PopulationSnapshot {
+    used: u64,
+    housing_capacity: u64,
+    raised_cap_bonus: u64,
+    per_level_allowance: u64,
+    estimated_capacity: u64,
+    estimated_available: u64,
+}
+
+#[derive(Serialize)]
 struct StorageSnapshot<'a> {
     base_resource_limits: crate::ResourceBundle,
     limit_per_level_silo: f64,
@@ -107,6 +117,7 @@ struct SessionSnapshot<'a> {
     production_options: &'a [crate::catalog::ProductionOption],
     inventory: &'a std::collections::BTreeMap<i64, u32>,
     inventory_item_names: &'a std::collections::BTreeMap<i64, &'a str>,
+    population: PopulationSnapshot,
     upgrade_options: &'a [UpgradeOption<'a>],
     storage: StorageSnapshot<'a>,
     items: &'a [RenderItem],
@@ -788,6 +799,40 @@ impl NativeSession {
                 })
             })
             .collect();
+        let mut population = PopulationSnapshot {
+            used: 0,
+            housing_capacity: 0,
+            raised_cap_bonus: 0,
+            per_level_allowance: self.catalog.max_population_per_level as u64
+                * self.world.level as u64,
+            estimated_capacity: 0,
+            estimated_available: 0,
+        };
+        for building in self.world.buildings.values()
+            .filter(|building| building.construction_complete_at == 0)
+        {
+            if let Some(definition) = self.catalog.buildings.get(&building.definition_id) {
+                if definition.grants_population {
+                    population.housing_capacity =
+                        population.housing_capacity.saturating_add(definition.population);
+                }
+                if definition.raises_population_cap {
+                    population.raised_cap_bonus =
+                        population.raised_cap_bonus.saturating_add(definition.population);
+                }
+            }
+        }
+        for unit in self.world.units.values().filter(|unit| unit.owner == 1) {
+            if let Some(definition) = self.catalog.units.get(&unit.definition_id) {
+                population.used = population.used.saturating_add(definition.population as u64);
+            }
+        }
+        population.estimated_capacity = population.housing_capacity
+            .saturating_add(population.raised_cap_bonus)
+            .saturating_add(population.per_level_allowance);
+        population.estimated_available =
+            population.estimated_capacity.saturating_sub(population.used);
+
         let snapshot = SessionSnapshot {
             schema_version: 9,
             tick: self.world.tick,
@@ -809,6 +854,7 @@ impl NativeSession {
             production_options: &self.catalog.production.options,
             inventory: &self.world.inventory,
             inventory_item_names: &inventory_item_names,
+            population,
             upgrade_options: &upgrade_options,
             storage: StorageSnapshot {
                 base_resource_limits: self.catalog.storage.base_resource_limits.clone(),
@@ -1001,11 +1047,13 @@ fn advance_level_progression(
 
             let snapshot: serde_json::Value =
                 serde_json::from_slice(&session.snapshot_json().unwrap()).unwrap();
-            assert_eq!(snapshot["schema_version"], 9);
+            assert_eq!(snapshot["schema_version"], 10);
             assert_eq!(snapshot["inventory"]["2"], 1);
             assert_eq!(snapshot["inventory"]["17"], 2);
             assert_eq!(snapshot["inventory_item_names"]["2"], "Wood");
             assert_eq!(snapshot["inventory_item_names"]["17"], "Plank");
+            assert_eq!(snapshot["population"]["housing_capacity"], 3);
+            assert_eq!(snapshot["population"]["per_level_allowance"], 33);
             let option = &snapshot["upgrade_options"][0];
             assert_eq!(option["source_definition_id"], 2);
             assert_eq!(option["target_definition_id"], 6);
