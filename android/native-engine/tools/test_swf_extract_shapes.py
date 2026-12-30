@@ -138,6 +138,23 @@ class ShapeExtractionTests(unittest.TestCase):
         self.assertEqual(commands[1][1:3], [50, 50])
         self.assertEqual(commands[1][3:5], [100, 0])
 
+    def test_rejects_undefined_fill_style_reference(self):
+        malformed = triangle_shape()
+        # The first edge's style-change record stores FillStyle1 as a 2-bit index
+        # after the initial style-change flags and move coordinates.
+        payload = bytearray(malformed)
+        reader = BitWriter()
+        reader.write(0, 1)
+        reader.write(0x05, 5)
+        reader.write(1, 5)
+        reader.signed(0, 1)
+        reader.signed(0, 1)
+        reader.write(2, 2)
+        replacement = reader.bytes()
+        payload[9:10] = replacement
+        with self.assertRaisesRegex(ShapeError, "undefined fill style"):
+            parse_shape(bytes(payload), 2)
+
     def test_rejects_truncated_shape_header(self):
         with self.assertRaises(ShapeError):
             parse_shape(b"\x01", 2)
