@@ -27,6 +27,17 @@ pub struct ProductionConfig {
     pub options: Vec<ProductionOption>,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct InventoryItemDefinition {
+    pub id: i64,
+    pub name: String,
+    pub cash_price: i64,
+    pub droppable: bool,
+    pub drop_rate: u32,
+    pub drops_from: u32,
+    pub description: String,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LevelDefinition {
     /// Original catalogue level number, starting at one.
@@ -43,6 +54,7 @@ pub struct NativeCatalog {
     pub buildings: BTreeMap<i64, BuildingDefinition>,
     pub units: BTreeMap<i64, UnitDefinition>,
     pub levels: Vec<LevelDefinition>,
+    pub inventory_items: BTreeMap<i64, InventoryItemDefinition>,
     pub storage: StorageConfig,
     pub production: ProductionConfig,
 }
@@ -85,6 +97,7 @@ impl NativeCatalog {
             .ok_or(CatalogError::MissingItems)?;
         let mut catalog = Self::default();
         catalog.levels = parse_levels(root.get("levels"))?;
+        catalog.inventory_items = parse_inventory_items(root.get("inventory_items"))?;
         catalog.storage = parse_storage_config(root.get("globals"))?;
         catalog.production = parse_production_config(root.get("globals"))?;
 
@@ -206,6 +219,16 @@ impl NativeCatalog {
 
         for building in catalog.buildings.values() {
             if let Some(target_id) = building.upgrade_to {
+                if let Some(target) = catalog.buildings.get(&target_id) {
+                    for item_id in target.upgrade_inventory_requirements.keys() {
+                        if !catalog.inventory_items.contains_key(item_id) {
+                            return Err(CatalogError::UnknownInventoryItem {
+                                building_id: building.id,
+                                item_id: *item_id,
+                            });
+                        }
+                    }
+                }
                 if !catalog.buildings.contains_key(&target_id) {
                     return Err(CatalogError::UnknownUpgradeTarget {
                         building_id: building.id,
@@ -282,6 +305,67 @@ fn non_negative_u64(value: Option<&Value>) -> Option<u64> {
 
 fn non_negative_u32(value: Option<&Value>) -> Option<u32> {
     number(value).and_then(|value| u32::try_from(value).ok())
+}
+
+fn parse_inventory_items(
+    value: Option<&Value>,
+) -> Result<BTreeMap<i64, InventoryItemDefinition>, CatalogError> {
+    let Some(object) = value.and_then(Value::as_object) else {
+        return Ok(BTreeMap::new());
+    };
+    let mut items = BTreeMap::new();
+    for (key, entry) in object {
+        let id = number(entry.get("id"))
+            .or_else(|| key.parse::<i64>().ok())
+            .filter(|id| *id > 0)
+            .ok_or_else(|| CatalogError::InvalidInventoryItems(format!(
+                "inventory item key '{key}' has an invalid ID"
+            )))?;
+        if key.parse::<i64>().ok().is_some_and(|key_id| key_id != id) {
+            return Err(CatalogError::InvalidInventoryItems(format!(
+                "inventory item key '{key}' does not match its embedded ID"
+            )));
+        }
+        let name = entry.get("name").and_then(Value::as_str)
+            .filter(|name| !name.trim().is_empty())
+            .ok_or_else(|| CatalogError::InvalidInventoryItems(format!(
+                "inventory item {id} has no name"
+            )))?
+            .to_owned();
+        let cash_price = number(entry.get("cashPrice")).unwrap_or(0);
+        let drop_rate = number(entry.get("dropRate")).unwrap_or(0);
+        let drops_from = number(entry.get("dropsFrom")).unwrap_or(0);
+        if cash_price < 0 || drop_rate < 0 || drops_from < 0 {
+            return Err(CatalogError::InvalidInventoryItems(format!(
+                "inventory item {id} has a negative numeric field"
+            )));
+        }
+        let droppable = number(entry.get("droppable")).unwrap_or(0) > 0;
+        let item = InventoryItemDefinition {
+            id,
+            name,
+            cash_price,
+            droppable,
+            drop_rate: u32::try_from(drop_rate).map_err(|_| {
+                CatalogError::InvalidInventoryItems(format!(
+                    "inventory item {id} has an invalid drop rate"
+                ))
+            })?,
+            drops_from: u32::try_from(drops_from).map_err(|_| {
+                CatalogError::InvalidInventoryItems(format!(
+                    "inventory item {id} has an invalid drop source"
+                ))
+            })?,
+            description: entry.get("description").and_then(Value::as_str)
+                .unwrap_or_default().to_owned(),
+        };
+        if items.insert(id, item).is_some() {
+            return Err(CatalogError::InvalidInventoryItems(format!(
+                "duplicate inventory item ID {id}"
+            )));
+        }
+    }
+    Ok(items)
 }
 
 fn parse_storage_config(globals: Option<&Value>) -> Result<StorageConfig, CatalogError> {
@@ -573,6 +657,8 @@ pub enum CatalogError {
     InvalidProperties { index: usize, reason: String },
     InvalidStorageConfig(String),
     InvalidProductionConfig(String),
+    InvalidInventoryItems(String),
+    UnknownInventoryItem { building_id: i64, item_id: i64 },
     UnknownUpgradeTarget { building_id: i64, target_id: i64 },
     UnknownTrainingUnit { building_id: i64, unit_id: i64 },
     InvalidLevels(String),
@@ -642,7 +728,11 @@ mod tests {
         assert_eq!(catalog.buildings.get(&932).unwrap().population, 20_000);
         assert_eq!(catalog.buildings.get(&941).unwrap().population, 25_000);
         assert_eq!(catalog.buildings.get(&942).unwrap().population, 30_000);
-        assert!(catalog.buildings.get(&2).unwrap().is_depot);
+        assert_eq!(catalog.inventory_items.len(), 90);
+        assert_eq!(catalog.inventory_items.get(&1).unwrap().name, "Cement");
+        assert_eq!(catalog.inventory_items.get(&2).unwrap().name, "Wood");
+        assert_eq!(catalog.inventory_items.get(&17).unwrap().name, "Plank");
+                assert!(catalog.buildings.get(&2).unwrap().is_depot);
         assert_eq!(catalog.storage.base_resource_limits.wood, 20_000);
         assert_eq!(catalog.storage.limit_per_level_silo, 0.2);
         assert_eq!(catalog.storage.depot_limits["w"], vec![1, 5, 15, 25]);
