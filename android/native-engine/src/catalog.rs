@@ -464,52 +464,78 @@ fn parse_inventory_items(
 
 fn parse_storage_config(globals: Option<&Value>) -> Result<StorageConfig, CatalogError> {
     let Some(globals) = globals else { return Ok(StorageConfig::default()) };
-    let base = globals.get("BASE_RESOURCE_LIMITS").unwrap_or(&Value::Null);
+    let has_storage_config = [
+        "BASE_RESOURCE_LIMITS",
+        "LIMIT_PER_LEVEL_SILO",
+        "DEPOT_LIMITS",
+    ].iter().any(|key| globals.get(*key).is_some());
+    if !has_storage_config {
+        return Ok(StorageConfig::default());
+    }
+
+    let invalid = |message: &str| {
+        CatalogError::InvalidStorageConfig(message.to_owned())
+    };
+    let base = globals.get("BASE_RESOURCE_LIMITS")
+        .and_then(Value::as_object)
+        .ok_or_else(|| invalid("BASE_RESOURCE_LIMITS must be an object when storage config is supplied"))?;
+    let required_limit = |key: &str| -> Result<i64, CatalogError> {
+        number(base.get(key))
+            .filter(|value| *value >= 0)
+            .ok_or_else(|| invalid(&format!("BASE_RESOURCE_LIMITS.{key} must be a non-negative integer")))
+    };
     let base_resource_limits = ResourceBundle {
-        gold: number(base.get("g")).unwrap_or(0),
-        cash: number(base.get("c")).unwrap_or(0),
-        wood: number(base.get("w")).unwrap_or(0),
-        oil: number(base.get("o")).unwrap_or(0),
-        steel: number(base.get("s")).unwrap_or(0),
+        gold: required_limit("g")?,
+        cash: number(base.get("c")).filter(|value| *value >= 0).unwrap_or(0),
+        wood: required_limit("w")?,
+        oil: required_limit("o")?,
+        steel: required_limit("s")?,
     };
 
     let limit_value = globals.get("LIMIT_PER_LEVEL_SILO")
         .and_then(|value| value.as_f64().or_else(|| value.as_str()?.parse::<f64>().ok()))
-        .unwrap_or(0.0);
+        .ok_or_else(|| invalid("LIMIT_PER_LEVEL_SILO must be a finite number"))?;
     if !limit_value.is_finite() || !(0.0..=1.0).contains(&limit_value) {
-        return Err(CatalogError::InvalidStorageConfig(
-            "LIMIT_PER_LEVEL_SILO must be between zero and one".to_owned()
-        ));
+        return Err(invalid("LIMIT_PER_LEVEL_SILO must be between zero and one"));
     }
 
+    let encoded = globals.get("DEPOT_LIMITS")
+        .and_then(Value::as_str)
+        .ok_or_else(|| invalid("DEPOT_LIMITS must be a JSON object encoded as a string"))?;
+    let normalized = encoded.trim().strip_suffix(';').unwrap_or(encoded.trim());
+    let parsed: Value = serde_json::from_str(normalized).map_err(|error| {
+        invalid(&format!("invalid DEPOT_LIMITS JSON: {error}"))
+    })?;
+    let object = parsed.as_object()
+        .ok_or_else(|| invalid("DEPOT_LIMITS must decode to an object"))?;
+    let allowed_resources = ["g", "o", "w", "s"];
     let mut depot_limits = BTreeMap::new();
-    if let Some(encoded) = globals.get("DEPOT_LIMITS").and_then(Value::as_str) {
-        let normalized = encoded.trim().strip_suffix(';').unwrap_or(encoded.trim());
-        if !normalized.is_empty() {
-            let parsed: Value = serde_json::from_str(normalized).map_err(|error| {
-                CatalogError::InvalidStorageConfig(format!("invalid DEPOT_LIMITS JSON: {error}"))
-            })?;
-            let object = parsed.as_object().ok_or_else(|| {
-                CatalogError::InvalidStorageConfig("DEPOT_LIMITS must be an object".to_owned())
-            })?;
-            for (resource, values) in object {
-                let entries = values.as_array().ok_or_else(|| {
-                    CatalogError::InvalidStorageConfig(format!(
-                        "DEPOT_LIMITS entry '{resource}' must be an array"
-                    ))
-                })?;
-                let mut ids = Vec::with_capacity(entries.len());
-                for value in entries {
-                    let id = number(Some(value)).filter(|value| *value > 0).ok_or_else(|| {
-                        CatalogError::InvalidStorageConfig(format!(
-                            "DEPOT_LIMITS entry '{resource}' contains an invalid building ID"
-                        ))
-                    })?;
-                    ids.push(id);
-                }
-                depot_limits.insert(resource.clone(), ids);
-            }
+    for resource in object.keys() {
+        if !allowed_resources.contains(&resource.as_str()) {
+            return Err(invalid(&format!("DEPOT_LIMITS contains unknown resource code '{resource}'")));
         }
+    }
+    for resource in allowed_resources {
+        let values = object.get(resource)
+            .and_then(Value::as_array)
+            .ok_or_else(|| invalid(&format!("DEPOT_LIMITS entry '{resource}' must be an array")))?;
+        if values.is_empty() {
+            return Err(invalid(&format!("DEPOT_LIMITS entry '{resource}' cannot be empty")));
+        }
+        let mut ids = Vec::with_capacity(values.len());
+        for value in values {
+            let id = number(Some(value)).filter(|value| *value > 0)
+                .ok_or_else(|| invalid(&format!(
+                    "DEPOT_LIMITS entry '{resource}' contains an invalid building ID"
+                )))?;
+            if ids.contains(&id) {
+                return Err(invalid(&format!(
+                    "DEPOT_LIMITS entry '{resource}' contains duplicate building ID {id}"
+                )));
+            }
+            ids.push(id);
+        }
+        depot_limits.insert(resource.to_owned(), ids);
     }
 
     Ok(StorageConfig {
