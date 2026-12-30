@@ -313,6 +313,8 @@ mod tests {
         let catalog = NativeCatalog::preserved_154().unwrap();
         let house = catalog.buildings.get(&1).unwrap();
         assert_eq!(house.experience_reward, 3);
+        let soldier = catalog.units.get(&1007).unwrap();
+        assert_eq!(soldier.experience_reward, 3);
         let wood_factory = catalog.buildings.get(&2).unwrap();
         assert_eq!(wood_factory.experience_reward, 5);
         assert_eq!(wood_factory.collect_amount, 150);
