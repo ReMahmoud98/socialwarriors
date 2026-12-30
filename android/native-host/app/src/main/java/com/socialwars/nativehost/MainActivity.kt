@@ -352,7 +352,12 @@ class MainActivity : Activity() {
                 .removePrefix("sprites/")
                 .removeSuffix(".swf")
             val size = "${record.optInt("width")}×${record.optInt("height")}"
-            val details = "$size • مستوى $requiredLevel\nالتكلفة: ${formatResourceCost(record.optJSONObject("cost"))}"
+            val category = record.optString("category_name")
+            val subcategory = record.optString("subcategory_name")
+            val categoryPath = listOf(category, subcategory)
+                .filter { it.isNotBlank() }.joinToString(" / ")
+            val details = (if (categoryPath.isNotBlank()) "$categoryPath • " else "") +
+                "$size • مستوى $requiredLevel\nالتكلفة: ${formatResourceCost(record.optJSONObject("cost"))}"
             buildingItems.addView(
                 paletteButton(label, "button_generic_openBuilding.png", spriteKey, details) {
                     if (surface.setPlaceBuildingMode(definitionId)) {
