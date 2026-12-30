@@ -284,14 +284,20 @@ impl World {
         if placed_at_unix_seconds == 0 {
             return Err(EngineError::InvalidTimestamp);
         }
+        // Validate the completion timestamp before charging resources or inserting
+        // an instance, so an overflow cannot leave a half-placed building behind.
+        let construction_complete_at = if definition.build_time_seconds > 0 {
+            Some(placed_at_unix_seconds.checked_add(definition.build_time_seconds)
+                .ok_or(EngineError::TimeOverflow)?)
+        } else {
+            None
+        };
         let instance_id = self.place_building(definition, position, rotation_quadrants)?;
         let building = self.buildings.get_mut(&instance_id).ok_or(EngineError::BuildingMissing)?;
         building.last_collected_at = placed_at_unix_seconds;
-        if definition.build_time_seconds > 0 {
+        if let Some(complete_at) = construction_complete_at {
             building.construction_started_at = placed_at_unix_seconds;
-            building.construction_complete_at = placed_at_unix_seconds
-                .checked_add(definition.build_time_seconds)
-                .ok_or(EngineError::TimeOverflow)?;
+            building.construction_complete_at = complete_at;
             building.construction_xp_pending = true;
         }
         Ok(instance_id)
