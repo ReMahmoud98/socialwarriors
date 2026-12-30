@@ -273,6 +273,49 @@ Java_com_socialwars_nativehost_NativeBridge_trainUnit(
 }
 
 extern "C" JNIEXPORT jint JNICALL
+Java_com_socialwars_nativehost_NativeBridge_assignWorker(
+    JNIEnv *, jclass, jlong handle, jlong workerId, jlong buildingId,
+    jint owner, jint optionIndex, jlong nowUnixSeconds) {
+    SWNativeSession *session = sessionFromHandle(handle);
+    if (session == nullptr || owner < 0 || owner > 255
+        || optionIndex < 0 || nowUnixSeconds <= 0) return -1;
+    return sw_native_session_assign_worker(
+        session, static_cast<uint64_t>(workerId),
+        static_cast<uint64_t>(buildingId), static_cast<uint8_t>(owner),
+        static_cast<uint32_t>(optionIndex),
+        static_cast<uint64_t>(nowUnixSeconds)
+    );
+}
+
+extern "C" JNIEXPORT jlongArray JNICALL
+Java_com_socialwars_nativehost_NativeBridge_claimWorkerProduction(
+    JNIEnv *env, jclass, jlong handle, jlong workerId, jlong nowUnixSeconds) {
+    SWNativeSession *session = sessionFromHandle(handle);
+    jlong values[5] = { -1, 0, 0, 0, 0 };
+    if (session != nullptr && nowUnixSeconds > 0) {
+        int64_t amount = 0;
+        uint8_t resourceCode = 0;
+        uint64_t buildingId = 0;
+        uint64_t remainingSeconds = 0;
+        const int32_t status = sw_native_session_claim_worker_production(
+            session, static_cast<uint64_t>(workerId),
+            static_cast<uint64_t>(nowUnixSeconds),
+            &amount, &resourceCode, &buildingId, &remainingSeconds
+        );
+        values[0] = static_cast<jlong>(status);
+        values[1] = static_cast<jlong>(amount);
+        values[2] = static_cast<jlong>(resourceCode);
+        values[3] = static_cast<jlong>(buildingId);
+        values[4] = static_cast<jlong>(remainingSeconds);
+    }
+    jlongArray result = env->NewLongArray(5);
+    if (result == nullptr) return nullptr;
+    env->SetLongArrayRegion(result, 0, 5, values);
+    if (env->ExceptionCheck()) return nullptr;
+    return result;
+}
+
+extern "C" JNIEXPORT jint JNICALL
 Java_com_socialwars_nativehost_NativeBridge_orderMove(
     JNIEnv *, jclass, jlong handle, jlong unitId, jint x, jint y) {
     return sw_native_session_order_move(
