@@ -267,6 +267,10 @@ claiming exact parity. The source silo-capacity formula is still not sufficientl
 resource-cap enforcement remains open; no guessed silo formula has been shipped. Automated device
 validation, construction/production rendering polish, and broader economy parity remain pending.
 
+### Worker-save timestamp validation repair
+
+Restored worker-production jobs now reject zero start timestamps and completion timestamps that are not strictly later than their start. This matches the timestamp requirements enforced when a new shift is assigned and prevents malformed persisted jobs from entering the live session. This is a source-level validation repair; no tests, builds, or device validation were run.
+
 ### Inventory and source building-upgrade milestone
 
 Native world saves now contain a backwards-compatible inventory map keyed by original catalogue
