@@ -185,7 +185,7 @@ internal class SocialWarsRenderer(
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
         if (program == 0) return
         // Reuse projection arrays and per-grid-point buffers on the ARMv7 render loop.
-        val vertices = ArrayList<Float>(44_640)
+        val vertices = FloatGeometry(44_640)
         val projected = NativeBridge.projectGrid(
             centerX, centerY, zoom, width, height, tileWidth, tileHeight,
             gridWorldX, gridWorldY
@@ -452,7 +452,7 @@ internal class SocialWarsRenderer(
         )
         if (points.any { it == null }) return
         val color = floatArrayOf(1f, 0.76f, 0.22f, 0.96f)
-        val geometry = ArrayList<Float>(96)
+        val geometry = FloatGeometry(96)
         line(geometry, points[0]!!, points[1]!!, color)
         line(geometry, points[1]!!, points[2]!!, color)
         line(geometry, points[2]!!, points[3]!!, color)
@@ -1182,7 +1182,7 @@ internal class SocialWarsRenderer(
         return floatArrayOf(point[0] / width * 2f - 1f, 1f - point[1] / height * 2f)
     }
 
-    private fun marker(out: MutableList<Float>, x: Float, y: Float, r: Float, g: Float, b: Float) {
+    private fun marker(out: FloatGeometry, x: Float, y: Float, r: Float, g: Float, b: Float) {
         val base = project(x, y) ?: return
         val top = project(x, y - 0.65f) ?: return
         val right = project(x + 0.35f, y - 0.3f) ?: return
@@ -1192,10 +1192,10 @@ internal class SocialWarsRenderer(
         triangle(out, top, left, base, c)
     }
 
-    private fun quad(out: MutableList<Float>, a: FloatArray, b: FloatArray, c: FloatArray, d: FloatArray, color: FloatArray) {
+    private fun quad(out: FloatGeometry, a: FloatArray, b: FloatArray, c: FloatArray, d: FloatArray, color: FloatArray) {
         triangle(out, a, b, c, color); triangle(out, a, c, d, color)
     }
-    private fun line(out: MutableList<Float>, a: FloatArray, b: FloatArray, color: FloatArray) {
+    private fun line(out: FloatGeometry, a: FloatArray, b: FloatArray, color: FloatArray) {
         val dx = b[0] - a[0]
         val dy = b[1] - a[1]
         val length = kotlin.math.sqrt(dx * dx + dy * dy).coerceAtLeast(0.00001f)
@@ -1207,7 +1207,7 @@ internal class SocialWarsRenderer(
         val p3 = floatArrayOf(b[0] + ox, b[1] + oy)
         quad(out, p0, p1, p2, p3, color)
     }
-    private fun triangle(out: MutableList<Float>, a: FloatArray, b: FloatArray, c: FloatArray, color: FloatArray) {
+    private fun triangle(out: FloatGeometry, a: FloatArray, b: FloatArray, c: FloatArray, color: FloatArray) {
         for (p in arrayOf(a, b, c)) {
             out.add(p[0]); out.add(p[1])
             out.add(color[0]); out.add(color[1]); out.add(color[2]); out.add(color[3])
@@ -1222,6 +1222,22 @@ internal class SocialWarsRenderer(
         check(status[0] == GLES20.GL_TRUE) { GLES20.glGetShaderInfoLog(shader) }
         return shader
     }
+    /** Primitive float accumulator: avoid tens of thousands of boxed Float objects each frame. */
+    private class FloatGeometry(initialCapacity: Int) {
+        private var values = FloatArray(initialCapacity.coerceAtLeast(16))
+        var size: Int = 0
+            private set
+
+        fun add(value: Float) {
+            if (size == values.size) {
+                values = values.copyOf((values.size * 2).coerceAtLeast(32))
+            }
+            values[size++] = value
+        }
+
+        fun toFloatArray(): FloatArray = values.copyOf(size)
+    }
+
     private fun floatBuffer(data: FloatArray): FloatBuffer =
         ByteBuffer.allocateDirect(data.size * 4).order(ByteOrder.nativeOrder()).asFloatBuffer().apply { put(data); position(0) }
 }
