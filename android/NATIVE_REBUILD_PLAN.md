@@ -442,3 +442,7 @@ The offline adapter now rejects `set_goals` indices outside the number of goal r
 ### SWF vector style-reference validation
 
 The vector-shape extractor now rejects a shape when its edge records reference a fill or line style index that is not present in the accumulated style table. Previously, such records could be emitted with a generic `invalid-style-index` paint placeholder, leaving downstream renderers to interpret malformed geometry. The extractor now reports the affected shape as unsupported with a specific reason. A synthetic regression case covers an undefined fill-style reference; the test suite was not run.
+
+### SWF timeline frame-count diagnostics
+
+The timeline extractor now compares the number of parsed `ShowFrame` records with the frame count declared in the root SWF header and each `DefineSprite` header. The manifest exposes both declared and parsed counts plus a boolean match indicator for each timeline. Mismatches are reported as diagnostics rather than silently accepted as matching; extraction remains available so source assets can be audited without discarding their parsed timeline data. Synthetic regression cases cover root and nested-sprite mismatches. Tests were not run.
