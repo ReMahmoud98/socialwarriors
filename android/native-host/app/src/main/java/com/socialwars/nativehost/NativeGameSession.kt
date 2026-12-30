@@ -46,6 +46,7 @@ internal class NativeGameSession private constructor(initialHandle: Long) : Auto
         y: Int,
         rotationQuadrants: Int = 0
     ): Long {
+        // Match the original map-item timestamp: this starts the building's first activation interval.
         val placedAtUnixSeconds = System.currentTimeMillis() / 1_000L
         val result = NativeBridge.placeBuilding(
             checkedHandle(), definitionId, x, y, rotationQuadrants, placedAtUnixSeconds
