@@ -140,8 +140,8 @@ mod tests {
             gold: 500, cash: 20, wood: 300, oil: 100, steel: 80,
         }).unwrap();
         let house = BuildingDefinition {
-            id: 1, name: "House".to_owned(), width: 2, height: 2, max_health: 180,
-            cost: ResourceBundle::default(), sprite_key: "sprites/house.swf".to_owned(),
+            id: 1, name: "House".to_owned(), width: 2, height: 2, max_health: 180, min_level: 1,
+            cost: ResourceBundle::default, sprite_key: "sprites/house.swf".to_owned(),
             experience_reward: 0, trains_unit_ids: Vec::new(), collect_amount: 0, collect_resource: None, collect_experience: 0,
             activation_seconds: 0, max_collects: 0,
         };
@@ -156,8 +156,8 @@ mod tests {
     fn restores_older_building_records_without_collection_counters() {
         let mut world = World::new(8, 8, ResourceBundle::default()).unwrap();
         let house = BuildingDefinition {
-            id: 1, name: "House".to_owned(), width: 1, height: 1, max_health: 100,
-            cost: ResourceBundle::default(), sprite_key: "house".to_owned(),
+            id: 1, name: "House".to_owned(), width: 1, height: 1, max_health: 100, min_level: 1,
+            cost: ResourceBundle::default, sprite_key: "house".to_owned(),
             experience_reward: 0, collect_amount: 0, collect_resource: None, collect_experience: 0,
             activation_seconds: 0, max_collects: 0,
         };
