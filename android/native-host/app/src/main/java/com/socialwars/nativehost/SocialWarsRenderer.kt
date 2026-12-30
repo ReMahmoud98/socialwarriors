@@ -631,7 +631,15 @@ internal class SocialWarsRenderer(
             val root = org.json.JSONObject(gameSession.snapshotJson())
             val resources = root.optJSONObject("resources")
             if (resources != null) {
-                val status = "ذهب ${resources.optLong("gold")}  •  نقد ${resources.optLong("cash")}  •  خشب ${resources.optLong("wood")}  •  نفط ${resources.optLong("oil")}  •  فولاذ ${resources.optLong("steel")}  •  خبرة ${root.optLong("experience")}"
+                val level = root.optInt("level", 1)
+                val levelName = root.optString("level_name", "Unknown")
+                val remainingExperience = root.optLong("experience_to_next_level", -1L)
+                val progression = if (remainingExperience >= 0L) {
+                    " • المستوى $level ($levelName) • التالي $remainingExperience"
+                } else {
+                    " • المستوى $level ($levelName) • أقصى مستوى"
+                }
+                val status = "ذهب ${resources.optLong("gold")}  •  نقد ${resources.optLong("cash")}  •  خشب ${resources.optLong("wood")}  •  نفط ${resources.optLong("oil")}  •  فولاذ ${resources.optLong("steel")}  •  خبرة ${root.optLong("experience")}$progression"
                 if (status != lastResourceStatus) {
                     lastResourceStatus = status
                     onWorldStatus?.invoke(status)
