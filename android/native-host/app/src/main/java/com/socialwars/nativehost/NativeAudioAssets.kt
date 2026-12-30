@@ -1,0 +1,255 @@
+package com.socialwars.nativehost
+
+import android.content.Context
+import android.media.AudioAttributes
+import android.media.MediaPlayer
+import android.media.SoundPool
+import org.json.JSONObject
+import java.io.File
+import java.security.MessageDigest
+import java.util.concurrent.Executors
+import kotlin.math.min
+
+/**
+ * Original Social Wars audio assets.
+ *
+ * Short effects are decoded by SoundPool; longer background/battle tracks use MediaPlayer.
+ * Source files are SHA-256 checked before being copied to app-private cache.
+ */
+internal class NativeAudioAssets(context: Context) : AutoCloseable {
+    private val appContext = context.applicationContext
+    private val executor = Executors.newSingleThreadExecutor()
+    private val audioRoot = "socialwars/audio/"
+    private val cacheRoot = File(appContext.cacheDir, "socialwars-audio").apply { mkdirs() }
+
+    private val soundPool = SoundPool.Builder()
+        .setMaxStreams(6)
+        .setAudioAttributes(
+            AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_GAME)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                .build()
+        )
+        .build()
+
+    private val records = loadManifest()
+    private val soundIds = HashMap<String, Int>()
+    private val namesBySoundId = HashMap<Int, String>()
+    private val readySoundIds = HashSet<Int>()
+    private val pendingPlays = HashMap<String, Int>()
+
+    private var mediaPlayer: MediaPlayer? = null
+    private var musicEnabled = false
+    private var musicPreparing = false
+    private var requestedMusic = "BACKGROUND.mp3"
+    private var closed = false
+
+    private val shortSounds = listOf(
+        "click1.mp3", "clicck4.mp3", "construcc.mp3", "final.construc_1.mp3",
+        "destroy_building.mp3", "explo1.mp3", "misil.mp3", "gunloop_1.mp3",
+        "RobotShot1.mp3", "levelUP_1.mp3", "lumber.mp3", "gold.mp3",
+        "metal.mp3", "curar_2.mp3", "collect.mp3", "100_enabled2.mp3",
+        "101_imready.mp3", "antitank.mp3", "laserRobot.mp3"
+    )
+
+    init {
+        soundPool.setOnLoadCompleteListener { pool, sampleId, status ->
+            synchronized(this) {
+                if (closed || status != 0) return@synchronized
+                readySoundIds.add(sampleId)
+                val name = namesBySoundId[sampleId] ?: return@synchronized
+                val pending = pendingPlays.remove(name) ?: 0
+                repeat(min(pending, 3)) {
+                    pool.play(sampleId, 0.85f, 0.85f, 1, 0, 1f)
+                }
+            }
+        }
+        executor.execute {
+            shortSounds.forEach { name -> loadShortSound(name) }
+        }
+    }
+
+    @Synchronized
+    fun play(name: String) {
+        if (closed || name == "BACKGROUND.mp3" || name == "battle_1.mp3") return
+        val sampleId = soundIds[name]
+        if (sampleId == null) {
+            if (records.containsKey(name)) {
+                pendingPlays[name] = min(3, (pendingPlays[name] ?: 0) + 1)
+            }
+            return
+        }
+        if (sampleId !in readySoundIds) {
+            pendingPlays[name] = min(3, (pendingPlays[name] ?: 0) + 1)
+            return
+        }
+        soundPool.play(sampleId, 0.85f, 0.85f, 1, 0, 1f)
+    }
+
+    @Synchronized
+    fun toggleMusic(): Boolean {
+        setMusicEnabled(!musicEnabled)
+        return musicEnabled
+    }
+
+    @Synchronized
+    fun setMusicEnabled(enabled: Boolean, battleTrack: Boolean = false) {
+        if (closed) return
+        musicEnabled = enabled
+        if (!enabled) {
+            mediaPlayer?.pause()
+            return
+        }
+        val requested = if (battleTrack) "battle_1.mp3" else "BACKGROUND.mp3"
+        if (requestedMusic != requested || mediaPlayer == null) {
+            requestedMusic = requested
+            prepareMusic(requested)
+        } else if (mediaPlayer?.isPlaying == false) {
+            runCatching { mediaPlayer?.start() }
+        }
+    }
+
+    private fun loadManifest(): Map<String, AudioRecord> {
+        val bytes = try {
+            appContext.assets.open(audioRoot + "manifest.json").use { input ->
+                val data = input.readBytes()
+                if (data.isEmpty() || data.size > 256 * 1024) return emptyMap()
+                data
+            }
+        } catch (_: Exception) {
+            return emptyMap()
+        }
+        return try {
+            val root = JSONObject(String(bytes, Charsets.UTF_8))
+            if (root.optInt("schema_version", -1) != 1) return emptyMap()
+            val files = root.optJSONArray("files") ?: return emptyMap()
+            if (files.length() > 48) return emptyMap()
+            val result = LinkedHashMap<String, AudioRecord>()
+            for (index in 0 until files.length()) {
+                val item = files.getJSONObject(index)
+                val path = item.getString("path")
+                val hash = item.getString("sha256")
+                val size = item.optLong("bytes", -1L)
+                if (!isSafeName(path) || !path.endsWith(".mp3") ||
+                    size !in 1L..(4L * 1024L * 1024L) ||
+                    !isSha256(hash) || result.containsKey(path)
+                ) return emptyMap()
+                result[path] = AudioRecord(hash, size)
+            }
+            result
+        } catch (_: Exception) {
+            emptyMap()
+        }
+    }
+
+    private fun loadShortSound(name: String) {
+        val file = copyVerifiedAsset(name) ?: return
+        val sampleId = soundPool.load(file.absolutePath, 1)
+        if (sampleId == 0) return
+        synchronized(this) {
+            if (closed) return
+            soundIds[name] = sampleId
+            namesBySoundId[sampleId] = name
+        }
+    }
+
+    private fun prepareMusic(name: String) {
+        if (musicPreparing || closed) return
+        musicPreparing = true
+        executor.execute {
+            val file = copyVerifiedAsset(name)
+            synchronized(this) {
+                musicPreparing = false
+                if (closed || !musicEnabled || requestedMusic != name || file == null) return@synchronized
+                runCatching {
+                    mediaPlayer?.release()
+                    mediaPlayer = MediaPlayer().apply {
+                        setAudioAttributes(
+                            AudioAttributes.Builder()
+                                .setUsage(AudioAttributes.USAGE_GAME)
+                                .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                                .build()
+                        )
+                        setDataSource(file.absolutePath)
+                        isLooping = true
+                        setVolume(0.35f, 0.35f)
+                        setOnPreparedListener { player ->
+                            synchronized(this@NativeAudioAssets) {
+                                if (!closed && musicEnabled && requestedMusic == name) {
+                                    player.start()
+                                }
+                            }
+                        }
+                        setOnErrorListener { player, _, _ ->
+                            player.reset()
+                            true
+                        }
+                        prepareAsync()
+                    }
+                }.onFailure {
+                    mediaPlayer?.release()
+                    mediaPlayer = null
+                }
+            }
+        }
+    }
+
+    private fun copyVerifiedAsset(name: String): File? {
+        val record = records[name] ?: return null
+        val output = File(cacheRoot, name)
+        if (output.isFile && output.length() == record.bytes) {
+            val cachedHash = runCatching {
+                sha256(output.readBytes())
+            }.getOrNull()
+            if (cachedHash == record.sha256) return output
+        }
+
+        val bytes = try {
+            appContext.assets.open(audioRoot + name).use { input ->
+                val data = input.readBytes()
+                if (data.size.toLong() != record.bytes ||
+                    data.size > 4 * 1024 * 1024 ||
+                    sha256(data) != record.sha256
+                ) return null
+                data
+            }
+        } catch (_: Exception) {
+            return null
+        }
+        return runCatching {
+            output.parentFile?.mkdirs()
+            output.writeBytes(bytes)
+            output
+        }.getOrNull()
+    }
+
+    private fun isSafeName(value: String): Boolean =
+        value.isNotBlank() && value == File(value).name &&
+            !value.contains("..") && !value.contains('\\')
+
+    private fun isSha256(value: String): Boolean =
+        value.length == 64 && value.all {
+            it in '0'..'9' || it.lowercaseChar() in 'a'..'f'
+        }
+
+    private fun sha256(bytes: ByteArray): String =
+        MessageDigest.getInstance("SHA-256").digest(bytes)
+            .joinToString("") { "%02x".format(it) }
+
+    @Synchronized
+    override fun close() {
+        if (closed) return
+        closed = true
+        musicEnabled = false
+        mediaPlayer?.release()
+        mediaPlayer = null
+        soundPool.release()
+        executor.shutdownNow()
+        readySoundIds.clear()
+        soundIds.clear()
+        namesBySoundId.clear()
+        pendingPlays.clear()
+    }
+
+    private data class AudioRecord(val sha256: String, val bytes: Long)
+}
