@@ -38,6 +38,13 @@ pub struct InventoryItemDefinition {
     pub description: String,
 }
 
+#[derive(Clone, Debug, Default)]
+pub struct BuildingCategoryDefinition {
+    pub id: u16,
+    pub name: String,
+    pub subcategories: BTreeMap<u16, String>,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LevelDefinition {
     /// Original catalogue level number, starting at one.
@@ -55,6 +62,7 @@ pub struct NativeCatalog {
     pub units: BTreeMap<i64, UnitDefinition>,
     pub levels: Vec<LevelDefinition>,
     pub inventory_items: BTreeMap<i64, InventoryItemDefinition>,
+    pub building_categories: BTreeMap<u16, BuildingCategoryDefinition>,
     pub storage: StorageConfig,
     pub production: ProductionConfig,
     /// Source global used in per-level population calculations.
@@ -100,6 +108,7 @@ impl NativeCatalog {
         let mut catalog = Self::default();
         catalog.levels = parse_levels(root.get("levels"))?;
         catalog.inventory_items = parse_inventory_items(root.get("inventory_items"))?;
+        catalog.building_categories = parse_building_categories(root.get("categories"))?;
         catalog.storage = parse_storage_config(root.get("globals"))?;
         catalog.production = parse_production_config(root.get("globals"))?;
         catalog.max_population_per_level = number(
@@ -324,6 +333,62 @@ fn non_negative_u64(value: Option<&Value>) -> Option<u64> {
 
 fn non_negative_u32(value: Option<&Value>) -> Option<u32> {
     number(value).and_then(|value| u32::try_from(value).ok())
+}
+
+fn parse_building_categories(
+    value: Option<&Value>,
+) -> Result<BTreeMap<u16, BuildingCategoryDefinition>, CatalogError> {
+    let Some(object) = value.and_then(Value::as_object) else {
+        return Ok(BTreeMap::new());
+    };
+    let mut categories = BTreeMap::new();
+    for (key, entry) in object {
+        let id = number(entry.get("id"))
+            .or_else(|| key.parse::<i64>().ok())
+            .and_then(|id| u16::try_from(id).ok())
+            .filter(|id| *id > 0)
+            .ok_or_else(|| CatalogError::InvalidBuildingCategories(format!(
+                "category key '{key}' has an invalid ID"
+            )))?;
+        let name = entry.get("name").and_then(Value::as_str)
+            .filter(|name| !name.trim().is_empty())
+            .ok_or_else(|| CatalogError::InvalidBuildingCategories(format!(
+                "category {id} has no name"
+            )))?
+            .to_owned();
+        let mut subcategories = BTreeMap::new();
+        if let Some(entries) = entry.get("sub").and_then(Value::as_array) {
+            for subcategory in entries {
+                let sub_id = number(subcategory.get("id"))
+                    .and_then(|value| u16::try_from(value).ok())
+                    .filter(|value| *value > 0)
+                    .ok_or_else(|| CatalogError::InvalidBuildingCategories(format!(
+                        "category {id} contains an invalid subcategory ID"
+                    )))?;
+                let sub_name = subcategory.get("name").and_then(Value::as_str)
+                    .filter(|name| !name.trim().is_empty())
+                    .ok_or_else(|| CatalogError::InvalidBuildingCategories(format!(
+                        "subcategory {sub_id} in category {id} has no name"
+                    )))?
+                    .to_owned();
+                if subcategories.insert(sub_id, sub_name).is_some() {
+                    return Err(CatalogError::InvalidBuildingCategories(format!(
+                        "duplicate subcategory ID {sub_id} in category {id}"
+                    )));
+                }
+            }
+        }
+        if categories.insert(id, BuildingCategoryDefinition {
+            id,
+            name,
+            subcategories,
+        }).is_some() {
+            return Err(CatalogError::InvalidBuildingCategories(format!(
+                "duplicate category ID {id}"
+            )));
+        }
+    }
+    Ok(categories)
 }
 
 fn parse_inventory_items(
@@ -677,6 +742,7 @@ pub enum CatalogError {
     InvalidStorageConfig(String),
     InvalidProductionConfig(String),
     InvalidInventoryItems(String),
+    InvalidBuildingCategories(String),
     UnknownInventoryItem { building_id: i64, item_id: i64 },
     UnknownUpgradeTarget { building_id: i64, target_id: i64 },
     UnknownTrainingUnit { building_id: i64, unit_id: i64 },
@@ -757,7 +823,10 @@ mod tests {
         assert_eq!(catalog.storage.depot_limits["w"], vec![1, 5, 15, 25]);
         assert_eq!(catalog.buildings.get(&6).unwrap().build_time_seconds, 1800);
         assert_eq!(catalog.max_population_per_level, 3);
-        assert!(catalog.buildings.get(&1).unwrap().in_store);
+        assert_eq!(catalog.building_categories.get(&1).unwrap().name, "Village");
+        assert_eq!(catalog.building_categories.get(&1).unwrap().subcategories[&11], "Houses");
+        assert_eq!(catalog.building_categories.get(&2).unwrap().subcategories[&21], "Turrets");
+                assert!(catalog.buildings.get(&1).unwrap().in_store);
         assert_eq!(catalog.buildings.get(&1).unwrap().category_id, 1);
         assert_eq!(catalog.buildings.get(&1).unwrap().subcategory_id, 11);
         assert_eq!(catalog.buildings.get(&1).unwrap().display_order, 10);
