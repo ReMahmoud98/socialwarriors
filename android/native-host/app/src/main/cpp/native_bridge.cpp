@@ -403,6 +403,28 @@ Java_com_socialwars_nativehost_NativeBridge_advanceSessionTick(
 }
 
 extern "C" JNIEXPORT jbyteArray JNICALL
+Java_com_socialwars_nativehost_NativeBridge_catalogSession(
+    JNIEnv *env, jclass, jlong handle) {
+    SWNativeSession *session = sessionFromHandle(handle);
+    if (session == nullptr) return nullptr;
+    const intptr_t required = sw_native_session_catalog_json(session, nullptr, 0);
+    if (required <= 0 || required > 8 * 1024 * 1024) return nullptr;
+    std::vector<uint8_t> bytes(static_cast<size_t>(required));
+    const intptr_t written = sw_native_session_catalog_json(
+        session, bytes.data(), bytes.size()
+    );
+    if (written != required || env->ExceptionCheck()) return nullptr;
+    jbyteArray output = env->NewByteArray(static_cast<jsize>(bytes.size()));
+    if (output == nullptr) return nullptr;
+    env->SetByteArrayRegion(
+        output, 0, static_cast<jsize>(bytes.size()),
+        reinterpret_cast<const jbyte *>(bytes.data())
+    );
+    if (env->ExceptionCheck()) return nullptr;
+    return output;
+}
+
+extern "C" JNIEXPORT jbyteArray JNICALL
 Java_com_socialwars_nativehost_NativeBridge_saveSession(
     JNIEnv *env, jclass, jlong handle) {
     return sessionPayload(env, sessionFromHandle(handle), false);
