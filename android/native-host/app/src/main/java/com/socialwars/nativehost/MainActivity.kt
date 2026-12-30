@@ -629,10 +629,6 @@ class MainActivity : Activity() {
             togglePalette(0)
             surface.setCollectMode()
         }, commandParams())
-        commands.addView(makeButton("إلغاء") {
-            togglePalette(0)
-            surface.cancelCommandMode()
-        }, commandParams())
         commands.addView(makeButton("موسيقى") { toggleMusic() }, commandParams())
         commands.addView(makeButton("حفظ") { saveWorld() }, commandParams())
         commands.addView(makeButton("استعادة") { restoreWorld() }, commandParams())
@@ -645,7 +641,17 @@ class MainActivity : Activity() {
                 HorizontalScrollView.LayoutParams.WRAP_CONTENT
             ))
         }
-        controls.addView(commandScroll, LinearLayout.LayoutParams(
+        // Keep cancellation reachable even when the command strip is scrolled.
+        val commandRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(commandScroll, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            addView(makeButton("إلغاء") {
+                togglePalette(0)
+                surface.cancelCommandMode()
+            }, commandParams())
+        }
+        controls.addView(commandRow, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
         ))
         controls.addView(trainingPalette, LinearLayout.LayoutParams(
@@ -885,7 +891,7 @@ class MainActivity : Activity() {
         text = label
         textSize = 11f
         isAllCaps = false
-        minHeight = (44 * resources.displayMetrics.density).toInt()
+        minHeight = (48 * resources.displayMetrics.density).toInt()
         minWidth = (64 * resources.displayMetrics.density).toInt()
         setPadding(4, 3, 4, 3)
         originalUiAsset?.let { path ->
