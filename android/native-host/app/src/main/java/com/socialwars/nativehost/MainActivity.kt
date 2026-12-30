@@ -805,16 +805,88 @@ class MainActivity : Activity() {
                     if (id > 0L) definitions[id] = definition
                 }
             }
+
             val ids = ArrayList<Long>()
             if (inventory != null) {
                 val keys = inventory.keys()
                 while (keys.hasNext()) keys.next().toLongOrNull()?.let(ids::add)
             }
             ids.sort()
-            val content = if (ids.isEmpty()) {
-                "لا توجد عناصر في المخزون حالياً."
-            } else {
-                ids.joinToString("\n\n") { itemId ->
+            val totalQuantity = ids.sumOf { itemId ->
+                inventory?.optLong(itemId.toString(), 0L)?.coerceAtLeast(0L) ?: 0L
+            }
+            val density = resources.displayMetrics.density
+            fun dp(value: Int): Int = (value * density).toInt()
+
+            val summary = TextView(this).apply {
+                text = "أنواع العناصر: \${ids.size}  •  إجمالي القطع: $totalQuantity"
+                textSize = 13f
+                setTextColor(0xFFE3D2A8.toInt())
+                setPadding(dp(12), dp(9), dp(12), dp(9))
+                setBackgroundColor(0xFF172838.toInt())
+            }
+            val resultCount = TextView(this).apply {
+                textSize = 11f
+                setTextColor(0xFFB6C4D1.toInt())
+                setPadding(dp(2), dp(6), dp(2), dp(6))
+            }
+            val search = EditText(this).apply {
+                hint = "ابحث باسم العنصر أو رقمه"
+                textSize = 13f
+                singleLine = true
+                setTextColor(0xFFE8F0F7.toInt())
+                setHintTextColor(0xFF91A2B3.toInt())
+                setPadding(dp(12), dp(8), dp(12), dp(8))
+                setBackgroundColor(0xFF1B2D3D.toInt())
+            }
+            val itemsContainer = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(0, dp(4), 0, dp(4))
+            }
+            val scroll = ScrollView(this).apply {
+                isFillViewport = true
+                isVerticalScrollBarEnabled = true
+                addView(itemsContainer, ScrollView.LayoutParams(
+                    ScrollView.LayoutParams.MATCH_PARENT,
+                    ScrollView.LayoutParams.WRAP_CONTENT
+                ))
+            }
+
+            fun renderItems(rawQuery: String) {
+                val query = rawQuery.trim()
+                val visibleIds = ids.filter { itemId ->
+                    val key = itemId.toString()
+                    val name = names?.optString(key)?.takeIf { it.isNotBlank() }
+                        ?: "عنصر $itemId"
+                    val description = definitions[itemId]?.optString("description").orEmpty()
+                    query.isBlank()
+                        || name.contains(query, ignoreCase = true)
+                        || key.contains(query, ignoreCase = true)
+                        || description.contains(query, ignoreCase = true)
+                }
+                resultCount.text = if (query.isBlank()) {
+                    "عرض جميع العناصر"
+                } else {
+                    "نتائج البحث: \${visibleIds.size}"
+                }
+                itemsContainer.removeAllViews()
+
+                if (visibleIds.isEmpty()) {
+                    itemsContainer.addView(TextView(this).apply {
+                        text = if (ids.isEmpty()) {
+                            "المخزون فارغ حالياً. ستظهر العناصر هنا عند الحصول عليها."
+                        } else {
+                            "لا توجد عناصر تطابق بحثك."
+                        }
+                        textSize = 14f
+                        setTextColor(0xFFCAD5DF.toInt())
+                        gravity = Gravity.CENTER
+                        setPadding(dp(18), dp(28), dp(18), dp(28))
+                    })
+                    return
+                }
+
+                visibleIds.forEach { itemId ->
                     val key = itemId.toString()
                     val name = names?.optString(key)?.takeIf { it.isNotBlank() }
                         ?: "عنصر $itemId"
@@ -822,24 +894,110 @@ class MainActivity : Activity() {
                     val description = definition?.optString("description")
                         ?.takeIf { it.isNotBlank() }.orEmpty()
                     val cashPrice = definition?.optLong("cash_price", 0L) ?: 0L
-                    buildString {
-                        append(name)
-                        append("\nالكمية: ${inventory?.optInt(key, 0) ?: 0}  •  ID: $itemId")
-                        if (cashPrice > 0L) append("\nالسعر الأصلي: $cashPrice نقد")
-                        if (description.isNotBlank()) append("\n$description")
+                    val quantity = inventory?.optLong(key, 0L) ?: 0L
+
+                    val card = LinearLayout(this).apply {
+                        orientation = LinearLayout.VERTICAL
+                        setPadding(dp(11), dp(9), dp(11), dp(9))
+                        setBackgroundColor(0xFF172838.toInt())
                     }
+                    val header = LinearLayout(this).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.CENTER_VERTICAL
+                    }
+                    val nameView = TextView(this).apply {
+                        text = name
+                        textSize = 14f
+                        setTextColor(0xFFE8F0F7.toInt())
+                        setTypeface(typeface, android.graphics.Typeface.BOLD)
+                        maxLines = 2
+                    }
+                    header.addView(nameView, LinearLayout.LayoutParams(
+                        0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
+                    ))
+                    val quantityView = TextView(this).apply {
+                        text = "× $quantity"
+                        textSize = 13f
+                        setTextColor(0xFFFFE6A6.toInt())
+                        setPadding(dp(9), dp(5), dp(9), dp(5))
+                        setBackgroundColor(0xFF263B4D.toInt())
+                        textDirection = View.TEXT_DIRECTION_LTR
+                    }
+                    header.addView(quantityView, LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.WRAP_CONTENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT
+                    ))
+                    card.addView(header)
+
+                    val metadata = buildString {
+                        append("ID: $itemId")
+                        if (cashPrice > 0L) append("  •  السعر الأصلي: $cashPrice نقد")
+                    }
+                    card.addView(TextView(this).apply {
+                        text = metadata
+                        textSize = 10f
+                        setTextColor(0xFF9EAFBE.toInt())
+                        setPadding(0, dp(5), 0, 0)
+                        textDirection = View.TEXT_DIRECTION_LOCALE
+                    })
+                    if (description.isNotBlank()) {
+                        card.addView(TextView(this).apply {
+                            text = description
+                            textSize = 12f
+                            setTextColor(0xFFCAD5DF.toInt())
+                            setPadding(0, dp(4), 0, 0)
+                            maxLines = 3
+                        })
+                    }
+                    itemsContainer.addView(card, LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT
+                    ).apply {
+                        bottomMargin = dp(7)
+                    })
                 }
             }
-            val body = TextView(this).apply {
-                text = content
-                textSize = 15f
-                setTextColor(0xFFE8F0F7.toInt())
-                setPadding(18, 14, 18, 14)
+
+            search.addTextChangedListener(object : TextWatcher {
+                override fun beforeTextChanged(
+                    text: CharSequence?, start: Int, count: Int, after: Int
+                ) = Unit
+
+                override fun onTextChanged(
+                    text: CharSequence?, start: Int, before: Int, count: Int
+                ) {
+                    renderItems(text?.toString().orEmpty())
+                    scroll.scrollTo(0, 0)
+                }
+
+                override fun afterTextChanged(text: Editable?) = Unit
+            })
+            renderItems("")
+
+            val content = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(12), dp(6), dp(12), dp(2))
+                addView(summary, LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ))
+                addView(search, LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    topMargin = dp(9)
+                })
+                addView(resultCount)
+                addView(scroll, LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    (resources.displayMetrics.heightPixels * 0.48f).toInt()
+                        .coerceAtLeast(dp(120))
+                ))
             }
-            val scroll = ScrollView(this).apply { addView(body) }
+
             AlertDialog.Builder(this)
                 .setTitle("مخزون الإمبراطورية")
-                .setView(scroll)
+                .setView(content)
                 .setPositiveButton("إغلاق", null)
                 .show()
         } catch (error: Exception) {
