@@ -165,7 +165,14 @@ class MainActivity : Activity() {
             resourceValueViews.forEachIndexed { index, view ->
                 view.text = amounts[index].toString()
             }
-            experienceValueView.text = "XP ${amounts[resourceValueViews.size]}"
+            val experience = amounts[resourceValueViews.size]
+            val level = amounts.getOrNull(resourceValueViews.size + 1)
+            val remaining = amounts.getOrNull(resourceValueViews.size + 2)
+            experienceValueView.text = buildString {
+                append("XP $experience")
+                if (level != null) append(" • مستوى $level")
+                if (remaining != null) append(" • التالي $remaining")
+            }
         }
     }
 
