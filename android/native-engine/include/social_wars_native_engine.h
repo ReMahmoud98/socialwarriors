@@ -55,7 +55,10 @@ typedef struct SWNativeSession SWNativeSession;
  *  0 success; -1 invalid handle/argument; -2 out of bounds; -3 occupied;
  * -4 insufficient resources; -5 missing unit; -6 missing target; -7 no path;
  * -8 path search limit; -9 missing building definition; -10 missing unit definition;
- * -11 catalogue, save, or other internal error.
+ * -11 catalogue/save/other internal error; -12 missing building instance;
+ * -13 nothing to collect; -14 collection limit reached; -15 resource overflow;
+ * -16 definition mismatch; -17 collection counter overflow; -18 cooldown;
+ * -19 invalid timestamp; -20 experience overflow.
  */
 SWNativeSession *sw_native_session_create(
     uint32_t width, uint32_t height,
@@ -77,15 +80,20 @@ int32_t sw_native_session_order_move(
 int32_t sw_native_session_order_attack(
     SWNativeSession *session, uint64_t unit_id, uint64_t target_building_id
 );
-/* Collects a building's configured resource reward. Resource codes:
- * 1 gold, 2 cash, 3 wood, 4 oil, 5 steel. output_remaining=-1 means unlimited.
+/* Collects a ready building's configured resource reward and XP.
+ * Caller supplies current Unix time in seconds. Resource codes: 1 gold,
+ * 2 cash, 3 wood, 4 oil, 5 steel. output_remaining=-1 means unlimited.
+ * A -18 result indicates cooldown; output_cooldown_remaining has seconds left.
  */
 int32_t sw_native_session_collect_building(
     SWNativeSession *session,
     uint64_t building_id,
+    uint64_t now_unix_seconds,
     int64_t *output_amount,
     uint8_t *output_resource_code,
-    int64_t *output_remaining
+    int64_t *output_remaining,
+    uint64_t *output_experience,
+    uint64_t *output_cooldown_remaining
 );
 int32_t sw_native_session_advance_tick(SWNativeSession *session);
 
