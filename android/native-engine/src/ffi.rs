@@ -485,13 +485,13 @@ pub unsafe extern "C" fn sw_native_session_save_json(
 /// session must be live. Non-null output must provide output_capacity writable bytes.
 #[no_mangle]
 pub unsafe extern "C" fn sw_native_session_snapshot_json(
-    session: *const SWNativeSession,
+    session: *mut SWNativeSession,
     output: *mut u8,
     output_capacity: usize,
 ) -> isize {
     if session.is_null() || (output.is_null() && output_capacity != 0) { return -1; }
     // SAFETY: pointer validity is part of this function's C ABI contract.
-    let session = unsafe { &*session };
+    let session = unsafe { &mut *session };
     match session.inner.snapshot_json() {
         Ok(json) => write_ffi_bytes(&json, output, output_capacity),
         Err(_) => -2,
