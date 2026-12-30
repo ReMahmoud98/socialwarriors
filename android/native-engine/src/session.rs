@@ -3,7 +3,7 @@
 use crate::{
     advance_simulation_tick, build_render_scene, CatalogError, CombatEvent, EngineError,
     CollectionResult, GridPoint, NativeCatalog, ResourceBundle, RenderItem, SaveError, World,
-    WorkerProductionResult,
+    WorkerProductionJob, WorkerProductionResult,
 };
 use crate::catalog::LevelDefinition;
 use serde::Serialize;
