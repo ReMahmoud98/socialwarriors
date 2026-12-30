@@ -555,8 +555,14 @@ fn parse_production_config(globals: Option<&Value>) -> Result<ProductionConfig, 
             .ok_or_else(|| CatalogError::InvalidProductionConfig(format!(
                 "COLLECT_MULTIPLIER entry {index} must be a positive finite number"
             )))?;
-        let scaled = (multiplier * 1_000.0).round();
-        if scaled > u32::MAX as f64 {
+        let scaled = multiplier * 1_000.0;
+        let rounded = scaled.round();
+        if !scaled.is_finite() || (scaled - rounded).abs() > 1e-7 {
+            return Err(CatalogError::InvalidProductionConfig(format!(
+                "COLLECT_MULTIPLIER entry {index} cannot be represented exactly in thousandths"
+            )));
+        }
+        if rounded > u32::MAX as f64 {
             return Err(CatalogError::InvalidProductionConfig(format!(
                 "COLLECT_MULTIPLIER entry {index} is too large"
             )));
@@ -568,7 +574,7 @@ fn parse_production_config(globals: Option<&Value>) -> Result<ProductionConfig, 
         })?;
         options.push(ProductionOption {
             duration_seconds,
-            multiplier_milli: scaled as u32,
+            multiplier_milli: rounded as u32,
         });
     }
     Ok(ProductionConfig { options })
