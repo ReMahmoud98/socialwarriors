@@ -17,6 +17,12 @@ internal data class NativeResources(
     internal fun toNativeArray(): LongArray = longArrayOf(gold, cash, wood, oil, steel)
 }
 
+internal data class NativeCollectionResult(
+    val amount: Long,
+    val resource: String,
+    val remaining: Long?
+)
+
 /**
  * Owns one persistent Rust world session.
  *
@@ -70,6 +76,27 @@ internal class NativeGameSession private constructor(initialHandle: Long) : Auto
     }
 
     @Synchronized
+    fun collectBuilding(buildingId: Long): NativeCollectionResult {
+        val values = NativeBridge.collectBuilding(checkedHandle(), buildingId)
+            ?: throw IllegalStateException("Native collection result is unavailable")
+        require(values.size == 4) { "Native collection result has an invalid shape" }
+        checkStatus(values[0].toInt(), "collect resources")
+        val resource = when (values[2].toInt()) {
+            1 -> "ذهب"
+            2 -> "نقد"
+            3 -> "خشب"
+            4 -> "نفط"
+            5 -> "فولاذ"
+            else -> throw IllegalStateException("Native collection returned an unknown resource")
+        }
+        return NativeCollectionResult(
+            amount = values[1],
+            resource = resource,
+            remaining = values[3].takeIf { it >= 0L }
+        )
+    }
+
+    @Synchronized
     fun advanceTick() {
         checkStatus(NativeBridge.advanceSessionTick(checkedHandle()), "advance simulation")
     }
@@ -113,6 +140,12 @@ internal class NativeGameSession private constructor(initialHandle: Long) : Auto
             -8 -> "path search limit reached"
             -9 -> "building definition does not exist"
             -10 -> "unit definition does not exist"
+            -12 -> "building does not exist"
+            -13 -> "building has no collectable resource"
+            -14 -> "building has reached its collection limit"
+            -15 -> "resource balance would overflow"
+            -16 -> "building definition does not match the instance"
+            -17 -> "collection counter overflow"
             else -> "native engine error ($status)"
         }
         throw NativeGameCommandException(operation, reason, status)
