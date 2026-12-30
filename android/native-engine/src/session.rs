@@ -16,6 +16,12 @@ pub struct NativeSession {
 }
 
 #[derive(Serialize)]
+struct ConstructionStatus {
+    instance_id: u64,
+    remaining_seconds: u64,
+}
+
+#[derive(Serialize)]
 struct SessionSnapshot<'a> {
     schema_version: u32,
     tick: u64,
@@ -28,6 +34,7 @@ struct SessionSnapshot<'a> {
     experience_to_next_level: Option<u64>,
     available_training_units: &'a [i64],
     unlocked_buildings: &'a [i64],
+    constructing_buildings: &'a [ConstructionStatus],
     items: &'a [RenderItem],
     combat_events: &'a [CombatEvent],
 }
@@ -98,9 +105,11 @@ impl NativeSession {
         let instance_id = next_world.place_building_at(
             definition, position, rotation_quadrants, placed_at_unix_seconds,
         ).map_err(SessionError::Engine)?;
-        grant_experience(
-            &mut next_world, definition.experience_reward, &self.catalog.levels,
-        )?;
+        if definition.build_time_seconds == 0 {
+            grant_experience(
+                &mut next_world, definition.experience_reward, &self.catalog.levels,
+            )?;
+        }
         self.world = next_world;
         Ok(instance_id)
     }
@@ -110,6 +119,7 @@ impl NativeSession {
         building_id: u64,
         now_unix_seconds: u64,
     ) -> Result<CollectionResult, SessionError> {
+        self.complete_due_constructions(now_unix_seconds)?;
         let definition_id = self.world.buildings.get(&building_id)
             .ok_or(SessionError::Engine(EngineError::BuildingMissing))?
             .definition_id;
@@ -154,6 +164,7 @@ impl NativeSession {
         if now_unix_seconds == 0 {
             return Err(SessionError::Engine(EngineError::InvalidTimestamp));
         }
+        self.complete_due_constructions(now_unix_seconds)?;
         let definition = self.catalog.units.get(&definition_id)
             .ok_or(SessionError::UnitDefinitionMissing)?;
         if definition.min_level > self.world.level {
@@ -164,6 +175,7 @@ impl NativeSession {
         let has_facility = self.world.buildings.values().any(|building| {
             self.catalog.buildings.get(&building.definition_id).is_some_and(|facility| {
                 facility.min_level <= self.world.level
+                    && building.construction_complete_at == 0
                     && facility.trains_unit_ids.contains(&definition_id)
             })
         });
@@ -206,11 +218,57 @@ impl NativeSession {
         Ok(&self.last_combat_events)
     }
 
+    fn complete_due_constructions(
+        &mut self,
+        now_unix_seconds: u64,
+    ) -> Result<(), SessionError> {
+        if now_unix_seconds == 0 {
+            return Err(SessionError::Engine(EngineError::InvalidTimestamp));
+        }
+        let due: Vec<(u64, i64)> = self.world.buildings.values()
+            .filter(|building| {
+                building.construction_xp_pending
+                    && building.construction_complete_at > 0
+                    && building.construction_complete_at <= now_unix_seconds
+            })
+            .map(|building| (building.instance_id, building.definition_id))
+            .collect();
+        if due.is_empty() {
+            return Ok(());
+        }
+
+        // Complete all due buildings and award their catalogue XP as one atomic
+        // state transition so overflow cannot leave a partially completed batch.
+        let mut next_world = self.world.clone();
+        for (instance_id, definition_id) in due {
+            let reward = self.catalog.buildings.get(&definition_id)
+                .ok_or(SessionError::BuildingDefinitionMissing)?
+                .experience_reward;
+            let building = next_world.buildings.get_mut(&instance_id)
+                .ok_or(SessionError::Engine(EngineError::BuildingMissing))?;
+            building.construction_started_at = 0;
+            building.construction_complete_at = 0;
+            building.construction_xp_pending = false;
+            grant_experience(&mut next_world, reward, &self.catalog.levels)?;
+        }
+        self.world = next_world;
+        Ok(())
+    }
+
     pub fn save_json(&self) -> Result<String, SessionError> {
         crate::encode_save(&self.world).map_err(SessionError::Save)
     }
 
-    pub fn snapshot_json(&self) -> Result<Vec<u8>, SessionError> {
+    pub fn snapshot_json(&mut self) -> Result<Vec<u8>, SessionError> {
+        let now_unix_seconds = current_unix_seconds();
+        self.complete_due_constructions(now_unix_seconds)?;
+        let constructing_buildings: Vec<ConstructionStatus> = self.world.buildings.values()
+            .filter(|building| building.construction_complete_at > now_unix_seconds)
+            .map(|building| ConstructionStatus {
+                instance_id: building.instance_id,
+                remaining_seconds: building.construction_complete_at - now_unix_seconds,
+            })
+            .collect();
         let items = build_render_scene(
             &self.world,
             &self.catalog.buildings,
@@ -220,6 +278,7 @@ impl NativeSession {
             .get(self.world.level.saturating_sub(1) as usize);
         let next_level = self.catalog.levels.get(self.world.level as usize);
         let mut available_training_units: Vec<i64> = self.world.buildings.values()
+            .filter(|building| building.construction_complete_at == 0)
             .filter_map(|building| self.catalog.buildings.get(&building.definition_id))
             .filter(|definition| definition.min_level <= self.world.level)
             .flat_map(|definition| definition.trains_unit_ids.iter().filter_map(|unit_id| {
@@ -235,7 +294,7 @@ impl NativeSession {
             .map(|definition| definition.id)
             .collect();
         let snapshot = SessionSnapshot {
-            schema_version: 3,
+            schema_version: 4,
             tick: self.world.tick,
             width: self.world.width,
             height: self.world.height,
@@ -248,6 +307,7 @@ impl NativeSession {
             }),
             available_training_units: &available_training_units,
             unlocked_buildings: &unlocked_buildings,
+            constructing_buildings: &constructing_buildings,
             items: &items,
             combat_events: &self.last_combat_events,
         };
@@ -255,6 +315,13 @@ impl NativeSession {
     }
 
     pub fn tick(&self) -> u64 { self.world.tick }
+}
+
+fn current_unix_seconds() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|duration| duration.as_secs())
+        .unwrap_or(0)
 }
 
 fn grant_experience(
@@ -321,7 +388,7 @@ fn advance_level_progression(
 
             let snapshot: serde_json::Value =
                 serde_json::from_slice(&session.snapshot_json().unwrap()).unwrap();
-            assert_eq!(snapshot["schema_version"], 3);
+            assert_eq!(snapshot["schema_version"], 4);
             assert_eq!(snapshot["tick"], 1);
             assert_eq!(snapshot["items"].as_array().unwrap().len(), 2);
             assert!(building_id > 0 && unit_id > 0);
