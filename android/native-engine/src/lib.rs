@@ -114,6 +114,10 @@ pub struct BuildingDefinition {
     pub experience_reward: u64,
     /// Original catalogue unit IDs that this building is allowed to train.
     pub trains_unit_ids: Vec<i64>,
+    /// Next source-catalogue building definition in this upgrade chain.
+    pub upgrade_to: Option<i64>,
+    /// Inventory item IDs and quantities required to upgrade into this definition.
+    pub upgrade_inventory_requirements: BTreeMap<i64, u32>,
     pub cost: ResourceBundle,
     pub sprite_key: String,
     pub collect_amount: i64,
@@ -763,7 +767,8 @@ mod tests {
         BuildingDefinition {
             id, name: format!("building-{id}"), width, height, max_health: 100,
             min_level: 1, build_time_seconds: 0, experience_reward: 0,
-            trains_unit_ids: Vec::new(), cost,
+            trains_unit_ids: Vec::new(), upgrade_to: None,
+            upgrade_inventory_requirements: BTreeMap::new(), cost,
             sprite_key: format!("building/{id}"), collect_amount: 0,
             collect_resource: None, collect_experience: 0, activation_seconds: 0,
             max_collects: 0,
