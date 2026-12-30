@@ -154,10 +154,32 @@ val packageOriginalUiAssets by tasks.registering(Exec::class) {
     outputs.dir(outputDir)
 }
 
+
+/**
+ * Packages thumbnails matching every selected original SWF source. These are used in
+ * the native building/unit palettes and remain separate from the full historical thumb set.
+ */
+val packageOriginalSpriteThumbnails by tasks.registering(Exec::class) {
+    val packager = rootProject.file("../native-engine/tools/package_ui_assets.py")
+    val includeList = rootProject.file("../native-engine/runtime-sprite-thumbnails.txt")
+    val sourceDir = rootProject.file("../../assets/thumbs")
+    val outputDir = layout.buildDirectory.dir("generated/socialwars-runtime-assets/socialwars/sprite-thumbnails").get().asFile
+    commandLine(
+        "python3", packager.absolutePath,
+        "--source", sourceDir.absolutePath,
+        "--output", outputDir.absolutePath,
+        "--include-list", includeList.absolutePath
+    )
+    inputs.file(packager)
+    inputs.file(includeList)
+    inputs.dir(sourceDir)
+    outputs.dir(outputDir)
+}
+
 tasks.named("preBuild").configure {
     dependsOn(
         buildRustNative, extractMechBitmaps, extractMechTimeline,
-        extractRuntimeSprites, packageOriginalUiAssets
+        extractRuntimeSprites, packageOriginalUiAssets, packageOriginalSpriteThumbnails
     )
 }
 tasks.configureEach {
