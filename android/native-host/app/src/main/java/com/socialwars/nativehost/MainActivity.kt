@@ -386,6 +386,10 @@ class MainActivity : Activity() {
             }
         }
         renderBuildingItems(null)
+        val buildingItemsScroll = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(buildingItems)
+        }
 
         val categoryButtons = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -415,10 +419,6 @@ class MainActivity : Activity() {
         val categoryScroll = HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
             addView(categoryButtons)
-        }
-        val buildingItemsScroll = HorizontalScrollView(this).apply {
-            isHorizontalScrollBarEnabled = false
-            addView(buildingItems)
         }
         val buildingPalette = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
