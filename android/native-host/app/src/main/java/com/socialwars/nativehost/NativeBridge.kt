@@ -28,6 +28,7 @@ internal object NativeBridge {
 
     external fun orderMove(handle: Long, unitId: Long, x: Int, y: Int): Int
     external fun orderAttack(handle: Long, unitId: Long, targetBuildingId: Long): Int
+    external fun collectBuilding(handle: Long, buildingId: Long): LongArray?
     external fun advanceSessionTick(handle: Long): Int
     external fun saveSession(handle: Long): ByteArray?
     external fun snapshotSession(handle: Long): ByteArray?
