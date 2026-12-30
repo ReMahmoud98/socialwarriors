@@ -357,7 +357,12 @@ class MainActivity : Activity() {
             Triple("ميناء صغير", 907L, "button_generic_openBuilding.png"),
             Triple("ميناء", 908L, "button_generic_openBuilding.png"),
             Triple("محطة فضاء", 909L, "button_generic_openBuilding.png"),
-            Triple("مطار الخصم", 126L, "button_generic_openBuilding.png")
+            Triple("مطار الخصم", 126L, "button_generic_openBuilding.png"),
+            Triple("جدار I", 23L, "button_generic_openBuilding.png"),
+            Triple("جدار II", 24L, "button_generic_openBuilding.png"),
+            Triple("جدار III", 25L, "button_generic_openBuilding.png"),
+            Triple("جدار IV", 78L, "button_generic_openBuilding.png"),
+            Triple("جدار V", 79L, "button_generic_openBuilding.png")
         )
         val buildingSpriteKeys = mapOf(
             1L to "0001_house_1_m",
@@ -397,7 +402,12 @@ class MainActivity : Activity() {
             907L to "10007_port_1",
             908L to "10008_harbour",
             909L to "0199_space_station",
-            126L to "0126_enemy_airport_m"
+            126L to "0126_enemy_airport_m",
+            23L to "0023_wall_1_m",
+            24L to "0024_wall_2_m",
+            25L to "0025_wall_3_m",
+            78L to "0078_wall_4_m",
+            79L to "0079_wall_5_m"
         )
         buildingOptions.forEach { (label, definitionId, assetPath) ->
             buildingItems.addView(
