@@ -331,10 +331,20 @@ class MainActivity : Activity() {
             addView(trainingItems)
         }
         var unitSearchQuery = ""
+        val trainingSummary = TextView(this).apply {
+            textSize = 11f
+            setTextColor(0xFFD5E0EA.toInt())
+            setPadding(10, 6, 10, 6)
+            setBackgroundColor(0xAA0B1724.toInt())
+        }
         val unitRecords = sourceCatalog.optJSONArray("units")
         fun renderTrainingItems() {
             trainingItems.removeAllViews()
             val currentSnapshot = org.json.JSONObject(gameSession.snapshotJson())
+            val population = currentSnapshot.optJSONObject("population")
+            val populationUsed = population?.optLong("used", 0L) ?: 0L
+            val populationCapacity = population?.optLong("estimated_capacity", 0L) ?: 0L
+            val availablePopulation = (populationCapacity - populationUsed).coerceAtLeast(0L)
             val availableTrainingIds = HashSet<Long>()
             currentSnapshot.optJSONArray("available_training_units")?.let { available ->
                 for (index in 0 until available.length()) {
@@ -351,16 +361,27 @@ class MainActivity : Activity() {
                             || record.optString("name").contains(unitSearchQuery, ignoreCase = true))
                 }.sortedBy { record -> record.optString("name") }
             }
+            trainingSummary.text =
+                "وحدات متاحة من المباني: " + availableUnits.size +
+                    "  •  السكان: " + populationUsed + "/" + populationCapacity +
+                    "  •  السعة المتبقية: " + availablePopulation
             availableUnits.forEach { record ->
                 val definitionId = record.optLong("id", -1L)
                 val label = record.optString("name", "وحدة $definitionId")
                 val spriteKey = record.optString("sprite_key")
                     .removePrefix("sprites/")
                     .removeSuffix(".swf")
-                val details = "ضرر ${record.optInt("damage")} • مدى ${record.optInt("attack_range")} • سكان ${record.optInt("population")}\nتكلفة: ${formatResourceCost(record.optJSONObject("cost"))}"
+                val requiredPopulation = record.optLong("population", 0L)
+                val details = "ضرر ${record.optInt("damage")} • مدى ${record.optInt("attack_range")} • سكان ${requiredPopulation}\nتكلفة: ${formatResourceCost(record.optJSONObject("cost"))} • المتاح: ${availablePopulation}"
                 trainingItems.addView(
                     paletteButton(label, "button_popupRecruitment.png", spriteKey, details) {
-                        trainUnit(definitionId, label)
+                        if (requiredPopulation > availablePopulation) {
+                            status.text = "السعة السكانية غير كافية لهذه الوحدة؛ المتاح حالياً " +
+                                availablePopulation + " والمطلوب " + requiredPopulation
+                        } else {
+                            trainUnit(definitionId, label)
+                            renderTrainingItems()
+                        }
                     }
                 )
             }
@@ -400,6 +421,9 @@ class MainActivity : Activity() {
         val trainingPalette = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             visibility = View.GONE
+            addView(trainingSummary, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+            ))
             addView(trainingSearch, LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
             ))
