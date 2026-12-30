@@ -309,3 +309,16 @@ neutral owner-`0` scenario units remain command-driven. Target selection is stab
 instance ID, so the result does not depend on hash iteration order. This is a first combat-AI slice,
 not full opponent strategy: defensive-building fire, target priorities, retreat, unit-vs-unit combat,
 and campaign spawn scheduling remain open.
+
+### Full source build and training catalogues
+
+The Android host now requests a versioned source-catalogue payload separately from the frequently
+refreshed world snapshot. It contains all preserved building and unit definitions with the original
+names, sprite keys, level requirements, costs, and building-store/category/display-order metadata.
+The build palette is generated from the 166 original `in_store` building records and ordered by
+their source category, subcategory, and display order. The training palette is generated from the
+unit IDs exposed as trainable by currently placed, completed facilities, rather than a hard-coded
+short list. Player placement is also guarded in the native session: definitions not present in the
+original build store cannot be purchased through the player placement path; starter seeding remains
+a separate trusted path. The Android host can display source thumbnails where the curated thumbnail
+pack contains them, with text entries retained for definitions whose thumbnails are not yet packaged.
