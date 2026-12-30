@@ -284,6 +284,11 @@ class MainActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
+        val trainingItemsScroll = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(trainingItems)
+        }
+        var unitSearchQuery = ""
         val unitRecords = sourceCatalog.optJSONArray("units")
         fun renderTrainingItems() {
             trainingItems.removeAllViews()
@@ -300,6 +305,8 @@ class MainActivity : Activity() {
                     unitRecords.optJSONObject(index)
                 }.filter { record ->
                     availableTrainingIds.contains(record.optLong("id", -1L))
+                        && (unitSearchQuery.isBlank()
+                            || record.optString("name").contains(unitSearchQuery, ignoreCase = true))
                 }.sortedBy { record -> record.optString("name") }
             }
             availableUnits.forEach { record ->
@@ -324,10 +331,39 @@ class MainActivity : Activity() {
             }
         }
         renderTrainingItems()
-        val trainingPalette = HorizontalScrollView(this).apply {
-            isHorizontalScrollBarEnabled = false
+        val trainingSearch = EditText(this).apply {
+            hint = "ابحث عن وحدة متاحة للتدريب"
+            textSize = 11f
+            singleLine = true
+            setTextColor(0xFFE8F0F7.toInt())
+            setHintTextColor(0xFF9BAAB8.toInt())
+            setPadding(12, 4, 12, 4)
+            setBackgroundColor(0xAA0B1724.toInt())
+            addTextChangedListener(object : TextWatcher {
+                override fun beforeTextChanged(
+                    text: CharSequence?, start: Int, count: Int, after: Int
+                ) = Unit
+
+                override fun onTextChanged(
+                    text: CharSequence?, start: Int, before: Int, count: Int
+                ) {
+                    unitSearchQuery = text?.toString()?.trim().orEmpty()
+                    renderTrainingItems()
+                    trainingItemsScroll.scrollTo(0, 0)
+                }
+
+                override fun afterTextChanged(text: Editable?) = Unit
+            })
+        }
+        val trainingPalette = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
             visibility = View.GONE
-            addView(trainingItems)
+            addView(trainingSearch, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+            ))
+            addView(trainingItemsScroll, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+            ))
         }
 
         val buildingItems = LinearLayout(this).apply {
@@ -488,7 +524,7 @@ class MainActivity : Activity() {
             openPalette = if (openPalette == requested) 0 else requested
             if (openPalette == 1) {
                 renderTrainingItems()
-                trainingPalette.scrollTo(0, 0)
+                trainingItemsScroll.scrollTo(0, 0)
             }
             if (openPalette == 2) {
                 renderBuildingItems(activeBuildingCategory)
