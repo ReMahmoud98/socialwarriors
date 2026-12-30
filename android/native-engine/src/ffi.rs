@@ -176,6 +176,7 @@ fn session_error_code(error: SessionError) -> i32 {
         SessionError::Engine(crate::EngineError::CollectionCoolingDown { .. }) => -18,
         SessionError::Engine(crate::EngineError::InvalidTimestamp) => -19,
         SessionError::Engine(crate::EngineError::ExperienceOverflow) => -20,
+        SessionError::Engine(crate::EngineError::TimeOverflow) => -25,
         SessionError::Engine(crate::EngineError::BuildingUnderConstruction { .. }) => -24,
         SessionError::BuildingLevelLocked { .. } | SessionError::UnitLevelLocked { .. } => -22,
         SessionError::TrainingFacilityMissing(_) => -23,
