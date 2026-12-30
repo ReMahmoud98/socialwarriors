@@ -283,6 +283,34 @@ pub unsafe extern "C" fn sw_native_session_place_building(
     }
 }
 
+/// Place a catalogue building and record the placement timestamp for its first activation.
+///
+/// # Safety
+/// session and output_instance_id must be valid pointers.
+#[no_mangle]
+pub unsafe extern "C" fn sw_native_session_place_building_at(
+    session: *mut SWNativeSession,
+    definition_id: i64,
+    x: i32,
+    y: i32,
+    rotation_quadrants: u8,
+    placed_at_unix_seconds: u64,
+    output_instance_id: *mut u64,
+) -> i32 {
+    if session.is_null() || output_instance_id.is_null() { return -1; }
+    // SAFETY: pointer validity is part of this function's C ABI contract.
+    let session = unsafe { &mut *session };
+    match session.inner.place_building_at(
+        definition_id, GridPoint { x, y }, rotation_quadrants, placed_at_unix_seconds,
+    ) {
+        Ok(id) => {
+            unsafe { *output_instance_id = id; }
+            0
+        }
+        Err(error) => session_error_code(error),
+    }
+}
+
 /// Spawn a catalogue unit and charge its configured cost; writes its instance ID.
 ///
 /// # Safety
