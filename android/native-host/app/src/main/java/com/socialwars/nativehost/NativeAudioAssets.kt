@@ -160,7 +160,13 @@ internal class NativeAudioAssets(context: Context) : AutoCloseable {
             val file = copyVerifiedAsset(name)
             synchronized(this) {
                 musicPreparing = false
-                if (closed || !musicEnabled || requestedMusic != name || file == null) return@synchronized
+                if (closed || !musicEnabled) return@synchronized
+                if (requestedMusic != name) {
+                    // The user changed the music mode while the previous track was loading.
+                    prepareMusic(requestedMusic)
+                    return@synchronized
+                }
+                if (file == null) return@synchronized
                 runCatching {
                     mediaPlayer?.release()
                     mediaPlayer = MediaPlayer().apply {
