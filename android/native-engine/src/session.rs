@@ -1079,7 +1079,9 @@ fn advance_level_progression(
             let house = buildings.iter().find(|entry| entry["id"] == 1).unwrap();
             assert_eq!(house["in_store"], true);
             assert_eq!(house["category_id"], 1);
+            assert_eq!(house["category_name"], "Village");
             assert_eq!(house["subcategory_id"], 11);
+            assert_eq!(house["subcategory_name"], "Houses");
             assert_eq!(house["display_order"], 10);
             let command_center = buildings.iter()
                 .find(|entry| entry["id"] == 26).unwrap();
