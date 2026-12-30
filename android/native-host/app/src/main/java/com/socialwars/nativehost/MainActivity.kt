@@ -233,6 +233,38 @@ class MainActivity : Activity() {
             trainUnit(1008, "البازوكا")
         }, weightedParams())
 
+        val advancedUnits = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val unitOptions = listOf(
+            "جنرال" to 1017L,
+            "ناقل جنود" to 1010L,
+            "طائرة" to 1015L,
+            "ميك" to 1287L,
+            "سفينة" to 1019L,
+            "مروحية" to 1027L,
+            "جيب بازوكا" to 1006L
+        )
+        unitOptions.forEach { (label, definitionId) ->
+            advancedUnits.addView(
+                makeButton(label, "button_popupRecruitment.png") {
+                    trainUnit(definitionId, label)
+                },
+                LinearLayout.LayoutParams(
+                    (104 * resources.displayMetrics.density).toInt(),
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    marginStart = 3
+                    marginEnd = 3
+                }
+            )
+        }
+        val unitPalette = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(advancedUnits)
+        }
+
         val orders = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
@@ -306,6 +338,9 @@ class MainActivity : Activity() {
         }
 
         controls.addView(training, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        ))
+        controls.addView(unitPalette, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
         ))
         controls.addView(orders, LinearLayout.LayoutParams(
