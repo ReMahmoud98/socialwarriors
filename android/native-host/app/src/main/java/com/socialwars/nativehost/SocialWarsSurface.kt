@@ -18,10 +18,14 @@ internal class SocialWarsSurface(
     private var selectedBuildingDefinitionId: Long? = null
     var onCommandFeedback: ((String) -> Unit)? = null
     var onWorldStatus: ((String) -> Unit)? = null
+    var onCombatSound: ((String) -> Unit)? = null
 
     init {
         gameRenderer.onWorldStatus = { value ->
             post { onWorldStatus?.invoke(value) }
+        }
+        gameRenderer.onCombatSound = { value ->
+            post { onCombatSound?.invoke(value) }
         }
         setEGLContextClientVersion(2)
         preserveEGLContextOnPause = true
