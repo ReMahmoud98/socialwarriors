@@ -358,6 +358,10 @@ fn advance_level_progression(
                 session.place_building(1, GridPoint { x: 2, y: 2 }, 0),
                 Err(SessionError::Engine(EngineError::Occupied))
             ));
+            assert!(matches!(
+                session.spawn_unit(1007, GridPoint { x: 5, y: 5 }, 1),
+                Err(SessionError::Engine(EngineError::Occupied))
+            ));
             assert_eq!(session.world.experience, before_failure);
         }
 
