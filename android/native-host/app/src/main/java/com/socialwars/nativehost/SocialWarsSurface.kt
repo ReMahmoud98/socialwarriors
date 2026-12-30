@@ -84,6 +84,8 @@ internal class SocialWarsSurface(
     @Synchronized
     fun spawnUnit(definitionId: Long, x: Int, y: Int, owner: Int): Long {
         if (!gameSession.canTrainUnit(definitionId)) {
+            selectedBuildingDefinitionId = null
+            commandMode = CommandMode.NONE
             throw NativeGameCommandException(
                 "تدريب الوحدة",
                 "لا يمكن تدريب هذه الوحدة حالياً؛ افتحها بالمستوى المطلوب وابنِ مبناها التدريبي",
