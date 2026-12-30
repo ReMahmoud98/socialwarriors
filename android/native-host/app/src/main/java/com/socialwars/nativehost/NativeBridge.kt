@@ -33,6 +33,17 @@ internal object NativeBridge {
         nowUnixSeconds: Long
     ): Long
 
+    /** Assign a source-configured production shift to one worker and resource depot. */
+    external fun assignWorker(
+        handle: Long, workerId: Long, buildingId: Long, owner: Int,
+        optionIndex: Int, nowUnixSeconds: Long
+    ): Int
+
+    /** Returns [status, amount, resourceCode, buildingId, remainingSeconds]. */
+    external fun claimWorkerProduction(
+        handle: Long, workerId: Long, nowUnixSeconds: Long
+    ): LongArray?
+
     external fun orderMove(handle: Long, unitId: Long, x: Int, y: Int): Int
     external fun orderAttack(handle: Long, unitId: Long, targetBuildingId: Long): Int
     external fun collectBuilding(handle: Long, buildingId: Long, nowUnixSeconds: Long): LongArray?
