@@ -59,13 +59,13 @@ class BitReader:
 
 def read_rect(reader: BitReader) -> dict[str, int]:
     n = reader.read(5)
-    if n == 0 or n > 31:
+    if n > 31:
         raise ShapeError("invalid SWF RECT bit width")
     result = {
-        "xmin": reader.signed(n),
-        "xmax": reader.signed(n),
-        "ymin": reader.signed(n),
-        "ymax": reader.signed(n),
+        "xmin": reader.signed(n) if n else 0,
+        "xmax": reader.signed(n) if n else 0,
+        "ymin": reader.signed(n) if n else 0,
+        "ymax": reader.signed(n) if n else 0,
     }
     reader.align()
     if result["xmax"] < result["xmin"] or result["ymax"] < result["ymin"]:
