@@ -44,6 +44,12 @@ internal object NativeBridge {
         handle: Long, workerId: Long, nowUnixSeconds: Long
     ): LongArray?
 
+    /** Add an item from an authoritative in-game reward or quest result. */
+    external fun addInventoryItem(handle: Long, itemId: Long, quantity: Int): Int
+
+    /** Returns the target catalogue ID when the upgrade succeeds, or a negative status. */
+    external fun upgradeBuilding(handle: Long, instanceId: Long, nowUnixSeconds: Long): Long
+
     external fun orderMove(handle: Long, unitId: Long, x: Int, y: Int): Int
     external fun orderAttack(handle: Long, unitId: Long, targetBuildingId: Long): Int
     external fun collectBuilding(handle: Long, buildingId: Long, nowUnixSeconds: Long): LongArray?
