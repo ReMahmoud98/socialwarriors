@@ -106,7 +106,8 @@ metadata, training costs and XP, pathfinding, manual move orders, attack orders,
 checks, deterministic tick-based combat, and source-catalogue level progression and level-up rewards
 are implemented in Rust. A persistent session now connects the catalogue and world
 state to Android through JNI. Next add production, storage and training queues, construction timers/upgrades, research,
-authoritative engine-side unlock/ownership checks, target/AI rules, remaining reward systems,
+authoritative ownership checks and in-progress construction gating, target/AI rules,
+remaining reward systems,
 campaign progression, and later authoritative
 server support for online battles.
 
