@@ -543,9 +543,11 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         surface.onResume()
+        if (::audio.isInitialized) audio.resumeAfterForeground()
     }
 
     override fun onPause() {
+        if (::audio.isInitialized) audio.pauseForBackground()
         surface.onPause()
         // Persist the current Rust world whenever Android backgrounds the Activity.
         runCatching {
