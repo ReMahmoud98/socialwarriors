@@ -84,6 +84,11 @@ jobs:
             assets/sprites/10008_harbour.swf
             assets/sprites/0199_space_station.swf
             assets/sprites/0126_enemy_airport_m.swf
+            assets/sprites/0023_wall_1_m.swf
+            assets/sprites/0024_wall_2_m.swf
+            assets/sprites/0025_wall_3_m.swf
+            assets/sprites/0078_wall_4_m.swf
+            assets/sprites/0079_wall_5_m.swf
             assets/sprites/1046_flamethrower_m.swf
             assets/sprites/1050_medic_m.swf
             assets/sprites/1051_mechanic_m.swf
@@ -232,6 +237,11 @@ jobs:
             assets/thumbs/10008_harbour.jpg
             assets/thumbs/0199_space_station.jpg
             assets/thumbs/0126_enemy_airport_m.jpg
+            assets/thumbs/0023_wall_1_m.jpg
+            assets/thumbs/0024_wall_2_m.jpg
+            assets/thumbs/0025_wall_3_m.jpg
+            assets/thumbs/0078_wall_4_m.jpg
+            assets/thumbs/0079_wall_5_m.jpg
             assets/thumbs/1046_flamethrower_m.jpg
             assets/thumbs/1050_medic_m.jpg
             assets/thumbs/1051_mechanic_m.jpg
