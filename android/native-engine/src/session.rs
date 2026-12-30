@@ -890,6 +890,30 @@ fn advance_level_progression(
         }
 
         #[test]
+        fn upgrade_consumes_exact_source_inventory_and_preserves_instance_identity() {
+            let mut session = NativeSession::new(20, 20, rich_resources()).unwrap();
+            session.world.level = 11;
+            let building_id = session.seed_building(
+                2, GridPoint { x: 2, y: 2 }, 0,
+            ).unwrap();
+            session.add_inventory_item(2, 1).unwrap();
+            session.add_inventory_item(17, 2).unwrap();
+
+            let target_id = session.upgrade_building_at(building_id, 1_700_000_000).unwrap();
+            assert_eq!(target_id, 6);
+            let upgraded = &session.world.buildings[&building_id];
+            assert_eq!(upgraded.definition_id, 6);
+            assert_eq!(upgraded.position, GridPoint { x: 2, y: 2 });
+            assert_eq!(upgraded.construction_complete_at, 1_700_001_800);
+            assert!(!session.world.inventory.contains_key(&2));
+            assert!(!session.world.inventory.contains_key(&17));
+
+            let save = session.save_json().unwrap();
+            let restored = NativeSession::from_save(&save).unwrap();
+            assert_eq!(restored.world.buildings[&building_id].definition_id, 6);
+        }
+
+        #[test]
         fn worker_shift_persists_until_claim_and_credits_the_depot_resource() {
             let mut session = NativeSession::new(12, 12, rich_resources()).unwrap();
             let factory_id = session.seed_building(
