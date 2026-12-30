@@ -20,6 +20,7 @@ internal data class NativeResources(
 internal data class NativeCollectionResult(
     val amount: Long,
     val resource: String,
+    val experience: Long,
     val remaining: Long?
 )
 
@@ -77,9 +78,18 @@ internal class NativeGameSession private constructor(initialHandle: Long) : Auto
 
     @Synchronized
     fun collectBuilding(buildingId: Long): NativeCollectionResult {
-        val values = NativeBridge.collectBuilding(checkedHandle(), buildingId)
-            ?: throw IllegalStateException("Native collection result is unavailable")
-        require(values.size == 4) { "Native collection result has an invalid shape" }
+        val nowUnixSeconds = System.currentTimeMillis() / 1_000L
+        val values = NativeBridge.collectBuilding(
+            checkedHandle(), buildingId, nowUnixSeconds
+        ) ?: throw IllegalStateException("Native collection result is unavailable")
+        require(values.size == 6) { "Native collection result has an invalid shape" }
+        if (values[0].toInt() == -18) {
+            throw NativeGameCommandException(
+                "collect resources",
+                "المبنى غير جاهز؛ متبقي ${values[5]} ثانية",
+                -18
+            )
+        }
         checkStatus(values[0].toInt(), "collect resources")
         val resource = when (values[2].toInt()) {
             1 -> "ذهب"
@@ -92,6 +102,7 @@ internal class NativeGameSession private constructor(initialHandle: Long) : Auto
         return NativeCollectionResult(
             amount = values[1],
             resource = resource,
+            experience = values[4],
             remaining = values[3].takeIf { it >= 0L }
         )
     }
@@ -146,6 +157,8 @@ internal class NativeGameSession private constructor(initialHandle: Long) : Auto
             -15 -> "resource balance would overflow"
             -16 -> "building definition does not match the instance"
             -17 -> "collection counter overflow"
+            -19 -> "invalid collection timestamp"
+            -20 -> "experience overflow"
             else -> "native engine error ($status)"
         }
         throw NativeGameCommandException(operation, reason, status)
