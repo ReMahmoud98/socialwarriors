@@ -128,7 +128,7 @@ pub struct BuildingInstance {
     pub level: u16,
     #[serde(default)]
     pub collections_used: u32,
-    /// Unix timestamp of the latest successful collection; zero means never collected.
+    /// Unix timestamp of placement or latest successful collection; zero marks a legacy instance.
     #[serde(default)]
     pub last_collected_at: u64,
 }
