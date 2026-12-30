@@ -937,6 +937,24 @@ fn advance_level_progression(
         }
 
         #[test]
+        fn inventory_grants_and_consumption_are_checked_and_remove_empty_stacks() {
+            let mut session = NativeSession::new(8, 8, rich_resources()).unwrap();
+            session.add_inventory_item(17, 2).unwrap();
+            session.remove_inventory_item(17, 1).unwrap();
+            assert_eq!(session.world.inventory.get(&17), Some(&1));
+            session.remove_inventory_item(17, 1).unwrap();
+            assert!(!session.world.inventory.contains_key(&17));
+            assert!(matches!(
+                session.remove_inventory_item(17, 1),
+                Err(SessionError::Engine(EngineError::InventoryItemMissing))
+            ));
+            assert!(matches!(
+                session.add_inventory_item(17, 0),
+                Err(SessionError::Engine(EngineError::InvalidInventoryItem))
+            ));
+        }
+
+        #[test]
         fn snapshot_reports_inventory_and_upgrade_readiness_separately() {
             let mut session = NativeSession::new(20, 20, rich_resources()).unwrap();
             session.world.level = 11;
