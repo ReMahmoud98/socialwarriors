@@ -13,10 +13,11 @@ internal class SocialWarsSurface(
     private var gameSession: NativeGameSession = initialSession
     private val gameRenderer = SocialWarsRenderer(context, initialSession)
 
-    private enum class CommandMode { NONE, MOVE, ATTACK, PLACE_BUILDING, COLLECT, WORKER_ASSIGN, UPGRADE_BUILDING }
+    private enum class CommandMode { NONE, MOVE, ATTACK, PLACE_BUILDING, COLLECT, WORKER_ASSIGN, UPGRADE_BUILDING, MOVE_BUILDING }
     private var commandMode = CommandMode.NONE
     private var selectedUnitId: Long? = null
     private var selectedBuildingDefinitionId: Long? = null
+    private var selectedBuildingInstanceId: Long? = null
     private var selectedWorkerProductionOption: Int? = null
     var onCommandFeedback: ((String) -> Unit)? = null
     var onWorldStatus: ((String) -> Unit)? = null
@@ -50,6 +51,7 @@ internal class SocialWarsSurface(
     fun setMoveMode(unitId: Long) {
         selectedUnitId = unitId
         selectedBuildingDefinitionId = null
+        selectedBuildingInstanceId = null
         selectedWorkerProductionOption = null
         commandMode = CommandMode.MOVE
         queueEvent { gameRenderer.setSelectedUnit(unitId) }
@@ -98,6 +100,14 @@ internal class SocialWarsSurface(
         selectedWorkerProductionOption = null
         commandMode = CommandMode.COLLECT
         onCommandFeedback?.invoke("اضغط على مبنى منتج لتحصيل موارده")
+    }
+
+    fun setBuildingMoveMode() {
+        selectedBuildingDefinitionId = null
+        selectedBuildingInstanceId = null
+        selectedWorkerProductionOption = null
+        commandMode = CommandMode.MOVE_BUILDING
+        onCommandFeedback?.invoke("اضغط على المبنى المراد نقله، ثم اختر موقعه الجديد")
     }
 
     fun setPlaceBuildingMode(definitionId: Long): Boolean {
@@ -270,6 +280,30 @@ internal class SocialWarsSurface(
         }
         if ((mode == CommandMode.MOVE || mode == CommandMode.ATTACK) && unitId == null) return
         if (mode == CommandMode.PLACE_BUILDING && buildingId == null) return
+        if (mode == CommandMode.MOVE_BUILDING) {
+            val sourceBuildingId = selectedBuildingInstanceId
+            if (sourceBuildingId == null) {
+                queueEvent {
+                    val selected = gameRenderer.buildingInstanceAt(x, y)
+                    post {
+                        selectedBuildingInstanceId = selected
+                        onCommandFeedback?.invoke(
+                            if (selected == null) "لم يتم تحديد مبنى؛ اضغط على مبنى واضح أولاً"
+                            else "تم تحديد المبنى #$selected؛ اضغط على موقعه الجديد"
+                        )
+                    }
+                }
+            } else {
+                commandMode = CommandMode.NONE
+                selectedBuildingInstanceId = null
+                queueEvent {
+                    val result = gameRenderer.moveBuildingTo(x, y, sourceBuildingId)
+                    post { onCommandFeedback?.invoke(result) }
+                }
+            }
+            return
+        }
+
         if (mode == CommandMode.UPGRADE_BUILDING) {
             commandMode = CommandMode.NONE
             queueEvent {
@@ -292,6 +326,7 @@ internal class SocialWarsSurface(
                 CommandMode.WORKER_ASSIGN -> gameRenderer.assignWorkerAt(
                     x, y, unitId!!, productionOptionIndex!!, 1
                 )
+                CommandMode.MOVE_BUILDING -> ""
                 CommandMode.NONE -> ""
             }
             post { onCommandFeedback?.invoke(result) }
