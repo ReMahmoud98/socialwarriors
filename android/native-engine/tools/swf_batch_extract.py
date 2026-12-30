@@ -18,6 +18,7 @@ from pathlib import Path, PurePosixPath
 from typing import Any
 
 from swf_extract_bitmaps import ExtractError, extract_bytes
+from swf_extract_shapes import ShapeError, extract_shapes
 from swf_timeline import TimelineError, extract_timeline
 
 MAX_SOURCE_BYTES = 128 * 1024 * 1024
@@ -88,6 +89,13 @@ def extract_batch(source_root: Path, output_root: Path, max_files: int,
             raw = source.read_bytes()
             bitmap_manifest = extract_bytes(raw, staging / "bitmaps", relative)
             timeline = extract_timeline(raw, relative)
+            shapes = extract_shapes(raw, relative)
+            shapes_dir = staging / "shapes"
+            shapes_dir.mkdir(parents=True, exist_ok=True)
+            (shapes_dir / "manifest.json").write_text(
+                json.dumps(shapes, indent=2, ensure_ascii=False) + "\\n",
+                encoding="utf-8",
+            )
             timeline_dir = staging / "timeline"
             timeline_dir.mkdir(parents=True, exist_ok=True)
             timeline_path = timeline_dir / "manifest.json"
@@ -108,13 +116,17 @@ def extract_batch(source_root: Path, output_root: Path, max_files: int,
                 "namespace": key, "status": "extracted",
                 "bitmap_manifest": f"{key}/bitmaps/manifest.json",
                 "timeline_manifest": f"{key}/timeline/manifest.json",
+                "shape_manifest": f"{key}/shapes/manifest.json",
                 "source_sha256": hashlib.sha256(raw).hexdigest(),
                 "bitmap_count": bitmap_manifest["bitmap_count"],
                 "sprite_count": timeline["sprite_count"],
+                "shape_count": shapes["shape_count"],
+                "shape_unsupported_count": shapes["unsupported_count"],
+                "shape_edge_count": shapes["edge_count"],
                 "root_frame_count": timeline["root_timeline"]["frame_count"],
                 "output_bytes": produced,
             })
-        except (OSError, ExtractError, TimelineError, ValueError) as exc:
+        except (OSError, ExtractError, ShapeError, TimelineError, ValueError) as exc:
             records.append({"source": relative, "namespace": key, "status": "error",
                             "reason": str(exc)[:500]})
         finally:
@@ -128,6 +140,9 @@ def extract_batch(source_root: Path, output_root: Path, max_files: int,
         "extracted_count": sum(item["status"] == "extracted" for item in records),
         "bitmap_count": sum(item.get("bitmap_count", 0) for item in records),
         "sprite_count": sum(item.get("sprite_count", 0) for item in records),
+        "shape_count": sum(item.get("shape_count", 0) for item in records),
+        "shape_edge_count": sum(item.get("shape_edge_count", 0) for item in records),
+        "shape_unsupported_count": sum(item.get("shape_unsupported_count", 0) for item in records),
         "output_bytes": used,
         "output_limit_bytes": output_limit,
         "sources": records,
