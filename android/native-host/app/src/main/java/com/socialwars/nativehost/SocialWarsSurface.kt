@@ -45,6 +45,7 @@ internal class SocialWarsSurface(
     fun setMoveMode(unitId: Long) {
         selectedUnitId = unitId
         selectedBuildingDefinitionId = null
+        selectedWorkerProductionOption = null
         commandMode = CommandMode.MOVE
         queueEvent { gameRenderer.setSelectedUnit(unitId) }
         onCommandFeedback?.invoke("اضغط على الخلية المطلوبة لتحريك الوحدة")
@@ -53,6 +54,7 @@ internal class SocialWarsSurface(
     fun setAttackMode(unitId: Long) {
         selectedUnitId = unitId
         selectedBuildingDefinitionId = null
+        selectedWorkerProductionOption = null
         commandMode = CommandMode.ATTACK
         queueEvent { gameRenderer.setSelectedUnit(unitId) }
         onCommandFeedback?.invoke("اضغط بالقرب من المبنى المراد مهاجمته")
@@ -88,11 +90,13 @@ internal class SocialWarsSurface(
 
     fun setCollectMode() {
         selectedBuildingDefinitionId = null
+        selectedWorkerProductionOption = null
         commandMode = CommandMode.COLLECT
         onCommandFeedback?.invoke("اضغط على مبنى منتج لتحصيل موارده")
     }
 
     fun setPlaceBuildingMode(definitionId: Long): Boolean {
+        selectedWorkerProductionOption = null
         if (!gameSession.canBuildBuilding(definitionId)) {
             selectedBuildingDefinitionId = null
             commandMode = CommandMode.NONE
@@ -107,6 +111,8 @@ internal class SocialWarsSurface(
 
     fun cancelCommandMode() {
         commandMode = CommandMode.NONE
+        selectedBuildingDefinitionId = null
+        selectedWorkerProductionOption = null
         onCommandFeedback?.invoke("تم إلغاء الأمر")
     }
 
