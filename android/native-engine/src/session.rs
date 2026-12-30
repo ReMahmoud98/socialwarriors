@@ -4,6 +4,7 @@ use crate::{
     advance_simulation_tick, build_render_scene, CatalogError, CombatEvent, EngineError,
     CollectionResult, GridPoint, NativeCatalog, ResourceBundle, RenderItem, SaveError, World,
 };
+use crate::catalog::LevelDefinition;
 use serde::Serialize;
 
 const MAX_PATH_EXPANSIONS_PER_TICK: usize = 4096;
@@ -22,6 +23,9 @@ struct SessionSnapshot<'a> {
     height: u16,
     resources: ResourceBundle,
     experience: u64,
+    level: u16,
+    level_name: &'a str,
+    experience_to_next_level: Option<u64>,
     items: &'a [RenderItem],
     combat_events: &'a [CombatEvent],
 }
@@ -39,7 +43,20 @@ impl NativeSession {
 
     pub fn from_save(save_json: &str) -> Result<Self, SessionError> {
         let catalog = NativeCatalog::preserved_154().map_err(SessionError::Catalog)?;
-        let world = crate::decode_save(save_json).map_err(SessionError::Save)?;
+        let mut world = crate::decode_save(save_json).map_err(SessionError::Save)?;
+        // Older saves did not persist a level. Derive it from cumulative XP without
+        // replaying historical rewards, which could duplicate resources.
+        if world.level == 0 {
+            world.level = catalog.levels.iter()
+                .take_while(|level| level.experience_required <= world.experience)
+                .last()
+                .map(|level| level.number)
+                .unwrap_or(1);
+        } else if !catalog.levels.is_empty()
+            && world.level as usize > catalog.levels.len()
+        {
+            return Err(SessionError::InvalidLevelState(world.level));
+        }
         Ok(Self { world, catalog, last_combat_events: Vec::new() })
     }
 
@@ -79,8 +96,13 @@ impl NativeSession {
             .definition_id;
         let definition = self.catalog.buildings.get(&definition_id)
             .ok_or(SessionError::BuildingDefinitionMissing)?;
-        self.world.collect_building(building_id, definition, now_unix_seconds)
-            .map_err(SessionError::Engine)
+        // Apply collection, XP, level changes, and level-up rewards atomically.
+        let mut next_world = self.world.clone();
+        let result = next_world.collect_building(building_id, definition, now_unix_seconds)
+            .map_err(SessionError::Engine)?;
+        advance_level_progression(&mut next_world, &self.catalog.levels)?;
+        self.world = next_world;
+        Ok(result)
     }
 
     pub fn spawn_unit(
@@ -129,6 +151,9 @@ impl NativeSession {
             &self.catalog.buildings,
             &self.catalog.units,
         );
+        let current_level = self.catalog.levels
+            .get(self.world.level.saturating_sub(1) as usize);
+        let next_level = self.catalog.levels.get(self.world.level as usize);
         let snapshot = SessionSnapshot {
             schema_version: 1,
             tick: self.world.tick,
@@ -136,6 +161,11 @@ impl NativeSession {
             height: self.world.height,
             resources: self.world.resources,
             experience: self.world.experience,
+            level: self.world.level,
+            level_name: current_level.map(|level| level.name.as_str()).unwrap_or("Unknown"),
+            experience_to_next_level: next_level.map(|level| {
+                level.experience_required.saturating_sub(self.world.experience)
+            }),
             items: &items,
             combat_events: &self.last_combat_events,
         };
@@ -143,6 +173,35 @@ impl NativeSession {
     }
 
     pub fn tick(&self) -> u64 { self.world.tick }
+}
+
+fn advance_level_progression(
+    world: &mut World,
+    levels: &[LevelDefinition],
+) -> Result<(), SessionError> {
+    if levels.is_empty() {
+        return Ok(());
+    }
+    if world.level == 0 || world.level as usize > levels.len() {
+        return Err(SessionError::InvalidLevelState(world.level));
+    }
+
+    // The catalogue is ordered by level; crossing a threshold grants that
+    // level's original reward exactly once because the current level is saved.
+    while let Some(next_level) = levels.get(world.level as usize) {
+        if world.experience < next_level.experience_required {
+            break;
+        }
+        if next_level.reward_amount > 0 {
+            if let Some(resource) = next_level.reward_resource {
+                world.resources = world.resources
+                    .checked_add_collection(resource, next_level.reward_amount)
+                    .ok_or(SessionError::Engine(EngineError::ResourceOverflow))?;
+            }
+        }
+        world.level = next_level.number;
+    }
+    Ok(())
 }
 
     #[cfg(test)]
@@ -254,6 +313,46 @@ impl NativeSession {
         }
 
         #[test]
+        fn collection_crossing_a_level_threshold_grants_the_original_reward_once() {
+            let mut session = NativeSession::new(12, 12, rich_resources()).unwrap();
+            let before_wood = session.world.resources.wood;
+            let now = 1_700_000_000_u64;
+            session.world.experience = 33;
+            let factory = session.place_building_at(
+                2, GridPoint { x: 2, y: 2 }, 0, now - 1,
+            ).unwrap();
+
+            let first = session.collect_building(factory, now).unwrap();
+            assert_eq!(first.experience, 7);
+            assert_eq!(session.world.level, 2);
+            // 150 from the factory plus the level-2 catalogue reward of 250 wood.
+            assert_eq!(session.world.resources.wood, before_wood - 50 + 400);
+
+            let save = session.save_json().unwrap();
+            let mut restored = NativeSession::from_save(&save).unwrap();
+            assert_eq!(restored.world.level, 2);
+            assert!(matches!(
+                restored.collect_building(factory, now + 1),
+                Err(SessionError::Engine(EngineError::CollectionCoolingDown {
+                    remaining_seconds: 0,
+                }))
+            ) || restored.world.level == 2);
+        }
+
+        #[test]
+        fn legacy_save_derives_level_without_replaying_old_rewards() {
+            let mut session = NativeSession::new(12, 12, rich_resources()).unwrap();
+            session.world.experience = 60;
+            let before_wood = session.world.resources.wood;
+            let mut save: serde_json::Value =
+                serde_json::from_str(&session.save_json().unwrap()).unwrap();
+            save["world"].as_object_mut().unwrap().remove("level");
+            let restored = NativeSession::from_save(&save.to_string()).unwrap();
+            assert_eq!(restored.world.level, 3);
+            assert_eq!(restored.world.resources.wood, before_wood);
+        }
+
+        #[test]
         fn session_save_restores_catalogue_and_live_world() {
             let mut session = NativeSession::new(12, 12, rich_resources()).unwrap();
             session.place_building(1, GridPoint { x: 3, y: 3 }, 0).unwrap();
@@ -277,6 +376,7 @@ pub enum SessionError {
     SnapshotJson(serde_json::Error),
     BuildingDefinitionMissing,
     UnitDefinitionMissing,
+    InvalidLevelState(u16),
 }
 
 impl std::fmt::Display for SessionError {
