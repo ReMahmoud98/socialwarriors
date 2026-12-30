@@ -279,3 +279,8 @@ actionable upgrades. The native C ABI/JNI/Kotlin layers expose both upgrade and 
 grant operations. This is not yet a complete inventory/reward system: quests, collections, store
 rewards and mission rewards still need to authoritatively create items in the native inventory.
 No runtime tests or Android device validation were performed for this milestone.
+
+Inventory now has paired checked grant/consume session APIs, with empty stacks removed and
+overflow/underflow rejected. Both operations cross C ABI, JNI and Kotlin wrappers for later
+mission, reward, and store integration. Building-upgrade readiness is exposed independently for
+level unlock, resource affordability, required-item ownership, and active worker assignment.
