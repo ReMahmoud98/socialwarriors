@@ -790,6 +790,27 @@ mod tests {
     }
 
     #[test]
+    fn construction_time_overflow_does_not_mutate_world_or_spend_resources() {
+        let mut world = World::new(8, 8, ResourceBundle {
+            wood: 100, ..Default::default()
+        }).unwrap();
+        let mut factory = building(2, 2, 2, ResourceBundle {
+            wood: 25, ..Default::default()
+        });
+        factory.build_time_seconds = 5;
+
+        assert_eq!(
+            world.place_building_at(
+                &factory, GridPoint { x: 1, y: 1 }, 0, u64::MAX - 2,
+            ),
+            Err(EngineError::TimeOverflow)
+        );
+        assert!(world.buildings.is_empty());
+        assert_eq!(world.resources.wood, 100);
+        assert_eq!(world.next_instance_id, 1);
+    }
+
+    #[test]
     fn rotated_footprint_is_used_for_collision() {
         let mut world = World::new(10, 10, ResourceBundle::default()).unwrap();
         let long = building(1, 2, 4, ResourceBundle::default());
