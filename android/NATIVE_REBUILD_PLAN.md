@@ -267,6 +267,10 @@ claiming exact parity. The source silo-capacity formula is still not sufficientl
 resource-cap enforcement remains open; no guessed silo formula has been shipped. Automated device
 validation, construction/production rendering polish, and broader economy parity remain pending.
 
+### SWF morph-shape visibility milestone
+
+The SWF shape extractor now recognizes DefineMorphShape and DefineMorphShape2 tag records and reports them explicitly in the unsupported-record manifest, including character ID and nesting depth. Previously these records were skipped entirely by the shape pass, making the remaining morph gap less visible to asset audits. This is diagnostic coverage only; paired start/end geometry decoding, interpolation, and GLES2 rendering remain open.
+
 ### Worker schedule import consistency guard
 
 The production catalogue parser now also rejects duplicate shift durations. This avoids ambiguous UI selection and save-state schedule matching if future source data contains repeated duration entries. The preserved four-entry schedule remains unchanged. No training duration was invented: all 308 source unit records currently carry a zero `training_time` value, so a timed training queue still needs authoritative timing semantics from the original runtime or a preserved server/client contract.
