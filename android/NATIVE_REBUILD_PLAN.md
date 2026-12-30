@@ -92,9 +92,14 @@ training; collecting from an unfinished building and training from an unfinished
 rejected. The GLES2 scene draws an individual progress bar for each unfinished building and the HUD
 shows the active count and nearest completion time. Starter-village seed buildings and units use
 separate no-XP, instant setup paths, so populating the starting scene does not grant free player
-rewards. Production accumulation and storage limits, upgrade chains/timers, research, complete
-mission/campaign flow, richer AI, remaining morph/filter/font support, exact sprite registration/depth
-and target-device visual verification remain open. A first original MP3 sound pack is now wired to UI/build/train/combat actions, with
+rewards. Production accumulation and storage limits, executable upgrade transactions, inventory
+ownership/consumption and upgrade timers, research, complete mission/campaign flow, richer AI,
+remaining morph/filter/font support, exact sprite registration/depth and target-device visual
+verification remain open. Original `upgrades_to` links are imported and validated against the
+catalogue; each placed building exposes its next target, target level, resource cost, build duration
+and exact `inventory_ids` requirements in the native snapshot. The 56 source upgrade links are
+metadata only at this stage: no upgrade may bypass inventory checks, and runtime inventory ownership
+and consumption must be implemented before player execution is enabled. A first original MP3 sound pack is now wired to UI/build/train/combat actions, with
 optional background and battle music; full sound coverage and sound mixing remain open. Ruffle
 remains available as a fallback.
 
@@ -115,8 +120,9 @@ move orders, attack orders, footprint/range checks, deterministic tick-based com
 source-catalogue level progression and level-up rewards are implemented in Rust. Starter-village
 seeding retains a separate setup path so existing initial content is not blocked by player unlock
 rules. A persistent session connects the catalogue and world state to Android through JNI. Source-timed player construction and completion XP are now
-implemented; next add production and storage rules, training queues, upgrade chains and timers,
-inventory requirements, research, ownership checks, target/AI rules, remaining reward systems,
+implemented; next add production and storage rules, training queues, executable upgrade
+transactions and timers, inventory ownership/consumption, research, ownership checks, target/AI
+rules, remaining reward systems,
 campaign progression, and
 later authoritative server support for online battles.
 
@@ -131,7 +137,9 @@ scalable native screens. No game-engine framework is introduced.
 
 ### D. Persistence and compatibility
 Define versioned native save schemas. Import legacy profile/map/catalogue data without losing
-unknown values. Keep migration reversible where practical.
+unknown values. Keep migration reversible where practical. The level, collection, construction
+timestamps and completion flags are persisted with defaults for older saves. Inventory contents,
+upgrade transaction state and legacy inventory migration remain pending before executable upgrades.
 
 ### E. Android delivery
 The ARMv7/ARM64 native host compile workflow is in place; APK packaging is opt-in and remains
