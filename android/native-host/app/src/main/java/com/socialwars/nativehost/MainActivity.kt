@@ -1157,6 +1157,7 @@ class MainActivity : Activity() {
                 orientation = LinearLayout.VERTICAL
                 setPadding(0, dp(8), 0, dp(4))
             }
+            var statusDialog: AlertDialog? = null
             fun addSectionTitle(label: String) {
                 entries.addView(TextView(this).apply {
                     text = label
@@ -1196,6 +1197,14 @@ class MainActivity : Activity() {
                     setTextColor(if (ready) 0xFFA9D0B9.toInt() else 0xFFE3C7A8.toInt())
                     gravity = Gravity.END
                 })
+                if (ready) {
+                    card.isClickable = true
+                    card.isFocusable = true
+                    card.setOnClickListener {
+                        surface.setCollectMode()
+                        statusDialog?.dismiss()
+                    }
+                }
                 entries.addView(card, LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT
@@ -1295,12 +1304,13 @@ class MainActivity : Activity() {
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 (resources.displayMetrics.heightPixels * 0.5f).toInt().coerceAtLeast(dp(140))
             ))
-            AlertDialog.Builder(this)
+            statusDialog = AlertDialog.Builder(this)
                 .setTitle("متابعة المباني والإنتاج")
                 .setView(content)
                 .setPositiveButton("تحديث") { _, _ -> showBuildingStatusDialog() }
                 .setNegativeButton("إغلاق", null)
-                .show()
+                .create()
+            statusDialog?.show()
         } catch (error: Exception) {
             status.text = error.message ?: "تعذر تحميل متابعة المباني"
         }
