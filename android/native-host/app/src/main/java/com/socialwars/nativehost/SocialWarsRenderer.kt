@@ -890,7 +890,8 @@ internal class SocialWarsRenderer(
                 }
                 val population = root.optJSONObject("population")
                 val populationStatus = population?.let {
-                    " • السكان (تقديري): ${it.optLong("used")}/${it.optLong("estimated_capacity")}"
+                    " • السكان: ${it.optLong("used")}/${it.optLong("estimated_capacity")}" +
+                        " • متاح: ${it.optLong("estimated_available")}"
                 } ?: ""
                 val status = "ذهب ${resources.optLong("gold")}  •  نقد ${resources.optLong("cash")}  •  خشب ${resources.optLong("wood")}  •  نفط ${resources.optLong("oil")}  •  فولاذ ${resources.optLong("steel")}  •  خبرة ${root.optLong("experience")}$progression$constructionStatus$collectionStatus$workerStatus$workerJobStatus$inventoryStatus$upgradeStatus$populationStatus"
                 if (status != lastResourceStatus) {
