@@ -1,17 +1,18 @@
-# Curated runtime integration set. Paths are relative to assets/sprites.
+# Original Social Wars catalogue assets, ordered to prioritize common buildings/units.
+# Paths are relative to assets/sprites; each SWF keeps an independent character-ID namespace.
 0001_house_1_m.swf
 0026_command_center_1_m.swf
 0040_workshop_1_m.swf
-1002_Red_Tank_m.swf
-1007_soldier_1_m.swf
-1287_avenger_mech.swf
 0002_depot_wood_1_m.swf
 0003_depot_oil_1_m.swf
 0018_market_1_m.swf
 0022_tower_1_m.swf
 0028_hospital_1_m.swf
 1001_worker_m.swf
+1002_Red_Tank_m.swf
 1006_red_bazooka_jeep_m.swf
+1007_soldier_1_m.swf
 1008_bazooka_1_m.swf
 1010_apc_m.swf
 1015_aircraft_1_m.swf
+1287_avenger_mech.swf
