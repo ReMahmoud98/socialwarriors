@@ -61,6 +61,7 @@ pub struct NativeCatalog {
     pub buildings: BTreeMap<i64, BuildingDefinition>,
     pub units: BTreeMap<i64, UnitDefinition>,
     pub levels: Vec<LevelDefinition>,
+    pub goals: Vec<GoalDefinition>,
     pub inventory_items: BTreeMap<i64, InventoryItemDefinition>,
     pub building_categories: BTreeMap<u16, BuildingCategoryDefinition>,
     pub storage: StorageConfig,
@@ -111,6 +112,7 @@ impl NativeCatalog {
             .ok_or(CatalogError::MissingItems)?;
         let mut catalog = Self::default();
         catalog.levels = parse_levels(root.get("levels"))?;
+        catalog.goals = parse_goals(root.get("goals"))?;
         catalog.inventory_items = parse_inventory_items(root.get("inventory_items"))?;
         catalog.building_categories = parse_building_categories(root.get("categories"))?;
         catalog.storage = parse_storage_config(root.get("globals"))?;
@@ -399,6 +401,47 @@ fn parse_building_categories(
         }
     }
     Ok(categories)
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct GoalDefinition {
+    pub id: i64,
+    pub title: String,
+    pub hint: String,
+    pub description: String,
+    /// Preserved source numeric reward; its gameplay type is not defined here.
+    pub reward: i64,
+}
+
+fn parse_goals(value: Option<&Value>) -> Result<Vec<GoalDefinition>, CatalogError> {
+    let Some(value) = value else { return Ok(Vec::new()) };
+    let entries = value.as_array().ok_or_else(|| {
+        CatalogError::InvalidGoals("goals must be an array".to_owned())
+    })?;
+    let mut goals = Vec::with_capacity(entries.len());
+    let mut seen = std::collections::BTreeSet::new();
+    for (index, entry) in entries.iter().enumerate() {
+        let id = number(entry.get("id")).filter(|id| *id > 0)
+            .ok_or_else(|| CatalogError::InvalidGoals(format!("goal {index} has an invalid ID")))?;
+        if !seen.insert(id) {
+            return Err(CatalogError::InvalidGoals(format!("duplicate goal ID {id}")));
+        }
+        let title = entry.get("title").and_then(Value::as_str)
+            .filter(|value| !value.trim().is_empty())
+            .ok_or_else(|| CatalogError::InvalidGoals(format!("goal {id} has no title")))?
+            .to_owned();
+        let reward = number(entry.get("reward"))
+            .filter(|reward| *reward >= 0)
+            .ok_or_else(|| CatalogError::InvalidGoals(format!("goal {id} has an invalid reward")))?;
+        goals.push(GoalDefinition {
+            id,
+            title,
+            hint: entry.get("hint").and_then(Value::as_str).unwrap_or_default().to_owned(),
+            description: entry.get("description").and_then(Value::as_str).unwrap_or_default().to_owned(),
+            reward,
+        });
+    }
+    Ok(goals)
 }
 
 fn parse_inventory_items(
@@ -798,6 +841,7 @@ pub enum CatalogError {
     UnknownUpgradeTarget { building_id: i64, target_id: i64 },
     UnknownTrainingUnit { building_id: i64, unit_id: i64 },
     InvalidLevels(String),
+    InvalidGoals(String),
     DuplicateId { id: i64, kind: &'static str },
     NoUsableDefinitions,
 }
