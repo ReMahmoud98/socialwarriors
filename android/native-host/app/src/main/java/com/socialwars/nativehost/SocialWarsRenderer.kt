@@ -639,7 +639,21 @@ internal class SocialWarsRenderer(
                 } else {
                     " • المستوى $level ($levelName) • أقصى مستوى"
                 }
-                val status = "ذهب ${resources.optLong("gold")}  •  نقد ${resources.optLong("cash")}  •  خشب ${resources.optLong("wood")}  •  نفط ${resources.optLong("oil")}  •  فولاذ ${resources.optLong("steel")}  •  خبرة ${root.optLong("experience")}$progression"
+                val constructing = root.optJSONArray("constructing_buildings")
+                val constructionCount = constructing?.length() ?: 0
+                val nearestConstructionSeconds = if (constructionCount > 0) {
+                    (0 until constructionCount).mapNotNull { index ->
+                        constructing?.optJSONObject(index)?.optLong("remaining_seconds")
+                    }.minOrNull()
+                } else {
+                    null
+                }
+                val constructionStatus = if (constructionCount > 0) {
+                    " • قيد الإنشاء: $constructionCount • أقرب اكتمال: ${nearestConstructionSeconds ?: 0}ث"
+                } else {
+                    ""
+                }
+                val status = "ذهب ${resources.optLong("gold")}  •  نقد ${resources.optLong("cash")}  •  خشب ${resources.optLong("wood")}  •  نفط ${resources.optLong("oil")}  •  فولاذ ${resources.optLong("steel")}  •  خبرة ${root.optLong("experience")}$progression$constructionStatus"
                 if (status != lastResourceStatus) {
                     lastResourceStatus = status
                     onWorldStatus?.invoke(status)
