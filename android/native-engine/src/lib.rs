@@ -108,6 +108,8 @@ pub struct BuildingDefinition {
     pub max_health: u32,
     /// Original catalogue level required to place this building.
     pub min_level: u16,
+    /// Original construction duration, expressed in seconds.
+    pub build_time_seconds: u64,
     /// Experience granted when this building is successfully placed/completed.
     pub experience_reward: u64,
     /// Original catalogue unit IDs that this building is allowed to train.
@@ -137,6 +139,14 @@ pub struct BuildingInstance {
     /// Unix timestamp of placement or latest successful collection; zero marks a legacy instance.
     #[serde(default)]
     pub last_collected_at: u64,
+    /// Start and completion timestamps for a player-placed building under construction.
+    #[serde(default)]
+    pub construction_started_at: u64,
+    #[serde(default)]
+    pub construction_complete_at: u64,
+    /// XP is awarded once when the construction timer completes.
+    #[serde(default)]
+    pub construction_xp_pending: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -215,6 +225,11 @@ impl World {
             return Err(EngineError::InvalidTimestamp);
         }
         let building = self.buildings.get(&building_id).ok_or(EngineError::BuildingMissing)?;
+        if building.construction_complete_at > now_unix_seconds {
+            return Err(EngineError::BuildingUnderConstruction {
+                remaining_seconds: building.construction_complete_at - now_unix_seconds,
+            });
+        }
         if building.definition_id != definition.id {
             return Err(EngineError::BuildingDefinitionMismatch);
         }
@@ -272,6 +287,13 @@ impl World {
         let instance_id = self.place_building(definition, position, rotation_quadrants)?;
         let building = self.buildings.get_mut(&instance_id).ok_or(EngineError::BuildingMissing)?;
         building.last_collected_at = placed_at_unix_seconds;
+        if definition.build_time_seconds > 0 {
+            building.construction_started_at = placed_at_unix_seconds;
+            building.construction_complete_at = placed_at_unix_seconds
+                .checked_add(definition.build_time_seconds)
+                .ok_or(EngineError::TimeOverflow)?;
+            building.construction_xp_pending = true;
+        }
         Ok(instance_id)
     }
 
@@ -316,6 +338,8 @@ impl World {
             footprint_height: h,
             health: definition.max_health, level: 1,
             collections_used: 0, last_collected_at: 0,
+            construction_started_at: 0, construction_complete_at: 0,
+            construction_xp_pending: false,
         });
         Ok(id)
     }
@@ -704,6 +728,8 @@ pub enum EngineError {
     InvalidTimestamp,
     ResourceOverflow,
     ExperienceOverflow,
+    TimeOverflow,
+    BuildingUnderConstruction { remaining_seconds: u64 },
     CollectionCountOverflow,
     TargetMissing,
     UnitMissing,
@@ -730,7 +756,8 @@ mod tests {
     fn building(id: i64, width: u16, height: u16, cost: ResourceBundle) -> BuildingDefinition {
         BuildingDefinition {
             id, name: format!("building-{id}"), width, height, max_health: 100,
-            min_level: 1, experience_reward: 0, trains_unit_ids: Vec::new(), cost,
+            min_level: 1, build_time_seconds: 0, experience_reward: 0,
+            trains_unit_ids: Vec::new(), cost,
             sprite_key: format!("building/{id}"), collect_amount: 0,
             collect_resource: None, collect_experience: 0, activation_seconds: 0,
             max_collects: 0,
