@@ -98,22 +98,17 @@ impl NativeSession {
             .map_err(SessionError::Engine)
     }
 
+    /// Player-facing convenience API. All player placements use the original
+    /// source build timer and minimum-level gate.
     pub fn place_building(
         &mut self,
         definition_id: i64,
         position: GridPoint,
         rotation_quadrants: u8,
     ) -> Result<u64, SessionError> {
-        let definition = self.catalog.buildings.get(&definition_id)
-            .ok_or(SessionError::BuildingDefinitionMissing)?;
-        let mut next_world = self.world.clone();
-        let instance_id = next_world.place_building(definition, position, rotation_quadrants)
-            .map_err(SessionError::Engine)?;
-        grant_experience(
-            &mut next_world, definition.experience_reward, &self.catalog.levels,
-        )?;
-        self.world = next_world;
-        Ok(instance_id)
+        self.place_building_at(
+            definition_id, position, rotation_quadrants, current_unix_seconds(),
+        )
     }
 
     pub fn place_building_at(
@@ -176,22 +171,15 @@ impl NativeSession {
             .map_err(SessionError::Engine)
     }
 
+    /// Player-facing convenience API. Training is never an unrestricted spawn:
+    /// it requires an unlocked unit and a completed matching facility.
     pub fn spawn_unit(
         &mut self,
         definition_id: i64,
         position: GridPoint,
         owner: u8,
     ) -> Result<u64, SessionError> {
-        let definition = self.catalog.units.get(&definition_id)
-            .ok_or(SessionError::UnitDefinitionMissing)?;
-        let mut next_world = self.world.clone();
-        let instance_id = next_world.spawn_unit(definition, position, owner)
-            .map_err(SessionError::Engine)?;
-        grant_experience(
-            &mut next_world, definition.experience_reward, &self.catalog.levels,
-        )?;
-        self.world = next_world;
-        Ok(instance_id)
+        self.train_unit(definition_id, position, owner, current_unix_seconds())
     }
 
     /// Player-facing training path. Unlike the starter-village seed path, this
@@ -446,8 +434,8 @@ fn advance_level_progression(
         #[test]
         fn session_uses_preserved_catalogue_and_orders_real_units() {
             let mut session = NativeSession::new(12, 12, rich_resources()).unwrap();
-            let building_id = session.place_building(1, GridPoint { x: 2, y: 2 }, 0).unwrap();
-            let unit_id = session.spawn_unit(1002, GridPoint { x: 0, y: 0 }, 1).unwrap();
+            let building_id = session.seed_building(1, GridPoint { x: 2, y: 2 }, 0).unwrap();
+            let unit_id = session.seed_unit(1002, GridPoint { x: 0, y: 0 }, 1).unwrap();
             session.order_unit_move(unit_id, GridPoint { x: 8, y: 8 }).unwrap();
             session.advance_tick().unwrap();
             assert_eq!(session.tick(), 1);
@@ -554,7 +542,7 @@ fn advance_level_progression(
                 Err(SessionError::Engine(EngineError::CollectionLimitReached))
             ));
 
-            let house = session.place_building(1, GridPoint { x: 8, y: 2 }, 0).unwrap();
+            let house = session.seed_building(1, GridPoint { x: 8, y: 2 }, 0).unwrap();
             assert!(matches!(
                 session.collect_building(house, stoneage_placed_at + 26 * 21_600),
                 Err(SessionError::Engine(EngineError::NothingToCollect))
@@ -628,10 +616,10 @@ fn advance_level_progression(
         #[test]
         fn snapshot_exposes_only_units_supported_by_placed_training_buildings() {
             let mut session = NativeSession::new(12, 12, rich_resources()).unwrap();
-            session.place_building(26, GridPoint { x: 1, y: 1 }, 0).unwrap();
-            session.place_building(30, GridPoint { x: 6, y: 1 }, 0).unwrap();
+            session.seed_building(26, GridPoint { x: 1, y: 1 }, 0).unwrap();
+            session.seed_building(30, GridPoint { x: 6, y: 1 }, 0).unwrap();
             // This facility is present in the village but remains locked until level 18.
-            session.place_building(54, GridPoint { x: 1, y: 6 }, 0).unwrap();
+            session.seed_building(54, GridPoint { x: 1, y: 6 }, 0).unwrap();
 
             let snapshot: serde_json::Value =
                 serde_json::from_slice(&session.snapshot_json().unwrap()).unwrap();
@@ -663,22 +651,44 @@ fn advance_level_progression(
         #[test]
         fn placement_and_training_award_the_original_catalogue_experience() {
             let mut session = NativeSession::new(12, 12, rich_resources()).unwrap();
-            let house = session.place_building(1, GridPoint { x: 2, y: 2 }, 0).unwrap();
+            let now = current_unix_seconds() + 1_000;
+            let house = session.place_building_at(
+                1, GridPoint { x: 4, y: 4 }, 0, now,
+            ).unwrap();
             assert!(house > 0);
+            assert_eq!(session.world.experience, 0);
+            assert!(matches!(
+                session.collect_building(house, now + 1),
+                Err(SessionError::Engine(EngineError::BuildingUnderConstruction {
+                    remaining_seconds: 4,
+                }))
+            ));
+            // Completion awards the building XP once, even when the building
+            // itself has no collectable resource.
+            assert!(matches!(
+                session.collect_building(house, now + 5),
+                Err(SessionError::Engine(EngineError::NothingToCollect))
+            ));
             assert_eq!(session.world.experience, 3);
-            let soldier = session.spawn_unit(1007, GridPoint { x: 5, y: 5 }, 1).unwrap();
+
+            // Seed only the pre-existing training facility; training itself is
+            // player-facing and must use the guarded API.
+            session.seed_building(30, GridPoint { x: 1, y: 1 }, 0).unwrap();
+            let soldier = session.train_unit(
+                1007, GridPoint { x: 4, y: 4 }, 1, now + 6,
+            ).unwrap();
             assert!(soldier > 0);
             assert_eq!(session.world.experience, 6);
 
-            // XP is committed together with the action: a failed placement or
-            // training command must not grant experience.
+            // XP is committed together with the action: failed placement or
+            // training must not grant experience.
             let before_failure = session.world.experience;
             assert!(matches!(
-                session.place_building(1, GridPoint { x: 2, y: 2 }, 0),
+                session.place_building_at(1, GridPoint { x: 4, y: 4 }, 0, now + 7),
                 Err(SessionError::Engine(EngineError::Occupied))
             ));
             assert!(matches!(
-                session.spawn_unit(1007, GridPoint { x: 5, y: 5 }, 1),
+                session.train_unit(1007, GridPoint { x: 4, y: 4 }, 1, now + 7),
                 Err(SessionError::Engine(EngineError::Occupied))
             ));
             assert_eq!(session.world.experience, before_failure);
@@ -692,7 +702,7 @@ fn advance_level_progression(
                 Err(SessionError::TrainingFacilityMissing(1007))
             ));
 
-            session.place_building(30, GridPoint { x: 1, y: 1 }, 0).unwrap();
+            session.seed_building(30, GridPoint { x: 1, y: 1 }, 0).unwrap();
             let soldier = session.train_unit(
                 1007, GridPoint { x: 6, y: 6 }, 1, 1_700_000_001,
             ).unwrap();
@@ -762,8 +772,8 @@ fn advance_level_progression(
         #[test]
         fn session_save_restores_catalogue_and_live_world() {
             let mut session = NativeSession::new(12, 12, rich_resources()).unwrap();
-            session.place_building(1, GridPoint { x: 3, y: 3 }, 0).unwrap();
-            session.spawn_unit(1002, GridPoint { x: 0, y: 0 }, 1).unwrap();
+            session.seed_building(1, GridPoint { x: 3, y: 3 }, 0).unwrap();
+            session.seed_unit(1002, GridPoint { x: 0, y: 0 }, 1).unwrap();
             let save = session.save_json().unwrap();
 
             let restored = NativeSession::from_save(&save).unwrap();
