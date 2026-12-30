@@ -697,6 +697,17 @@ fn advance_level_progression(
             let started_at = 1_700_000_000_u64;
 
             session.assign_worker(worker_id, factory_id, 1, 0, started_at).unwrap();
+            let second_worker_id = session.seed_unit(
+                1001, GridPoint { x: 1, y: 0 }, 1,
+            ).unwrap();
+            assert!(matches!(
+                session.assign_worker(second_worker_id, factory_id, 1, 0, started_at),
+                Err(SessionError::Engine(EngineError::ProductionCapacityReached))
+            ));
+            assert!(matches!(
+                session.order_unit_move(worker_id, GridPoint { x: 3, y: 0 }),
+                Err(SessionError::Engine(EngineError::WorkerAlreadyAssigned))
+            ));
             assert!(matches!(
                 session.claim_worker_production(worker_id, started_at + 299),
                 Err(SessionError::Engine(EngineError::ProductionNotReady {
