@@ -133,6 +133,7 @@ class MainActivity : Activity() {
                 message.startsWith("تم وضع المبنى") -> audio.play("construcc.mp3")
                 message.startsWith("تم إصدار أمر الحركة") -> audio.play("100_enabled2.mp3")
                 message.startsWith("تم إصدار أمر الهجوم") -> audio.play("RobotShot1.mp3")
+                message.startsWith("تم تحصيل") -> audio.play("collect.mp3")
             }
         }
         surface.onWorldStatus = { message -> updateResourceHud(message) }
@@ -460,6 +461,10 @@ class MainActivity : Activity() {
                 togglePalette(0)
                 surface.setAttackMode(unitId)
             }
+        }, weightedParams())
+        commands.addView(makeButton("تحصيل") {
+            togglePalette(0)
+            surface.setCollectMode()
         }, weightedParams())
         commands.addView(makeButton("إلغاء") {
             togglePalette(0)
