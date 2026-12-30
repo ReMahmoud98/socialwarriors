@@ -1,6 +1,7 @@
 package com.socialwars.nativehost
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
@@ -9,6 +10,7 @@ import android.widget.ImageView
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.HorizontalScrollView
+import android.widget.ScrollView
 import android.widget.TextView
 import java.io.File
 
@@ -455,16 +457,22 @@ class MainActivity : Activity() {
             isHorizontalScrollBarEnabled = false
             visibility = View.GONE
         }
+        val economyPalette = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            visibility = View.GONE
+        }
         var openPalette = 0
         fun togglePalette(requested: Int) {
             openPalette = if (openPalette == requested) 0 else requested
             trainingPalette.visibility = if (openPalette == 1) View.VISIBLE else View.GONE
             buildingPalette.visibility = if (openPalette == 2) View.VISIBLE else View.GONE
             workerPalette.visibility = if (openPalette == 3) View.VISIBLE else View.GONE
+            economyPalette.visibility = if (openPalette == 4) View.VISIBLE else View.GONE
             status.text = when (openPalette) {
                 1 -> "اختر وحدة من صور Social Wars الأصلية"
                 2 -> "اختر مبنى أو مورداً من الكتالوج الأصلي"
                 3 -> "حدد عاملاً واختر مدة العمل أو استلم الإنتاج"
+                4 -> "المخزون والترقيات"
                 else -> "الخريطة جاهزة"
             }
         }
@@ -500,6 +508,20 @@ class MainActivity : Activity() {
         }, weightedParams())
         workerPalette.addView(workerItems)
 
+        val economyItems = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        economyItems.addView(makeButton("المخزون") {
+            togglePalette(0)
+            showInventoryDialog()
+        }, weightedParams())
+        economyItems.addView(makeButton("ترقيات") {
+            togglePalette(0)
+            showUpgradeDialog()
+        }, weightedParams())
+        economyPalette.addView(economyItems)
+
         val commands = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
@@ -512,6 +534,9 @@ class MainActivity : Activity() {
         }, weightedParams())
         commands.addView(makeButton("عمال") {
             togglePalette(3)
+        }, weightedParams())
+        commands.addView(makeButton("اقتصاد") {
+            togglePalette(4)
         }, weightedParams())
         commands.addView(makeButton("حركة") {
             val unitId = selectedUnitId
@@ -535,7 +560,7 @@ class MainActivity : Activity() {
         }, weightedParams())
         commands.addView(makeButton("ترقية") {
             togglePalette(0)
-            surface.setUpgradeMode()
+            showUpgradeDialog()
         }, weightedParams())
         commands.addView(makeButton("إلغاء") {
             togglePalette(0)
@@ -557,7 +582,137 @@ class MainActivity : Activity() {
         controls.addView(workerPalette, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
         ))
+        controls.addView(economyPalette, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        ))
         return controls
+    }
+
+    private fun showInventoryDialog() {
+        try {
+            val snapshot = org.json.JSONObject(gameSession.snapshotJson())
+            val inventory = snapshot.optJSONObject("inventory")
+            val names = snapshot.optJSONObject("inventory_item_names")
+            val ids = ArrayList<Long>()
+            if (inventory != null) {
+                val keys = inventory.keys()
+                while (keys.hasNext()) keys.next().toLongOrNull()?.let(ids::add)
+            }
+            ids.sort()
+            val content = if (ids.isEmpty()) {
+                "لا توجد عناصر في المخزون حالياً."
+            } else {
+                ids.joinToString("\n\n") { itemId ->
+                    val key = itemId.toString()
+                    val name = names?.optString(key)?.takeIf { it.isNotBlank() }
+                        ?: "عنصر $itemId"
+                    "$name\nالكمية: ${inventory?.optInt(key, 0) ?: 0}  •  ID: $itemId"
+                }
+            }
+            val body = TextView(this).apply {
+                text = content
+                textSize = 15f
+                setTextColor(0xFFE8F0F7.toInt())
+                setPadding(18, 14, 18, 14)
+            }
+            val scroll = ScrollView(this).apply { addView(body) }
+            AlertDialog.Builder(this)
+                .setTitle("مخزون الإمبراطورية")
+                .setView(scroll)
+                .setPositiveButton("إغلاق", null)
+                .show()
+        } catch (error: Exception) {
+            status.text = error.message ?: "تعذر فتح المخزون"
+        }
+    }
+
+    private fun showUpgradeDialog() {
+        try {
+            val snapshot = org.json.JSONObject(gameSession.snapshotJson())
+            val options = snapshot.optJSONArray("upgrade_options")
+            if (options == null || options.length() == 0) {
+                AlertDialog.Builder(this)
+                    .setTitle("ترقيات المباني")
+                    .setMessage("لا توجد ترقيات متاحة للمباني المكتملة حالياً.")
+                    .setPositiveButton("إغلاق", null)
+                    .show()
+                return
+            }
+            val inventoryNames = snapshot.optJSONObject("inventory_item_names")
+            val labels = ArrayList<String>(options.length())
+            val ready = BooleanArray(options.length())
+            val sourceIds = LongArray(options.length())
+            val targetNames = ArrayList<String>(options.length())
+            for (index in 0 until options.length()) {
+                val option = options.getJSONObject(index)
+                val sourceId = option.optLong("source_instance_id")
+                val targetName = option.optString("target_name", "ترقية")
+                sourceIds[index] = sourceId
+                targetNames.add(targetName)
+                val unlocked = option.optBoolean("unlocked", false)
+                val affordable = option.optBoolean("can_afford", false)
+                val hasItems = option.optBoolean("has_required_inventory", false)
+                val workerBusy = option.optBoolean("worker_assigned_to_source", false)
+                val state = when {
+                    !unlocked -> "مستوى اللاعب غير كافٍ"
+                    !affordable -> "موارد غير كافية"
+                    !hasItems -> "عناصر المخزون ناقصة"
+                    workerBusy -> "عامل الإنتاج ما زال مرتبطاً بالمبنى"
+                    else -> "جاهز للترقية"
+                }
+                ready[index] = unlocked && affordable && hasItems && !workerBusy
+                val cost = option.optJSONObject("target_cost")
+                val costText = cost?.let {
+                    listOf(
+                        "ذهب" to it.optLong("gold"),
+                        "نقد" to it.optLong("cash"),
+                        "خشب" to it.optLong("wood"),
+                        "نفط" to it.optLong("oil"),
+                        "فولاذ" to it.optLong("steel")
+                    ).filter { pair -> pair.second > 0L }
+                        .joinToString("، ") { pair -> "${pair.first} ${pair.second}" }
+                }.orEmpty()
+                val required = option.optJSONObject("required_inventory_items")
+                val requiredText = if (required == null || required.length() == 0) {
+                    "لا توجد عناصر إضافية"
+                } else {
+                    val keys = required.keys()
+                    val entries = ArrayList<String>()
+                    while (keys.hasNext()) {
+                        val itemId = keys.next()
+                        val name = inventoryNames?.optString(itemId)?.takeIf { it.isNotBlank() }
+                            ?: "عنصر $itemId"
+                        entries.add("$name ×${required.optInt(itemId)}")
+                    }
+                    entries.joinToString("، ")
+                }
+                labels.add(
+                    "مبنى #$sourceId → $targetName\n" +
+                        "التكلفة: ${costText.ifBlank { "بدون موارد" }}\n" +
+                        "المتطلبات: $requiredText\n" +
+                        "الحالة: $state"
+                )
+            }
+            AlertDialog.Builder(this)
+                .setTitle("ترقيات المباني")
+                .setItems(labels.toTypedArray()) { _, index ->
+                    if (!ready[index]) {
+                        status.text = "لا يمكن تنفيذ هذه الترقية؛ راجع المستوى والموارد والعناصر والعامل."
+                    } else {
+                        try {
+                            val targetId = gameSession.upgradeBuilding(sourceIds[index])
+                            status.text = "بدأت ترقية المبنى إلى $targetId"
+                            audio.play("construcc.mp3")
+                        } catch (error: Exception) {
+                            status.text = error.message ?: "تعذر تنفيذ الترقية"
+                        }
+                    }
+                }
+                .setNegativeButton("إغلاق", null)
+                .show()
+        } catch (error: Exception) {
+            status.text = error.message ?: "تعذر تحميل ترقيات المباني"
+        }
     }
 
     private fun paletteButton(
