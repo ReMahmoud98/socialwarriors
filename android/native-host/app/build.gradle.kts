@@ -106,7 +106,7 @@ val extractSwfCatalog by tasks.registering(Exec::class) {
 
 
 /**
- * Packages a small, explicit set of original building/unit SWFs as namespaced native
+ * Packages the explicit source build-store and trainable-unit SWFs as namespaced native
  * runtime assets. The include list prevents accidental extraction of the full 862-file set.
  */
 val extractRuntimeSprites by tasks.registering(Exec::class) {
@@ -122,9 +122,9 @@ val extractRuntimeSprites by tasks.registering(Exec::class) {
         "--source", sourceDir.absolutePath,
         "--output", outputDir.absolutePath,
         "--include-list", includeList.absolutePath,
-        "--max-files", "69",
+        "--max-files", "265",
         "--max-source-bytes", (32 * 1024 * 1024).toString(),
-        "--max-output-bytes", (96 * 1024 * 1024).toString()
+        "--max-output-bytes", (160 * 1024 * 1024).toString()
     )
     inputs.files(extractor, bitmapExtractor, timelineExtractor, shapeExtractor)
     inputs.file(includeList)
