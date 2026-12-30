@@ -132,8 +132,33 @@ val extractRuntimeSprites by tasks.registering(Exec::class) {
     outputs.dir(outputDir)
 }
 
+
+/**
+ * Copies a small, explicit set of original Social Wars UI and campaign images.
+ * The generated pack remains separate from the original source tree.
+ */
+val packageOriginalUiAssets by tasks.registering(Exec::class) {
+    val packager = rootProject.file("../native-engine/tools/package_ui_assets.py")
+    val includeList = rootProject.file("../native-engine/runtime-ui-assets.txt")
+    val sourceDir = rootProject.file("../../assets/images/en")
+    val outputDir = layout.buildDirectory.dir("generated/socialwars-runtime-assets/socialwars/ui").get().asFile
+    commandLine(
+        "python3", packager.absolutePath,
+        "--source", sourceDir.absolutePath,
+        "--output", outputDir.absolutePath,
+        "--include-list", includeList.absolutePath
+    )
+    inputs.file(packager)
+    inputs.file(includeList)
+    inputs.dir(sourceDir)
+    outputs.dir(outputDir)
+}
+
 tasks.named("preBuild").configure {
-    dependsOn(buildRustNative, extractMechBitmaps, extractMechTimeline, extractRuntimeSprites)
+    dependsOn(
+        buildRustNative, extractMechBitmaps, extractMechTimeline,
+        extractRuntimeSprites, packageOriginalUiAssets
+    )
 }
 tasks.configureEach {
     if (name.startsWith("configureCMake")) dependsOn(buildRustNative)
