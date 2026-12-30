@@ -2,6 +2,7 @@
 //! Input must be the fully patched 1.5.4 catalogue produced by the preservation data pipeline.
 
 use crate::{BuildingDefinition, ResourceBundle, ResourceKind, UnitDefinition};
+use serde::Serialize;
 use serde_json::Value;
 use std::collections::BTreeMap;
 
@@ -11,6 +12,19 @@ pub struct StorageConfig {
     pub limit_per_level_silo: f64,
     /// Original resource-code to catalogue building-ID mapping.
     pub depot_limits: BTreeMap<String, Vec<i64>>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct ProductionOption {
+    /// Source-configured worker assignment duration.
+    pub duration_seconds: u64,
+    /// Multiplier in thousandths (250 = 0.25, 1000 = 1.0).
+    pub multiplier_milli: u32,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct ProductionConfig {
+    pub options: Vec<ProductionOption>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -30,6 +44,7 @@ pub struct NativeCatalog {
     pub units: BTreeMap<i64, UnitDefinition>,
     pub levels: Vec<LevelDefinition>,
     pub storage: StorageConfig,
+    pub production: ProductionConfig,
 }
 
 impl NativeCatalog {
@@ -71,6 +86,7 @@ impl NativeCatalog {
         let mut catalog = Self::default();
         catalog.levels = parse_levels(root.get("levels"))?;
         catalog.storage = parse_storage_config(root.get("globals"))?;
+        catalog.production = parse_production_config(root.get("globals"))?;
 
         for (index, item) in items.iter().enumerate() {
             let kind = item.get("type").and_then(Value::as_str).unwrap_or_default();
@@ -325,6 +341,61 @@ fn parse_storage_config(globals: Option<&Value>) -> Result<StorageConfig, Catalo
     })
 }
 
+fn parse_production_config(globals: Option<&Value>) -> Result<ProductionConfig, CatalogError> {
+    let Some(globals) = globals else { return Ok(ProductionConfig::default()) };
+    let durations = globals.get("COLLECT_MINUTES").and_then(Value::as_array);
+    let multipliers = globals.get("COLLECT_MULTIPLIER").and_then(Value::as_array);
+    match (durations, multipliers) {
+        (None, None) => return Ok(ProductionConfig::default()),
+        (Some(_), None) | (None, Some(_)) => {
+            return Err(CatalogError::InvalidProductionConfig(
+                "COLLECT_MINUTES and COLLECT_MULTIPLIER must be supplied together".to_owned()
+            ));
+        }
+        _ => {}
+    }
+    let durations = durations.expect("paired source duration array");
+    let multipliers = multipliers.expect("paired source multiplier array");
+    if durations.is_empty() || durations.len() != multipliers.len() {
+        return Err(CatalogError::InvalidProductionConfig(
+            "worker duration and multiplier arrays must have the same non-zero length".to_owned()
+        ));
+    }
+    let mut options = Vec::with_capacity(durations.len());
+    for (index, (minutes_value, multiplier_value)) in
+        durations.iter().zip(multipliers.iter()).enumerate()
+    {
+        let minutes = number(Some(minutes_value))
+            .and_then(|value| u64::try_from(value).ok())
+            .filter(|value| *value > 0)
+            .ok_or_else(|| CatalogError::InvalidProductionConfig(format!(
+                "COLLECT_MINUTES entry {index} must be a positive integer"
+            )))?;
+        let multiplier = multiplier_value.as_f64()
+            .or_else(|| multiplier_value.as_str()?.parse::<f64>().ok())
+            .filter(|value| value.is_finite() && *value > 0.0)
+            .ok_or_else(|| CatalogError::InvalidProductionConfig(format!(
+                "COLLECT_MULTIPLIER entry {index} must be a positive finite number"
+            )))?;
+        let scaled = (multiplier * 1_000.0).round();
+        if scaled > u32::MAX as f64 {
+            return Err(CatalogError::InvalidProductionConfig(format!(
+                "COLLECT_MULTIPLIER entry {index} is too large"
+            )));
+        }
+        let duration_seconds = minutes.checked_mul(60).ok_or_else(|| {
+            CatalogError::InvalidProductionConfig(format!(
+                "COLLECT_MINUTES entry {index} overflows seconds"
+            ))
+        })?;
+        options.push(ProductionOption {
+            duration_seconds,
+            multiplier_milli: scaled as u32,
+        });
+    }
+    Ok(ProductionConfig { options })
+}
+
 fn parse_upgrade_target(value: Option<&Value>, index: usize) -> Result<Option<i64>, CatalogError> {
     let Some(value) = value else { return Ok(None) };
     let Some(target_id) = number(Some(value)) else {
@@ -501,6 +572,7 @@ pub enum CatalogError {
     InvalidUpgrade { index: usize, reason: String },
     InvalidProperties { index: usize, reason: String },
     InvalidStorageConfig(String),
+    InvalidProductionConfig(String),
     UnknownUpgradeTarget { building_id: i64, target_id: i64 },
     UnknownTrainingUnit { building_id: i64, unit_id: i64 },
     InvalidLevels(String),
@@ -578,6 +650,15 @@ mod tests {
         let worker = catalog.units.get(&1001).unwrap();
         assert!(worker.is_worker);
         assert!(worker.is_harvester);
+        assert_eq!(catalog.production.options.len(), 4);
+        assert_eq!(
+            catalog.production.options.iter().map(|option| option.duration_seconds).collect::<Vec<_>>(),
+            vec![300, 3_600, 14_400, 28_800]
+        );
+        assert_eq!(
+            catalog.production.options.iter().map(|option| option.multiplier_milli).collect::<Vec<_>>(),
+            vec![250, 1_000, 2_000, 3_000]
+        );
         let soldier = catalog.units.get(&1007).unwrap();
         assert!(!soldier.is_worker);
         assert_eq!(soldier.experience_reward, 3);
