@@ -81,6 +81,7 @@ This is a domain/simulation layer, not yet a playable renderer or Android applic
 - [x] Native validation and sprite-ID/frame indexing for extracted animation timelines.
 - [x] Deterministic texture-atlas region layout planning for ES2-compatible pages.
 - [x] Initial SWF vector-shape extraction for DefineShape/2/3/4 and Android solid/gradient fill rasterization.
+- [x] Curated 30-source Social Wars runtime sprite package covering resource buildings, defences, factories, hangars, land/air/naval units and tree decorations.
 - [x] Bounded original UI image package with SHA-256 provenance and Android loader.
 - [ ] Complete asset inventory and SWF-to-native asset conversion pipeline (remaining: bitmap-filled vector rendering, morph shapes, JPEG table repair, full clip/filter semantics, fonts/audio and broader atlas packing).
 - [x] Initial Android OpenGL ES 2.0 board-preview renderer and pan/pinch camera input.
