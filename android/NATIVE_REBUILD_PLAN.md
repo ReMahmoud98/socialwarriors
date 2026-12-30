@@ -139,6 +139,8 @@ scalable native screens. No game-engine framework is introduced.
 
 The Android Activity is locked to landscape in the manifest. Mobile input now uses the platform touch-slop threshold to distinguish taps from drags, supports single-finger map panning, and combines two-finger panning with pinch zoom anchored beneath the pinch focus. The command strip is horizontally scrollable so each action keeps a usable minimum touch target on narrow phone screens. These interaction changes are source-reviewed only; physical-device ergonomics and visual parity still require device validation.
 
+The legacy Python command handler and offline compatibility core confirm that moving a map item changes only its coordinates while preserving its identity and stored state. The native path now exposes building relocation through Rust/C ABI/JNI/Android; it retains construction and collection timestamps, costs, worker assignments and instance IDs while rejecting off-map or occupied destinations. The phone UI uses a two-tap flow (select building, then destination). This is a source-matched local behavior, not a claim of complete legacy-server parity.
+
 ### D. Persistence and compatibility
 Define versioned native save schemas. Import legacy profile/map/catalogue data without losing
 unknown values. Keep migration reversible where practical. The level, collection, construction timestamps, completion flags, worker-production jobs, and
