@@ -74,6 +74,41 @@ struct PopulationSnapshot {
 }
 
 #[derive(Serialize)]
+struct BuildingCatalogEntry<'a> {
+    id: i64,
+    name: &'a str,
+    min_level: u16,
+    in_store: bool,
+    category_id: u16,
+    subcategory_id: u16,
+    display_order: i32,
+    width: u16,
+    height: u16,
+    cost: crate::ResourceBundle,
+    sprite_key: &'a str,
+}
+
+#[derive(Serialize)]
+struct UnitCatalogEntry<'a> {
+    id: i64,
+    name: &'a str,
+    min_level: u16,
+    population: u32,
+    damage: u32,
+    attack_range: u16,
+    move_per_tick: u16,
+    cost: crate::ResourceBundle,
+    sprite_key: &'a str,
+}
+
+#[derive(Serialize)]
+struct NativeCatalogSnapshot<'a> {
+    schema_version: u32,
+    buildings: Vec<BuildingCatalogEntry<'a>>,
+    units: Vec<UnitCatalogEntry<'a>>,
+}
+
+#[derive(Serialize)]
 struct StorageSnapshot<'a> {
     base_resource_limits: crate::ResourceBundle,
     limit_per_level_silo: f64,
@@ -837,7 +872,7 @@ impl NativeSession {
             population.estimated_capacity.saturating_sub(population.used);
 
         let snapshot = SessionSnapshot {
-            schema_version: 9,
+            schema_version: 10,
             tick: self.world.tick,
             width: self.world.width,
             height: self.world.height,
@@ -869,6 +904,42 @@ impl NativeSession {
             combat_events: &self.last_combat_events,
         };
         serde_json::to_vec(&snapshot).map_err(SessionError::SnapshotJson)
+    }
+
+    /// Return source catalogue definitions separately from the frequently refreshed world snapshot.
+    /// Android loads this once to populate the complete build/training palettes.
+    pub fn catalog_json(&self) -> Result<Vec<u8>, SessionError> {
+        let buildings = self.catalog.buildings.values()
+            .map(|definition| BuildingCatalogEntry {
+                id: definition.id,
+                name: definition.name.as_str(),
+                min_level: definition.min_level,
+                in_store: definition.in_store,
+                category_id: definition.category_id,
+                subcategory_id: definition.subcategory_id,
+                display_order: definition.display_order,
+                width: definition.width,
+                height: definition.height,
+                cost: definition.cost,
+                sprite_key: definition.sprite_key.as_str(),
+            }).collect();
+        let units = self.catalog.units.values()
+            .map(|definition| UnitCatalogEntry {
+                id: definition.id,
+                name: definition.name.as_str(),
+                min_level: definition.min_level,
+                population: definition.population,
+                damage: definition.damage,
+                attack_range: definition.attack_range,
+                move_per_tick: definition.move_per_tick,
+                cost: definition.cost,
+                sprite_key: definition.sprite_key.as_str(),
+            }).collect();
+        serde_json::to_vec(&NativeCatalogSnapshot {
+            schema_version: 1,
+            buildings,
+            units,
+        }).map_err(SessionError::SnapshotJson)
     }
 
     pub fn tick(&self) -> u64 { self.world.tick }
@@ -1123,7 +1194,7 @@ fn advance_level_progression(
 
             let snapshot: serde_json::Value =
                 serde_json::from_slice(&session.snapshot_json().unwrap()).unwrap();
-            assert_eq!(snapshot["schema_version"], 9);
+            assert_eq!(snapshot["schema_version"], 10);
             assert_eq!(snapshot["tick"], 1);
             assert_eq!(snapshot["items"].as_array().unwrap().len(), 2);
             assert!(building_id > 0 && unit_id > 0);
