@@ -378,3 +378,5 @@ The versioned native catalogue payload also carries all 90 original inventory de
 cash price, droppable flag, drop metadata and description). The Android inventory dialog resolves
 owned IDs against that source catalogue and now shows the item's original description and cash
 price alongside the owned quantity.
+The building-upgrade dialog now includes the target level and the source construction duration,
+formatted as hours/minutes/seconds (or "instant") before the player confirms an eligible upgrade.
