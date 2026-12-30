@@ -128,6 +128,13 @@ impl NativeCatalog {
                 .map_err(|_| CatalogError::InvalidMinimumLevel {
                     index, reason: "min_level must fit a non-negative 16-bit value".to_owned(),
                 })?;
+            let in_store = number(item.get("in_store")).unwrap_or(0) > 0;
+            let category_id = non_negative_u32(item.get("category_id"))
+                .and_then(|value| u16::try_from(value).ok()).unwrap_or(0);
+            let subcategory_id = non_negative_u32(item.get("subcategory_id"))
+                .and_then(|value| u16::try_from(value).ok()).unwrap_or(0);
+            let display_order = number(item.get("display_order"))
+                .and_then(|value| i32::try_from(value).ok()).unwrap_or(0);
             let build_time_value = number(item.get("build_time")).unwrap_or(0);
             let build_time_seconds = u64::try_from(build_time_value)
                 .map_err(|_| CatalogError::InvalidBuildTime {
@@ -194,6 +201,7 @@ impl NativeCatalog {
                 let is_depot = number(properties.get("depot")).is_some_and(|value| value > 0);
                 let definition = BuildingDefinition {
                     id, name, width, height, max_health: health, min_level,
+                    in_store, category_id, subcategory_id, display_order,
                     build_time_seconds, experience_reward, trains_unit_ids, upgrade_to,
                     upgrade_inventory_requirements, population, unit_capacity,
                     grants_population, raises_population_cap, is_silo, is_depot,
@@ -749,6 +757,11 @@ mod tests {
         assert_eq!(catalog.storage.depot_limits["w"], vec![1, 5, 15, 25]);
         assert_eq!(catalog.buildings.get(&6).unwrap().build_time_seconds, 1800);
         assert_eq!(catalog.max_population_per_level, 3);
+        assert!(catalog.buildings.get(&1).unwrap().in_store);
+        assert_eq!(catalog.buildings.get(&1).unwrap().category_id, 1);
+        assert_eq!(catalog.buildings.get(&1).unwrap().subcategory_id, 11);
+        assert_eq!(catalog.buildings.get(&1).unwrap().display_order, 10);
+        assert!(!catalog.buildings.get(&26).unwrap().in_store);
         assert_eq!(catalog.buildings.get(&1).unwrap().population, 3);
         assert!(catalog.buildings.get(&1).unwrap().grants_population);
         assert!(catalog.buildings.get(&175).unwrap().raises_population_cap);
