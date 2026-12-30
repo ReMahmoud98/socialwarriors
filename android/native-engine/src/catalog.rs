@@ -136,9 +136,13 @@ impl NativeCatalog {
                         index, reason: "collect_xp must be a non-negative value".to_owned(),
                     })?;
                 let trains_unit_ids = parse_training_ids(item.get("trains_ids"), index)?;
+                let upgrade_to = parse_upgrade_target(item.get("upgrades_to"), index)?;
+                let upgrade_inventory_requirements =
+                    parse_inventory_requirements(item.get("inventory_ids"), index)?;
                 let definition = BuildingDefinition {
                     id, name, width, height, max_health: health, min_level,
-                    build_time_seconds, experience_reward, trains_unit_ids, cost, sprite_key,
+                    build_time_seconds, experience_reward, trains_unit_ids, upgrade_to,
+                    upgrade_inventory_requirements, cost, sprite_key,
                     collect_amount, collect_resource, collect_experience,
                     activation_seconds, max_collects,
                 };
@@ -166,6 +170,14 @@ impl NativeCatalog {
         }
 
         for building in catalog.buildings.values() {
+            if let Some(target_id) = building.upgrade_to {
+                if !catalog.buildings.contains_key(&target_id) {
+                    return Err(CatalogError::UnknownUpgradeTarget {
+                        building_id: building.id,
+                        target_id,
+                    });
+                }
+            }
             for unit_id in &building.trains_unit_ids {
                 if !catalog.units.contains_key(unit_id) {
                     return Err(CatalogError::UnknownTrainingUnit {
@@ -203,6 +215,72 @@ fn parse_training_ids(value: Option<&Value>, index: usize) -> Result<Vec<i64>, C
         }
     }
     Ok(ids)
+}
+
+fn parse_upgrade_target(value: Option<&Value>, index: usize) -> Result<Option<i64>, CatalogError> {
+    let Some(value) = value else { return Ok(None) };
+    let Some(target_id) = number(Some(value)) else {
+        if value.is_null() {
+            return Ok(None);
+        }
+        return Err(CatalogError::InvalidUpgrade {
+            index, reason: "upgrades_to must be a numeric catalogue ID".to_owned(),
+        });
+    };
+    match target_id {
+        -1 | 0 => Ok(None),
+        id if id > 0 => Ok(Some(id)),
+        _ => Err(CatalogError::InvalidUpgrade {
+            index, reason: "upgrade target IDs must be positive".to_owned(),
+        }),
+    }
+}
+
+fn parse_inventory_requirements(
+    value: Option<&Value>,
+    index: usize,
+) -> Result<BTreeMap<i64, u32>, CatalogError> {
+    let Some(value) = value else { return Ok(BTreeMap::new()) };
+    let Some(encoded) = value.as_str() else {
+        if value.is_null() { return Ok(BTreeMap::new()) }
+        return Err(CatalogError::InvalidUpgrade {
+            index, reason: "inventory_ids must be a JSON object string".to_owned(),
+        });
+    };
+    if encoded.trim().is_empty() || encoded.trim() == "null" {
+        return Ok(BTreeMap::new());
+    }
+    let parsed: Value = serde_json::from_str(encoded).map_err(|error| {
+        CatalogError::InvalidUpgrade {
+            index, reason: format!("invalid inventory_ids JSON: {error}"),
+        }
+    })?;
+    if parsed.is_null() {
+        return Ok(BTreeMap::new());
+    }
+    let object = parsed.as_object().ok_or_else(|| CatalogError::InvalidUpgrade {
+        index, reason: "inventory_ids must decode to an object".to_owned(),
+    })?;
+    let mut requirements = BTreeMap::new();
+    for (raw_id, raw_quantity) in object {
+        let item_id = raw_id.parse::<i64>().ok().filter(|id| *id > 0)
+            .ok_or_else(|| CatalogError::InvalidUpgrade {
+                index, reason: format!("invalid inventory item ID '{raw_id}'"),
+            })?;
+        let quantity = raw_quantity.as_u64()
+            .or_else(|| raw_quantity.as_str().and_then(|value| value.parse::<u64>().ok()))
+            .and_then(|value| u32::try_from(value).ok())
+            .filter(|quantity| *quantity > 0)
+            .ok_or_else(|| CatalogError::InvalidUpgrade {
+                index, reason: format!("invalid inventory quantity for item {item_id}"),
+            })?;
+        if requirements.insert(item_id, quantity).is_some() {
+            return Err(CatalogError::InvalidUpgrade {
+                index, reason: format!("duplicate inventory item ID {item_id}"),
+            });
+        }
+    }
+    Ok(requirements)
 }
 
 fn parse_levels(value: Option<&Value>) -> Result<Vec<LevelDefinition>, CatalogError> {
@@ -312,6 +390,8 @@ pub enum CatalogError {
     InvalidTraining { index: usize, reason: String },
     InvalidMinimumLevel { index: usize, reason: String },
     InvalidBuildTime { index: usize, reason: String },
+    InvalidUpgrade { index: usize, reason: String },
+    UnknownUpgradeTarget { building_id: i64, target_id: i64 },
     UnknownTrainingUnit { building_id: i64, unit_id: i64 },
     InvalidLevels(String),
     DuplicateId { id: i64, kind: &'static str },
@@ -367,6 +447,15 @@ mod tests {
         assert_eq!(catalog.buildings.get(&30).unwrap().trains_unit_ids, vec![1007]);
         assert_eq!(catalog.buildings.get(&40).unwrap().min_level, 5);
         assert_eq!(catalog.buildings.get(&2).unwrap().build_time_seconds, 5);
+        assert_eq!(catalog.buildings.get(&2).unwrap().upgrade_to, Some(6));
+        assert_eq!(catalog.buildings.get(&6).unwrap().upgrade_inventory_requirements,
+            [(2, 1), (17, 2)].into_iter().collect());
+        assert_eq!(catalog.buildings.get(&4).unwrap().upgrade_to, Some(8));
+        assert_eq!(catalog.buildings.get(&8).unwrap().upgrade_inventory_requirements,
+            [(14, 2), (21, 1), (37, 1)].into_iter().collect());
+        assert_eq!(catalog.buildings.get(&18).unwrap().upgrade_to, Some(90));
+        assert_eq!(catalog.buildings.get(&90).unwrap().upgrade_inventory_requirements,
+            [(1, 2), (16, 1), (38, 1)].into_iter().collect());
         assert_eq!(catalog.buildings.get(&6).unwrap().build_time_seconds, 1800);
         let soldier = catalog.units.get(&1007).unwrap();
         assert_eq!(soldier.experience_reward, 3);
@@ -444,6 +533,10 @@ mod tests {
         assert_eq!(catalog.levels[1].experience_required, 40);
         assert_eq!(catalog.levels[1].reward_resource, Some(ResourceKind::Wood));
         assert_eq!(catalog.levels[1].reward_amount, 250);
+        assert_eq!(
+            catalog.buildings.values().filter(|building| building.upgrade_to.is_some()).count(),
+            56
+        );
     }
 
     #[test]
