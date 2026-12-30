@@ -86,6 +86,13 @@ class MainActivity : Activity() {
 
         gameSession = restoreOrCreateStartingSession()
         audio = NativeAudioAssets(this)
+        val audioPreferences = getSharedPreferences(SETTINGS_FILE, MODE_PRIVATE)
+        audio.setEffectsEnabled(audioPreferences.getBoolean(EFFECTS_ENABLED_KEY, true))
+        musicMode = audioPreferences.getInt(MUSIC_MODE_KEY, 0).coerceIn(0, 2)
+        when (musicMode) {
+            1 -> audio.setMusicEnabled(true, battleTrack = false)
+            2 -> audio.setMusicEnabled(true, battleTrack = true)
+        }
         surface = SocialWarsSurface(this, gameSession)
         surface.onCombatSound = { soundName -> audio.play(soundName) }
         surface.onUnitSelected = { instanceId ->
@@ -1745,6 +1752,10 @@ class MainActivity : Activity() {
 
     private fun toggleMusic() {
         musicMode = (musicMode + 1) % 3
+        getSharedPreferences(SETTINGS_FILE, MODE_PRIVATE)
+            .edit()
+            .putInt(MUSIC_MODE_KEY, musicMode)
+            .apply()
         when (musicMode) {
             0 -> {
                 audio.setMusicEnabled(false)
@@ -1879,6 +1890,14 @@ class MainActivity : Activity() {
             setTextColor(0xFFB6C4D1.toInt())
             setPadding(dp(8), dp(2), dp(8), dp(8))
         }
+        val effectsToggle = CheckBox(this).apply {
+            text = "تشغيل الأصوات والمؤثرات"
+            textSize = 13f
+            setTextColor(0xFFE8F0F7.toInt())
+            isChecked = getSharedPreferences(SETTINGS_FILE, MODE_PRIVATE)
+                .getBoolean(EFFECTS_ENABLED_KEY, true)
+            setPadding(dp(8), dp(6), dp(8), dp(6))
+        }
         val seekBar = SeekBar(this).apply {
             max = ((MAX_UI_SCALE - MIN_UI_SCALE) * 100).toInt()
             progress = ((currentScale - MIN_UI_SCALE) * 100).toInt().coerceIn(0, max)
@@ -1895,6 +1914,7 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(6), dp(16), dp(4))
             addView(description)
+            addView(effectsToggle)
             addView(label)
             addView(seekBar, LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
@@ -1913,9 +1933,22 @@ class MainActivity : Activity() {
             .setView(content)
             .setPositiveButton("تطبيق") { _, _ ->
                 val selectedScale = (MIN_UI_SCALE * 100 + seekBar.progress).toInt() / 100f
+                getSharedPreferences(SETTINGS_FILE, MODE_PRIVATE)
+                    .edit()
+                    .putBoolean(EFFECTS_ENABLED_KEY, effectsToggle.isChecked)
+                    .apply()
+                audio.setEffectsEnabled(effectsToggle.isChecked)
                 applyInterfaceScale(selectedScale)
             }
             .setNeutralButton("الافتراضي") { _, _ ->
+                getSharedPreferences(SETTINGS_FILE, MODE_PRIVATE)
+                    .edit()
+                    .putBoolean(EFFECTS_ENABLED_KEY, true)
+                    .putInt(MUSIC_MODE_KEY, 0)
+                    .apply()
+                audio.setEffectsEnabled(true)
+                musicMode = 0
+                audio.setMusicEnabled(false)
                 applyInterfaceScale(DEFAULT_UI_SCALE)
             }
             .setNegativeButton("إغلاق", null)
@@ -1962,6 +1995,8 @@ class MainActivity : Activity() {
         const val AUTOMATIC_SAVE_DELAY_MS = 1_200L
         const val SETTINGS_FILE = "socialwars-native-settings"
         const val UI_SCALE_KEY = "ui_scale"
+        const val MUSIC_MODE_KEY = "music_mode"
+        const val EFFECTS_ENABLED_KEY = "effects_enabled"
         const val DEFAULT_UI_SCALE = 1.0f
         const val MIN_UI_SCALE = 0.8f
         const val MAX_UI_SCALE = 1.4f
