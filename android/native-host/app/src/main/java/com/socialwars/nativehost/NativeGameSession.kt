@@ -199,6 +199,27 @@ internal class NativeGameSession private constructor(initialHandle: Long) : Auto
     }
 
     @Synchronized
+    fun grantInventoryItem(itemId: Long, quantity: Int) {
+        require(itemId > 0L && quantity > 0) { "Inventory item ID and quantity must be positive" }
+        checkStatus(
+            NativeBridge.addInventoryItem(checkedHandle(), itemId, quantity),
+            "add inventory item"
+        )
+    }
+
+    @Synchronized
+    fun upgradeBuilding(instanceId: Long): Long {
+        require(instanceId > 0L) { "Building instance ID must be positive" }
+        val nowUnixSeconds = System.currentTimeMillis() / 1_000L
+        val result = NativeBridge.upgradeBuilding(
+            checkedHandle(), instanceId, nowUnixSeconds
+        )
+        if (result > 0L) return result
+        checkStatus(result.toInt(), "upgrade building")
+        throw IllegalStateException("Native engine returned an invalid upgrade result")
+    }
+
+    @Synchronized
     fun canTrainUnit(definitionId: Long): Boolean {
         if (definitionId <= 0L) return false
         val available = org.json.JSONObject(snapshotJson())
@@ -285,6 +306,12 @@ internal class NativeGameSession private constructor(initialHandle: Long) : Auto
             -31 -> "تعذر حساب موعد انتهاء العمل"
             -32 -> "كمية الإنتاج المحسوبة غير صالحة"
             -33 -> "لم ينتهِ عمل العامل بعد"
+            -34 -> "معرّف عنصر المخزون غير صالح"
+            -35 -> "تجاوزت كمية عنصر المخزون الحد المسموح"
+            -36 -> "عنصر المخزون غير موجود"
+            -37 -> "لا تملك عناصر المخزون المطلوبة للترقية"
+            -38 -> "هذا المبنى لا يملك ترقية متاحة"
+            -39 -> "مساحة الترقية تتعارض مع مبنى أو وحدة أخرى"
             else -> "native engine error ($status)"
         }
         throw NativeGameCommandException(operation, reason, status)
