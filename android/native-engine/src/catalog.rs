@@ -248,6 +248,12 @@ mod tests {
         assert_eq!(cash_wonder.max_collects, 100);
         assert_eq!(cash_wonder.activation_seconds, 86_400);
 
+        let grape_field = catalog.buildings.get(&108).unwrap();
+        assert_eq!(grape_field.collect_amount, 100);
+        assert_eq!(grape_field.collect_resource, Some(ResourceKind::Gold));
+        assert_eq!(grape_field.activation_seconds, 3_600);
+        assert_eq!(grape_field.collect_experience, 2);
+
         let house = catalog.buildings.get(&1).unwrap();
         assert_eq!(house.collect_amount, 0);
         assert_eq!(house.collect_resource, None);
