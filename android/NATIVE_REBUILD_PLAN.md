@@ -50,10 +50,10 @@ supported vector fills (including atlas-backed bitmap fills) to bounded textures
 timeline order where no bitmap-region record exists. Unsupported shape records remain recorded;
 morph shapes, advanced clip/filter behavior, and exact Flash pixel parity remain open.
 
-The Android GLES2 host loads the curated 41-source sprite pack and 42 original English UI/campaign
-images. It validates source hashes, builds per-source bitmap atlases, advances nested SWF timelines
-independently, batches contiguous bitmap quads, and renders supported vector shapes in display-list
-order. Memory ceilings bound atlas pixels, vector pixels, vector texture count, and bitmap-fill
+The Android GLES2 host loads the curated 41-source sprite pack, nine original combat-FX SWFs, 42
+original English UI/campaign images, and 41 exact source-matched building/unit thumbnails. It validates source hashes, builds per-source bitmap atlases, advances nested SWF timelines
+independently, batches contiguous bitmap quads, renders supported vector shapes in display-list
+order, and plays original projectile/impact/explosion timelines at Rust combat-event positions. Memory ceilings bound atlas pixels, vector pixels, vector texture count, and bitmap-fill
 copies for ARMv7. This is still a curated subset rather than all 862 SWFs.
 
 The native Android world is now 20x20. Its starter village uses original catalogue entries for
@@ -68,6 +68,10 @@ startup and saves when Android backgrounds the Activity.
 Starter layout coordinates were checked for building overlap, unit/building collisions, unit
 stacking and map bounds; starter resource balances were checked against the selected catalogue
 costs. These checks are code/data checks, not physical-device gameplay validation.
+
+Combat events include the target footprint and world location so the renderer can place original
+FX after a target is destroyed. The FX package uses a separate fx/ character-ID namespace and
+independent memory ceilings from the building/unit atlases.
 
 This remains an evolving native gameplay slice, not yet full Social Wars parity. Production and
 economy timers, upgrades/research, complete mission/campaign flow, richer AI, audio, remaining
@@ -92,7 +96,8 @@ progression, and later authoritative server support for online battles.
 
 ### C. Rendering and interaction
 The Android GLES2 host now renders a 20x20 catalogue-backed world, per-source bitmap atlases,
-nested SWF timelines, supported vector-shape textures, and selected original UI/resource art. It
+nested SWF timelines, supported solid/gradient/bitmap-filled vector shapes, nine original combat-FX
+timelines, matched sprite thumbnails, and selected original UI/resource art. It
 includes ordered sprite batching, building-footprint hit testing, construction/training/move/attack
 controls, a resource HUD, and persistence. Next refine sprite registration/depth, exact animation
 state mapping, original campaign/base menus, selection/placement previews, combat effects, and
