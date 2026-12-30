@@ -6,7 +6,7 @@ separate from the preserved Ruffle client and does not replace or delete that fa
 ## Current host slice
 
 - Landscape Android Activity with an immersive full-screen surface.
-- OpenGL ES 2.0 renderer drawing an isometric 16×16 world from Rust scene snapshots, original SWF bitmaps, and supported vector-shape textures.
+- OpenGL ES 2.0 renderer drawing an isometric 20×20 world from Rust scene snapshots, original SWF bitmaps, and supported vector-shape textures.
 - Pan and pinch-zoom input.
 - JNI bridge for the Rust gameplay session: catalogue building placement, unit training, move/attack orders, simulation ticks, JSON snapshots, and save/restore.
 - Batched world-to-screen projection to avoid one JNI allocation per tile corner.
@@ -21,6 +21,17 @@ independent character-ID namespace and SHA-256 provenance. Bitmap and timeline m
 loaded per source; supported DefineShape fills/curves are rasterized to bounded native textures.
 Atlas memory is capped at 12 million pixels globally, while vector rasterization is capped at
 2.5 million pixels and 384 shape textures.
+
+The scrollable building/unit palettes are collapsible to preserve map space. Each option
+shows its exact corresponding original thumbnail from assets/thumbs, matched to the source SWF
+key, and uses the original building/recruitment button art. The current curated runtime includes
+41 sprite SWFs and 41 matched thumbnails, plus 42 selected UI/campaign images.
+
+Nine original projectile/impact effects are extracted separately under the fx/ namespace:
+bazooka, bullet, missile, smoke, fire/blue explosions, and nuclear impacts. Rust combat snapshots
+carry the target world location and footprint; the renderer plays the matching one-shot SWF
+timeline at the impact point. FX atlases and vector textures have smaller independent budgets so
+they cannot consume the building/unit texture allocation.
 
 ## Toolchain
 
