@@ -28,7 +28,7 @@ internal class SocialWarsRenderer(
     )
     private companion object {
         const val MAX_TIMELINE_SPRITES = 500
-        const val MAX_RUNTIME_ASSETS = 64
+        const val MAX_RUNTIME_ASSETS = 65
         const val MAX_RUNTIME_SPRITE_ATLAS_PIXELS = 10_000_000L
         const val MAX_RUNTIME_FX_ATLAS_PIXELS = 2_000_000L
         const val MAX_RUNTIME_VECTOR_PIXELS = 2_500_000L
@@ -470,17 +470,20 @@ internal class SocialWarsRenderer(
             val attackerKey = itemsById[attackerId]?.spriteKey.orEmpty()
             val destroyed = event.optBoolean("target_destroyed", false)
             val effectKey = when {
-                attackerKey.contains("1245_reptile_gun") -> "fx/b.nuclear.swf"
                 destroyed -> "fx/b.fireExplosion.swf"
-                attackerKey.contains("1002_Red_Tank") ||
-                    attackerKey.contains("1006_red_bazooka_jeep") -> "fx/b.missile.swf"
-                attackerKey.contains("1008_bazooka") -> "fx/b.bazookaSmall.swf"
-                attackerKey.contains("1287_avenger_mech") -> "fx/b.blueExplosion.swf"
+                attackerKey.contains("1245_reptile_gun") -> "fx/b.nuclear.swf"
+                attackerKey.contains("1002_Red_Tank") -> "fx/p.tankMissile.swf"
+                attackerKey.contains("1006_red_bazooka_jeep") -> "fx/b.missile.swf"
+                attackerKey.contains("1008_bazooka") -> "fx/b.bazooka.swf"
+                attackerKey.contains("1007_soldier") -> "fx/p.bulletRifle.swf"
+                attackerKey.contains("1015_aircraft") -> "fx/p.bulletAir.swf"
+                attackerKey.contains("1010_apc") -> "fx/p.bulletBig.swf"
+                attackerKey.contains("1287_avenger_mech") -> "fx/b.laserBlue.swf"
                 else -> "fx/p.bullet.swf"
             }
             val soundName = when {
-                attackerKey.contains("1245_reptile_gun") -> "misil.mp3"
                 destroyed -> "explo1.mp3"
+                attackerKey.contains("1245_reptile_gun") -> "misil.mp3"
                 attackerKey.contains("1002_Red_Tank") ||
                     attackerKey.contains("1006_red_bazooka_jeep") -> "misil.mp3"
                 attackerKey.contains("1008_bazooka") -> "antitank.mp3"
@@ -500,15 +503,33 @@ internal class SocialWarsRenderer(
             val duration = effectAsset.timelinePlayer?.playbackDurationNanos
                 ?: 900_000_000L
 
+            val impactX = targetX + targetWidth * 0.5f
+            val impactY = targetY + targetHeight * 0.5f
             activeCombatEffects.add(
                 ActiveCombatEffect(
                     spriteKey = effectKey,
-                    worldX = targetX + targetWidth * 0.5f,
-                    worldY = targetY + targetHeight * 0.5f,
+                    worldX = impactX,
+                    worldY = impactY,
                     startNanos = nowNanos,
                     durationNanos = duration
                 )
             )
+            if (destroyed) {
+                runtimeSpriteAssets.firstOrNull {
+                    it.source.spriteKey == "fx/b.smokeSmall.swf"
+                }?.let { smokeAsset ->
+                    activeCombatEffects.add(
+                        ActiveCombatEffect(
+                            spriteKey = smokeAsset.source.spriteKey,
+                            worldX = impactX,
+                            worldY = impactY,
+                            startNanos = nowNanos + 120_000_000L,
+                            durationNanos = smokeAsset.timelinePlayer?.playbackDurationNanos
+                                ?: 900_000_000L
+                        )
+                    )
+                }
+            }
             while (activeCombatEffects.size > 16) {
                 activeCombatEffects.removeAt(0)
             }
