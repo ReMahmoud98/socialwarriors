@@ -68,6 +68,21 @@ class BatchExtractionTests(unittest.TestCase):
             self.assertTrue((output / item["bitmap_manifest"]).is_file())
             self.assertTrue((output / item["timeline_manifest"]).is_file())
 
+    def test_custom_sprite_key_prefix_keeps_effects_separate(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary) / "source"
+            output = Path(temporary) / "output"
+            root.mkdir()
+            (root / "b.explosion.swf").write_bytes(minimal_movie())
+            include_list = Path(temporary) / "runtime-fx.txt"
+            include_list.write_text("b.explosion.swf\\n", encoding="utf-8")
+
+            catalog = extract_batch(
+                root, output, 10, 1024 * 1024, 4 * 1024 * 1024,
+                include_list, "fx"
+            )
+            self.assertEqual(catalog["sources"][0]["sprite_key"], "fx/b.explosion.swf")
+
     def test_include_list_rejects_parent_path_traversal(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary) / "source"
