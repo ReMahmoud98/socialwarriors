@@ -486,7 +486,11 @@ fn parse_storage_config(globals: Option<&Value>) -> Result<StorageConfig, Catalo
     };
     let base_resource_limits = ResourceBundle {
         gold: required_limit("g")?,
-        cash: number(base.get("c")).filter(|value| *value >= 0).unwrap_or(0),
+        cash: match base.get("c") {
+            None => 0,
+            Some(value) => number(Some(value)).filter(|amount| *amount >= 0)
+                .ok_or_else(|| invalid("BASE_RESOURCE_LIMITS.c must be a non-negative integer"))?,
+        },
         wood: required_limit("w")?,
         oil: required_limit("o")?,
         steel: required_limit("s")?,
