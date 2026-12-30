@@ -117,11 +117,21 @@ struct InventoryCatalogEntry<'a> {
 }
 
 #[derive(Serialize)]
+#[derive(Serialize)]
+struct GoalCatalogEntry<'a> {
+    id: i64,
+    title: &'a str,
+    hint: &'a str,
+    description: &'a str,
+    reward: i64,
+}
+
 struct NativeCatalogSnapshot<'a> {
     schema_version: u32,
     buildings: Vec<BuildingCatalogEntry<'a>>,
     units: Vec<UnitCatalogEntry<'a>>,
     inventory_items: Vec<InventoryCatalogEntry<'a>>,
+    goals: Vec<GoalCatalogEntry<'a>>,
 }
 
 #[derive(Serialize)]
@@ -993,11 +1003,20 @@ impl NativeSession {
                 drops_from: definition.drops_from,
                 description: definition.description.as_str(),
             }).collect();
+        let goals = self.catalog.goals.iter()
+            .map(|goal| GoalCatalogEntry {
+                id: goal.id,
+                title: goal.title.as_str(),
+                hint: goal.hint.as_str(),
+                description: goal.description.as_str(),
+                reward: goal.reward,
+            }).collect();
         serde_json::to_vec(&NativeCatalogSnapshot {
             schema_version: 1,
             buildings,
             units,
             inventory_items,
+            goals,
         }).map_err(SessionError::SnapshotJson)
     }
 
