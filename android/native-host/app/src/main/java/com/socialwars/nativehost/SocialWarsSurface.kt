@@ -306,7 +306,13 @@ internal class SocialWarsSurface(
                 selectedBuildingInstanceId = null
                 queueEvent {
                     val result = gameRenderer.moveBuildingTo(x, y, sourceBuildingId)
-                    post { onCommandFeedback?.invoke(result) }
+                    post {
+                        onCommandFeedback?.invoke(result)
+                        if (!result.startsWith("تم نقل المبنى #")) {
+                            selectedBuildingInstanceId = sourceBuildingId
+                            commandMode = CommandMode.MOVE_BUILDING
+                        }
+                    }
                 }
             }
             return
