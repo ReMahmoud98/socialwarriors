@@ -176,6 +176,8 @@ fn session_error_code(error: SessionError) -> i32 {
         SessionError::Engine(crate::EngineError::CollectionCoolingDown { .. }) => -18,
         SessionError::Engine(crate::EngineError::InvalidTimestamp) => -19,
         SessionError::Engine(crate::EngineError::ExperienceOverflow) => -20,
+        SessionError::BuildingLevelLocked { .. } | SessionError::UnitLevelLocked { .. } => -22,
+        SessionError::TrainingFacilityMissing(_) => -23,
         _ => -11,
     }
 }
@@ -328,6 +330,35 @@ pub unsafe extern "C" fn sw_native_session_spawn_unit(
     // SAFETY: pointer validity is part of this function's C ABI contract.
     let session = unsafe { &mut *session };
     match session.inner.spawn_unit(definition_id, GridPoint { x, y }, owner) {
+        Ok(id) => {
+            // SAFETY: output pointer validity is part of this function's C ABI contract.
+            unsafe { *output_instance_id = id; }
+            0
+        }
+        Err(error) => session_error_code(error),
+    }
+}
+
+/// Train a unit through the player-facing path, enforcing source level and facility rules.
+///
+/// # Safety
+/// session and output_instance_id must be valid pointers.
+#[no_mangle]
+pub unsafe extern "C" fn sw_native_session_train_unit(
+    session: *mut SWNativeSession,
+    definition_id: i64,
+    x: i32,
+    y: i32,
+    owner: u8,
+    now_unix_seconds: u64,
+    output_instance_id: *mut u64,
+) -> i32 {
+    if session.is_null() || output_instance_id.is_null() { return -1; }
+    // SAFETY: pointer validity is part of this function's C ABI contract.
+    let session = unsafe { &mut *session };
+    match session.inner.train_unit(
+        definition_id, GridPoint { x, y }, owner, now_unix_seconds,
+    ) {
         Ok(id) => {
             // SAFETY: output pointer validity is part of this function's C ABI contract.
             unsafe { *output_instance_id = id; }
