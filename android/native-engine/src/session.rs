@@ -439,16 +439,6 @@ impl NativeSession {
             .map_err(SessionError::Engine)
     }
 
-    /// Mirrors the legacy map-item move command without changing costs or timers.
-    pub fn move_building(
-        &mut self,
-        building_id: u64,
-        position: GridPoint,
-    ) -> Result<(), SessionError> {
-        self.world.move_building(building_id, position)
-            .map_err(SessionError::Engine)
-    }
-
     pub fn collect_building(
         &mut self,
         building_id: u64,
