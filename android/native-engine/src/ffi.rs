@@ -173,6 +173,9 @@ fn session_error_code(error: SessionError) -> i32 {
         SessionError::Engine(crate::EngineError::ResourceOverflow) => -15,
         SessionError::Engine(crate::EngineError::BuildingDefinitionMismatch) => -16,
         SessionError::Engine(crate::EngineError::CollectionCountOverflow) => -17,
+        SessionError::Engine(crate::EngineError::CollectionCoolingDown { .. }) => -18,
+        SessionError::Engine(crate::EngineError::InvalidTimestamp) => -19,
+        SessionError::Engine(crate::EngineError::ExperienceOverflow) => -20,
         _ => -11,
     }
 }
@@ -352,25 +355,35 @@ pub unsafe extern "C" fn sw_native_session_order_attack(
 pub unsafe extern "C" fn sw_native_session_collect_building(
     session: *mut SWNativeSession,
     building_id: u64,
+    now_unix_seconds: u64,
     output_amount: *mut i64,
     output_resource_code: *mut u8,
     output_remaining: *mut i64,
+    output_experience: *mut u64,
+    output_cooldown_remaining: *mut u64,
 ) -> i32 {
-    if session.is_null() || output_amount.is_null()
-        || output_resource_code.is_null() || output_remaining.is_null()
+    if session.is_null() || output_amount.is_null() || output_resource_code.is_null()
+        || output_remaining.is_null() || output_experience.is_null()
+        || output_cooldown_remaining.is_null()
     {
         return -1;
     }
     // SAFETY: pointer validity is part of this function's documented C ABI contract.
     let session = unsafe { &mut *session };
-    match session.inner.collect_building(building_id) {
+    match session.inner.collect_building(building_id, now_unix_seconds) {
         Ok(result) => {
             unsafe {
                 *output_amount = result.amount;
                 *output_resource_code = result.resource.ffi_code();
                 *output_remaining = result.remaining.map(i64::from).unwrap_or(-1);
+                *output_experience = result.experience;
+                *output_cooldown_remaining = 0;
             }
             0
+        }
+        Err(SessionError::Engine(crate::EngineError::CollectionCoolingDown { remaining_seconds })) => {
+            unsafe { *output_cooldown_remaining = remaining_seconds; }
+            -18
         }
         Err(error) => session_error_code(error),
     }
@@ -593,15 +606,30 @@ mod tests {
         let mut amount = 0i64;
         let mut resource_code = 0u8;
         let mut remaining = 0i64;
+        let mut experience = 0u64;
+        let mut cooldown = 0u64;
+        let now = 1_700_000_000_u64;
         let status = unsafe {
             sw_native_session_collect_building(
-                session, building_id, &mut amount, &mut resource_code, &mut remaining,
+                session, building_id, now, &mut amount, &mut resource_code, &mut remaining,
+                &mut experience, &mut cooldown,
             )
         };
         assert_eq!(status, 0);
         assert_eq!(amount, 150);
         assert_eq!(resource_code, 3);
         assert_eq!(remaining, -1);
+        assert_eq!(experience, 7);
+        assert_eq!(cooldown, 0);
+
+        let cooldown_status = unsafe {
+            sw_native_session_collect_building(
+                session, building_id, now, &mut amount, &mut resource_code, &mut remaining,
+                &mut experience, &mut cooldown,
+            )
+        };
+        assert_eq!(cooldown_status, -18);
+        assert_eq!(cooldown, 1);
 
         unsafe { sw_native_session_destroy(session); }
     }
