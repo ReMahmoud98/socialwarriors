@@ -1003,6 +1003,8 @@ mod tests {
             experience_reward: 0,
             cost: ResourceBundle { gold: 10, ..Default::default() },
             sprite_key: "sprites/rifle.swf".to_owned(),
+            is_worker: false,
+            is_harvester: false,
         };
         let unit_id = world.spawn_unit(&soldier, GridPoint { x: 0, y: 5 }, 1).unwrap();
         let definitions = [(soldier.id, soldier.clone())].into_iter().collect();
