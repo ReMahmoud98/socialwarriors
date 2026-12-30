@@ -167,11 +167,17 @@ class MainActivity : Activity() {
             }
             val experience = amounts[resourceValueViews.size]
             val level = amounts.getOrNull(resourceValueViews.size + 1)
+            val levelName = Regex("المستوى\\s+\\d+\\s+\\(([^)]*)\\)")
+                .find(message)?.groupValues?.getOrNull(1)
             val remaining = amounts.getOrNull(resourceValueViews.size + 2)
             experienceValueView.text = buildString {
                 append("XP $experience")
-                if (level != null) append(" • مستوى $level")
+                if (level != null) {
+                    append(" • مستوى $level")
+                    if (!levelName.isNullOrBlank()) append(" $levelName")
+                }
                 if (remaining != null) append(" • التالي $remaining")
+                else append(" • الحد الأعلى")
             }
         }
     }
