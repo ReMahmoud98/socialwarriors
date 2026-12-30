@@ -621,6 +621,10 @@ class MainActivity : Activity() {
                 surface.setAttackMode(unitId)
             }
         }, commandParams())
+        commands.addView(makeButton("نقل مبنى") {
+            togglePalette(0)
+            surface.setBuildingMoveMode()
+        }, commandParams())
         commands.addView(makeButton("تحصيل") {
             togglePalette(0)
             surface.setCollectMode()
