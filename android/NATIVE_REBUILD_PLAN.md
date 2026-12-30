@@ -366,3 +366,11 @@ estimate until all original population exceptions and special unit cases are ver
 The training palette now has live unit-name search as well. Search results remain restricted to
 units currently exposed by completed training facilities, and the list refreshes when the palette
 opens so both the search and facility-unlock state reflect the live native world.
+### Safer Android world-save persistence
+
+Manual saves, Activity background saves, startup restoration, and explicit restore now go through
+Android `AtomicFile`. Writes are committed only after the full byte array is written; a failed
+write asks AtomicFile to restore its prior copy. Reads use the same recovery-aware API and enforce
+the existing 16 MiB save ceiling while streaming, rather than trusting only the base file length.
+This reduces the chance that an interrupted background save destroys the last usable world. No
+save migration behavior or gameplay data format was changed.
