@@ -102,14 +102,15 @@ and improved SWF filter/clip semantics. Preserve paths, hashes, and IDs; never m
 
 ### B. Simulation
 Construction/resource checks, source-mapped training availability, source-level unlock
-metadata, training costs and XP, pathfinding, manual move orders, attack orders, footprint/range
-checks, deterministic tick-based combat, and source-catalogue level progression and level-up rewards
-are implemented in Rust. A persistent session now connects the catalogue and world
-state to Android through JNI. Next add production, storage and training queues, construction timers/upgrades, research,
-authoritative ownership checks and in-progress construction gating, target/AI rules,
-remaining reward systems,
-campaign progression, and later authoritative
-server support for online battles.
+metadata, training costs and XP, player build-level checks, and a guarded Rust/JNI training command
+that validates the unit level and a currently placed eligible facility, plus pathfinding, manual
+move orders, attack orders, footprint/range checks, deterministic tick-based combat, and
+source-catalogue level progression and level-up rewards are implemented in Rust. Starter-village
+seeding retains a separate setup path so existing initial content is not blocked by player unlock
+rules. A persistent session connects the catalogue and world state to Android through JNI. Next add
+production and storage rules, training queues, construction/upgrade timers, inventory requirements,
+research, ownership checks, target/AI rules, remaining reward systems, campaign progression, and
+later authoritative server support for online battles.
 
 ### C. Rendering and interaction
 The Android GLES2 host now renders a 20x20 catalogue-backed world, per-source bitmap atlases,
