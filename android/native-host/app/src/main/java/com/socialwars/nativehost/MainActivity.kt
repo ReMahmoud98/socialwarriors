@@ -533,6 +533,10 @@ class MainActivity : Activity() {
             togglePalette(0)
             surface.setCollectMode()
         }, weightedParams())
+        commands.addView(makeButton("ترقية") {
+            togglePalette(0)
+            surface.setUpgradeMode()
+        }, weightedParams())
         commands.addView(makeButton("إلغاء") {
             togglePalette(0)
             surface.cancelCommandMode()
