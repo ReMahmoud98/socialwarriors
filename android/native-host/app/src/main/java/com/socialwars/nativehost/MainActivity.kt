@@ -3,6 +3,8 @@ package com.socialwars.nativehost
 import android.app.Activity
 import android.app.AlertDialog
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.util.AtomicFile
 import android.text.Editable
 import android.text.TextWatcher
@@ -28,7 +30,17 @@ class MainActivity : Activity() {
     private lateinit var status: TextView
     private lateinit var resourcesHud: LinearLayout
     private var workerStatusView: TextView? = null
-    private lateinit var experienceValueView: TextView
+    private val workerStatusHandler = Handler(Looper.getMainLooper())
+    private var workerStatusPanelOpen = false
+    private var activityResumed = false
+    private val workerStatusRefreshTask = object : Runnable {
+        override fun run() {
+            if (!activityResumed || !workerStatusPanelOpen) return
+            refreshWorkerStatusDisplay()
+            workerStatusHandler.postDelayed(this, WORKER_STATUS_REFRESH_INTERVAL_MS)
+        }
+    }
+    private lateinit var experienceValueView
     private val resourceValueViews = ArrayList<TextView>(5)
     private var selectedUnitId: Long? = null
     private var nextSpawnCell = 0
@@ -152,6 +164,7 @@ class MainActivity : Activity() {
         }
         surface.onCommandFeedback = { message ->
             status.text = message
+            refreshWorkerStatusDisplay()
             when {
                 message.startsWith("تم وضع المبنى") -> audio.play("construcc.mp3")
                 message.startsWith("تم إصدار أمر الحركة") -> audio.play("100_enabled2.mp3")
@@ -535,6 +548,8 @@ class MainActivity : Activity() {
         var openPalette = 0
         fun togglePalette(requested: Int) {
             openPalette = if (openPalette == requested) 0 else requested
+            workerStatusPanelOpen = openPalette == 3
+            updateWorkerStatusRefresh()
             if (openPalette == 3) refreshWorkerStatusDisplay()
             if (openPalette == 1) {
                 renderTrainingItems()
@@ -1138,11 +1153,15 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        activityResumed = true
         surface.onResume()
         if (::audio.isInitialized) audio.resumeAfterForeground()
+        updateWorkerStatusRefresh()
     }
 
     override fun onPause() {
+        activityResumed = false
+        updateWorkerStatusRefresh()
         if (::audio.isInitialized) audio.pauseForBackground()
         surface.onPause()
         // Persist the current Rust world whenever Android backgrounds the Activity.
@@ -1159,13 +1178,23 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        workerStatusPanelOpen = false
+        workerStatusHandler.removeCallbacks(workerStatusRefreshTask)
         if (::audio.isInitialized) audio.close()
         if (::gameSession.isInitialized) gameSession.close()
         super.onDestroy()
     }
 
+    private fun updateWorkerStatusRefresh() {
+        workerStatusHandler.removeCallbacks(workerStatusRefreshTask)
+        if (activityResumed && workerStatusPanelOpen) {
+            workerStatusHandler.post(workerStatusRefreshTask)
+        }
+    }
+
     private companion object {
         const val SAVE_FILE = "socialwars-native-world.json"
         const val MAX_SAVE_BYTES = 16 * 1024 * 1024
+        const val WORKER_STATUS_REFRESH_INTERVAL_MS = 1_000L
     }
 }
