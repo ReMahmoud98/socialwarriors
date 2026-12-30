@@ -41,8 +41,10 @@ internal object NativeAssetLoader {
 
     fun load(
         assets: AssetManager,
-        manifestAssetPath: String = "socialwars/bitmaps/manifest.json"
+        manifestAssetPath: String = "socialwars/bitmaps/manifest.json",
+        maxTotalAtlasPixels: Long = MAX_TOTAL_ATLAS_PIXELS
     ): LoadedTextureAtlas? {
+        if (maxTotalAtlasPixels <= 0L) return null
         val manifestBytes = try {
             assets.open(manifestAssetPath).use { input ->
                 val bytes = input.readBytes()
@@ -83,7 +85,7 @@ internal object NativeAssetLoader {
                 ) return null
 
                 val pagePixels = width.toLong() * height.toLong()
-                if (totalAtlasPixels + pagePixels > MAX_TOTAL_ATLAS_PIXELS) return null
+                if (totalAtlasPixels + pagePixels > minOf(MAX_TOTAL_ATLAS_PIXELS, maxTotalAtlasPixels)) return null
                 totalAtlasPixels += pagePixels
                 val atlasBitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
                 pages.add(atlasBitmap)
