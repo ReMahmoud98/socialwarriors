@@ -102,8 +102,15 @@ internal class NativeGameSession private constructor(initialHandle: Long) : Auto
         if (values[0].toInt() == -18) {
             throw NativeGameCommandException(
                 "collect resources",
-                "المبنى غير جاهز؛ متبقي ${values[5]} ثانية",
+                "المبنى غير جاهز لجمع الموارد؛ متبقي ${values[5]} ثانية",
                 -18
+            )
+        }
+        if (values[0].toInt() == -24) {
+            throw NativeGameCommandException(
+                "collect resources",
+                "المبنى قيد الإنشاء؛ متبقي ${values[5]} ثانية",
+                -24
             )
         }
         checkStatus(values[0].toInt(), "collect resources")
@@ -200,6 +207,7 @@ internal class NativeGameSession private constructor(initialHandle: Long) : Auto
             -20 -> "experience overflow"
             -22 -> "المستوى الحالي لا يسمح بهذه العملية"
             -23 -> "لا يوجد مبنى تدريب مناسب ومتاح لهذه الوحدة"
+            -24 -> "المبنى قيد الإنشاء"
             else -> "native engine error ($status)"
         }
         throw NativeGameCommandException(operation, reason, status)
