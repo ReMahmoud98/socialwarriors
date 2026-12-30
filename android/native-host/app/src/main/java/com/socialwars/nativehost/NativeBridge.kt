@@ -59,6 +59,8 @@ internal object NativeBridge {
     external fun advanceSessionTick(handle: Long): Int
     external fun saveSession(handle: Long): ByteArray?
     external fun snapshotSession(handle: Long): ByteArray?
+    /** Cached source catalogue for the dynamic build and training palettes. */
+    external fun catalogSession(handle: Long): ByteArray?
 
     external fun protocolVersion(): Int
 
