@@ -125,8 +125,10 @@ impl NativeCatalog {
                     .map_err(|_| CatalogError::InvalidCollect {
                         index, reason: "collect_xp must be a non-negative value".to_owned(),
                     })?;
+                let trains_unit_ids = parse_training_ids(item.get("trains_ids"), index)?;
                 let definition = BuildingDefinition {
-                    id, name, width, height, max_health: health, experience_reward, cost, sprite_key,
+                    id, name, width, height, max_health: health, experience_reward,
+                    trains_unit_ids, cost, sprite_key,
                     collect_amount, collect_resource, collect_experience,
                     activation_seconds, max_collects,
                 };
@@ -158,6 +160,28 @@ impl NativeCatalog {
         }
         Ok(catalog)
     }
+}
+
+fn parse_training_ids(value: Option<&Value>, index: usize) -> Result<Vec<i64>, CatalogError> {
+    let encoded = value.and_then(Value::as_str).unwrap_or_default();
+    let mut ids = Vec::new();
+    for token in encoded.split(',').map(str::trim) {
+        if token.is_empty() || token == "-1" || token == "0" {
+            continue;
+        }
+        let id = token.parse::<i64>().map_err(|_| CatalogError::InvalidTraining {
+            index, reason: format!("invalid training unit ID '{token}'"),
+        })?;
+        if id < 0 {
+            return Err(CatalogError::InvalidTraining {
+                index, reason: "training unit IDs must be positive".to_owned(),
+            });
+        }
+        if !ids.contains(&id) {
+            ids.push(id);
+        }
+    }
+    Ok(ids)
 }
 
 fn parse_levels(value: Option<&Value>) -> Result<Vec<LevelDefinition>, CatalogError> {
@@ -264,6 +288,7 @@ pub enum CatalogError {
     InvalidCost { index: usize, reason: String },
     InvalidCollect { index: usize, reason: String },
     InvalidExperience { index: usize, reason: String },
+    InvalidTraining { index: usize, reason: String },
     InvalidLevels(String),
     DuplicateId { id: i64, kind: &'static str },
     NoUsableDefinitions,
@@ -313,10 +338,13 @@ mod tests {
         let catalog = NativeCatalog::preserved_154().unwrap();
         let house = catalog.buildings.get(&1).unwrap();
         assert_eq!(house.experience_reward, 3);
+        assert_eq!(catalog.buildings.get(&26).unwrap().trains_unit_ids, vec![1001]);
+        assert_eq!(catalog.buildings.get(&30).unwrap().trains_unit_ids, vec![1007]);
         let soldier = catalog.units.get(&1007).unwrap();
         assert_eq!(soldier.experience_reward, 3);
         let wood_factory = catalog.buildings.get(&2).unwrap();
         assert_eq!(wood_factory.experience_reward, 5);
+        assert!(wood_factory.trains_unit_ids.is_empty());
         assert_eq!(wood_factory.collect_amount, 150);
         assert_eq!(wood_factory.collect_resource, Some(ResourceKind::Wood));
         assert_eq!(wood_factory.max_collects, 0);
