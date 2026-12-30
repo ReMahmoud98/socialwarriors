@@ -37,6 +37,16 @@ jobs:
             assets/sprites/0040_workshop_1_m.swf
             assets/sprites/1002_Red_Tank_m.swf
             assets/sprites/1007_soldier_1_m.swf
+            assets/sprites/0002_depot_wood_1_m.swf
+            assets/sprites/0003_depot_oil_1_m.swf
+            assets/sprites/0018_market_1_m.swf
+            assets/sprites/0022_tower_1_m.swf
+            assets/sprites/0028_hospital_1_m.swf
+            assets/sprites/1001_worker_m.swf
+            assets/sprites/1006_red_bazooka_jeep_m.swf
+            assets/sprites/1008_bazooka_1_m.swf
+            assets/sprites/1010_apc_m.swf
+            assets/sprites/1015_aircraft_1_m.swf
             assets/sprites/1287_avenger_mech.swf
           sparse-checkout-cone-mode: false
 
