@@ -914,6 +914,28 @@ fn advance_level_progression(
         }
 
         #[test]
+        fn snapshot_reports_inventory_and_upgrade_readiness_separately() {
+            let mut session = NativeSession::new(20, 20, rich_resources()).unwrap();
+            session.world.level = 11;
+            session.seed_building(2, GridPoint { x: 2, y: 2 }, 0).unwrap();
+            session.add_inventory_item(2, 1).unwrap();
+            session.add_inventory_item(17, 2).unwrap();
+
+            let snapshot: serde_json::Value =
+                serde_json::from_slice(&session.snapshot_json().unwrap()).unwrap();
+            assert_eq!(snapshot["schema_version"], 9);
+            assert_eq!(snapshot["inventory"]["2"], 1);
+            assert_eq!(snapshot["inventory"]["17"], 2);
+            let option = &snapshot["upgrade_options"][0];
+            assert_eq!(option["source_definition_id"], 2);
+            assert_eq!(option["target_definition_id"], 6);
+            assert_eq!(option["unlocked"], true);
+            assert_eq!(option["can_afford"], true);
+            assert_eq!(option["has_required_inventory"], true);
+            assert_eq!(option["worker_assigned_to_source"], false);
+        }
+
+        #[test]
         fn worker_shift_persists_until_claim_and_credits_the_depot_resource() {
             let mut session = NativeSession::new(12, 12, rich_resources()).unwrap();
             let factory_id = session.seed_building(
