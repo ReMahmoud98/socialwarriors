@@ -61,6 +61,7 @@ internal class SocialWarsSurface(
     fun setAttackMode(unitId: Long) {
         selectedUnitId = unitId
         selectedBuildingDefinitionId = null
+        selectedBuildingInstanceId = null
         selectedWorkerProductionOption = null
         commandMode = CommandMode.ATTACK
         queueEvent { gameRenderer.setSelectedUnit(unitId) }
@@ -70,6 +71,7 @@ internal class SocialWarsSurface(
     fun setWorkerProductionMode(workerId: Long, optionIndex: Int) {
         selectedUnitId = workerId
         selectedBuildingDefinitionId = null
+        selectedBuildingInstanceId = null
         selectedWorkerProductionOption = optionIndex
         commandMode = CommandMode.WORKER_ASSIGN
         queueEvent { gameRenderer.setSelectedUnit(workerId) }
@@ -90,6 +92,7 @@ internal class SocialWarsSurface(
 
     fun setUpgradeMode() {
         selectedBuildingDefinitionId = null
+        selectedBuildingInstanceId = null
         selectedWorkerProductionOption = null
         commandMode = CommandMode.UPGRADE_BUILDING
         onCommandFeedback?.invoke("اضغط على مبنى لعرض الترقية وتنفيذها")
@@ -97,6 +100,7 @@ internal class SocialWarsSurface(
 
     fun setCollectMode() {
         selectedBuildingDefinitionId = null
+        selectedBuildingInstanceId = null
         selectedWorkerProductionOption = null
         commandMode = CommandMode.COLLECT
         onCommandFeedback?.invoke("اضغط على مبنى منتج لتحصيل موارده")
@@ -114,6 +118,7 @@ internal class SocialWarsSurface(
         selectedWorkerProductionOption = null
         if (!gameSession.canBuildBuilding(definitionId)) {
             selectedBuildingDefinitionId = null
+            selectedBuildingInstanceId = null
             commandMode = CommandMode.NONE
             onCommandFeedback?.invoke("هذا المبنى غير متاح في مستواك الحالي")
             return false
@@ -127,6 +132,7 @@ internal class SocialWarsSurface(
     fun cancelCommandMode() {
         commandMode = CommandMode.NONE
         selectedBuildingDefinitionId = null
+        selectedBuildingInstanceId = null
         selectedWorkerProductionOption = null
         onCommandFeedback?.invoke("تم إلغاء الأمر")
     }
@@ -135,6 +141,7 @@ internal class SocialWarsSurface(
     fun spawnUnit(definitionId: Long, x: Int, y: Int, owner: Int): Long {
         if (!gameSession.canTrainUnit(definitionId)) {
             selectedBuildingDefinitionId = null
+            selectedBuildingInstanceId = null
             commandMode = CommandMode.NONE
             throw NativeGameCommandException(
                 "تدريب الوحدة",
@@ -158,6 +165,7 @@ internal class SocialWarsSurface(
         gameSession = next
         selectedUnitId = null
         selectedBuildingDefinitionId = null
+        selectedBuildingInstanceId = null
         commandMode = CommandMode.NONE
         queueEvent {
             gameRenderer.replaceSession(next)
@@ -316,6 +324,7 @@ internal class SocialWarsSurface(
             && (unitId == null || productionOptionIndex == null)) return
         commandMode = CommandMode.NONE
         selectedBuildingDefinitionId = null
+        selectedBuildingInstanceId = null
         selectedWorkerProductionOption = null
         queueEvent {
             val result = when (mode) {
