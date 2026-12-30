@@ -47,6 +47,18 @@ jobs:
             assets/sprites/1008_bazooka_1_m.swf
             assets/sprites/1010_apc_m.swf
             assets/sprites/1015_aircraft_1_m.swf
+            assets/sprites/0004_depot_steel_1_m.swf
+            assets/sprites/0005_depot_gold_1_m.swf
+            assets/sprites/0030_academy_1_m.swf
+            assets/sprites/0037_hangar_1_m.swf
+            assets/sprites/0047_house_2_m.swf
+            assets/sprites/0050_bunker_1_m.swf
+            assets/sprites/0054_copter_hangar_1_m.swf
+            assets/sprites/0061_allies_building_m.swf
+            assets/sprites/0089_nuclear_plant_m.swf
+            assets/sprites/1017_good_boy.swf
+            assets/sprites/1019_ship_m2.swf
+            assets/sprites/1027_helicopter_1_m.swf
             assets/sprites/1287_avenger_mech.swf
             assets/images/en/button_generic_openBuilding.png
             assets/images/en/button_popupRecruitment.png
