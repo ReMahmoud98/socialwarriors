@@ -156,6 +156,29 @@ impl NativeSession {
         Ok(())
     }
 
+    /// Consume an owned inventory item for a validated purchase, quest, or game transaction.
+    pub fn remove_inventory_item(
+        &mut self,
+        item_id: i64,
+        quantity: u32,
+    ) -> Result<(), SessionError> {
+        if item_id <= 0 || quantity == 0 {
+            return Err(SessionError::Engine(EngineError::InvalidInventoryItem));
+        }
+        let available = self.world.inventory.get(&item_id).copied()
+            .ok_or(SessionError::Engine(EngineError::InventoryItemMissing))?;
+        if available < quantity {
+            return Err(SessionError::Engine(EngineError::InsufficientInventoryItems));
+        }
+        let remaining = available - quantity;
+        if remaining == 0 {
+            self.world.inventory.remove(&item_id);
+        } else {
+            self.world.inventory.insert(item_id, remaining);
+        }
+        Ok(())
+    }
+
     /// Upgrade a completed building along its exact source-catalogue upgrade link.
     pub fn upgrade_building(&mut self, instance_id: u64) -> Result<i64, SessionError> {
         self.upgrade_building_at(instance_id, current_unix_seconds())
