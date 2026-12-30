@@ -76,6 +76,13 @@ internal class SocialWarsSurface(
 
     @Synchronized
     fun spawnUnit(definitionId: Long, x: Int, y: Int, owner: Int): Long {
+        if (!gameSession.canTrainUnit(definitionId)) {
+            throw NativeGameCommandException(
+                "تدريب الوحدة",
+                "لا يوجد مبنى تدريب مناسب لهذه الوحدة في قريتك",
+                -21
+            )
+        }
         return gameSession.spawnUnit(definitionId, x, y, owner).also {
             selectedUnitId = it
             commandMode = CommandMode.NONE
