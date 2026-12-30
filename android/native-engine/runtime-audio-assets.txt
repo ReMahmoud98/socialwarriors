@@ -18,3 +18,5 @@ collect.mp3
 101_imready.mp3
 BACKGROUND.mp3
 battle_1.mp3
+antitank.mp3
+laserRobot.mp3
