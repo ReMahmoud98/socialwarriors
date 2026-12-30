@@ -3,9 +3,12 @@ package com.socialwars.nativehost
 import android.app.Activity
 import android.app.AlertDialog
 import android.os.Bundle
+import android.text.Editable
+import android.text.TextWatcher
 import android.view.Gravity
 import android.view.View
 import android.widget.Button
+import android.widget.EditText
 import android.widget.ImageView
 import android.widget.FrameLayout
 import android.widget.LinearLayout
@@ -339,12 +342,19 @@ class MainActivity : Activity() {
                     .thenBy { it.optLong("id") }
             )
         }
+        var activeBuildingCategory: Int? = null
+        var buildingSearchQuery = ""
         fun renderBuildingItems(categoryFilter: Int?) {
+            activeBuildingCategory = categoryFilter
             buildingItems.removeAllViews()
-            val visibleBuildings = if (categoryFilter == null) {
-                storeBuildings
-            } else {
-                storeBuildings.filter { it.optInt("category_id") == categoryFilter }
+            val visibleBuildings = storeBuildings.filter { record ->
+                val categoryMatches = categoryFilter == null
+                    || record.optInt("category_id") == categoryFilter
+                val queryMatches = buildingSearchQuery.isBlank()
+                    || record.optString("name").contains(buildingSearchQuery, ignoreCase = true)
+                    || record.optString("category_name").contains(buildingSearchQuery, ignoreCase = true)
+                    || record.optString("subcategory_name").contains(buildingSearchQuery, ignoreCase = true)
+                categoryMatches && queryMatches
             }
             visibleBuildings.forEach { record ->
                 val definitionId = record.optLong("id", -1L)
@@ -375,10 +385,10 @@ class MainActivity : Activity() {
             }
             if (visibleBuildings.isEmpty()) {
                 buildingItems.addView(TextView(this).apply {
-                    text = if (storeBuildings.isEmpty()) {
-                        "تعذر تحميل مباني المتجر الأصلي"
-                    } else {
-                        "لا توجد مبانٍ في هذه الفئة"
+                    text = when {
+                        storeBuildings.isEmpty() -> "تعذر تحميل مباني المتجر الأصلي"
+                        buildingSearchQuery.isNotBlank() -> "لا توجد مبانٍ مطابقة للبحث"
+                        else -> "لا توجد مبانٍ في هذه الفئة"
                     }
                     setTextColor(0xFFE8F0F7.toInt())
                     setPadding(14, 12, 14, 12)
@@ -420,9 +430,36 @@ class MainActivity : Activity() {
             isHorizontalScrollBarEnabled = false
             addView(categoryButtons)
         }
+        val buildingSearch = EditText(this).apply {
+            hint = "ابحث عن مبنى أو فئة"
+            textSize = 11f
+            singleLine = true
+            setTextColor(0xFFE8F0F7.toInt())
+            setHintTextColor(0xFF9BAAB8.toInt())
+            setPadding(12, 4, 12, 4)
+            setBackgroundColor(0xAA0B1724.toInt())
+            addTextChangedListener(object : TextWatcher {
+                override fun beforeTextChanged(
+                    text: CharSequence?, start: Int, count: Int, after: Int
+                ) = Unit
+
+                override fun onTextChanged(
+                    text: CharSequence?, start: Int, before: Int, count: Int
+                ) {
+                    buildingSearchQuery = text?.toString()?.trim().orEmpty()
+                    renderBuildingItems(activeBuildingCategory)
+                    buildingItemsScroll.scrollTo(0, 0)
+                }
+
+                override fun afterTextChanged(text: Editable?) = Unit
+            })
+        }
         val buildingPalette = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             visibility = View.GONE
+            addView(buildingSearch, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+            ))
             addView(categoryScroll, LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
             ))
