@@ -439,8 +439,9 @@ class MainActivity : Activity() {
         buildingOptions.forEach { (label, definitionId, assetPath) ->
             buildingItems.addView(
                 paletteButton(label, assetPath, buildingSpriteKeys[definitionId].orEmpty()) {
-                    surface.setPlaceBuildingMode(definitionId)
-                    status.text = "اختر مكان: $label"
+                    if (surface.setPlaceBuildingMode(definitionId)) {
+                        status.text = "اختر مكان: $label"
+                    }
                 }
             )
         }
