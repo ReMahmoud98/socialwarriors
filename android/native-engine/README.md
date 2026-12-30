@@ -83,11 +83,13 @@ This is a domain/simulation layer, not yet a playable renderer or Android applic
 - [x] SWF vector-shape extraction for DefineShape/2/3/4 and Android solid/gradient/bitmap fill rasterization.
 - [x] Curated 41-source Social Wars runtime sprite package covering resource buildings, defences, factories, hangars, land/air/naval units and tree decorations.
 - [x] Bounded original UI image package with SHA-256 provenance and Android loader.
+- [x] Source-matched 41-image building/unit thumbnail package for native catalogue palettes.
+- [x] Separate nine-file combat-FX extraction under an fx/ sprite-key prefix, preserving source hashes and character-ID isolation.
 - [ ] Complete asset inventory and SWF-to-native asset conversion pipeline (remaining: bitmap-filled vector rendering, morph shapes, JPEG table repair, full clip/filter semantics, fonts/audio and broader atlas packing).
 - [x] Initial Android OpenGL ES 2.0 board-preview renderer and pan/pinch camera input.
 - [x] Initial original sprite-texture upload, per-source atlas pages, and root/nested timeline playback for a curated building/unit set.
 - [x] Initial 28-source catalogue-backed runtime sprite loading, world-scene placement and ordered bitmap/vector draws.
-- [ ] Full 862-SWF catalogue coverage, exact animation-state parity, filters, fonts and audio.
+- [ ] Full 862-SWF catalogue coverage, exact animation-state parity, advanced filters/morphs, fonts and audio.
 - [ ] Animation timeline, sprite atlas, and audio mixer.
 - [ ] Native HUD and base editing interface.
 - [ ] Complete construction/economy/unit/combat rules.
