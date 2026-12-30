@@ -180,6 +180,14 @@ fn session_error_code(error: SessionError) -> i32 {
         SessionError::Engine(crate::EngineError::BuildingUnderConstruction { .. }) => -24,
         SessionError::BuildingLevelLocked { .. } | SessionError::UnitLevelLocked { .. } => -22,
         SessionError::TrainingFacilityMissing(_) => -23,
+        SessionError::Engine(crate::EngineError::WorkerNotEligible) => -26,
+        SessionError::Engine(crate::EngineError::WorkerAlreadyAssigned) => -27,
+        SessionError::Engine(crate::EngineError::ProductionBuildingIneligible) => -28,
+        SessionError::Engine(crate::EngineError::ProductionCapacityReached) => -29,
+        SessionError::Engine(crate::EngineError::ProductionOptionMissing) => -30,
+        SessionError::Engine(crate::EngineError::ProductionTimeOverflow) => -31,
+        SessionError::Engine(crate::EngineError::ProductionYieldInvalid) => -32,
+        SessionError::Engine(crate::EngineError::ProductionNotReady { .. }) => -33,
         _ => -11,
     }
 }
@@ -365,6 +373,60 @@ pub unsafe extern "C" fn sw_native_session_train_unit(
             // SAFETY: output pointer validity is part of this function's C ABI contract.
             unsafe { *output_instance_id = id; }
             0
+        }
+        Err(error) => session_error_code(error),
+    }
+}
+
+/// Assign an eligible owned worker to a completed resource depot.
+#[no_mangle]
+pub unsafe extern "C" fn sw_native_session_assign_worker(
+    session: *mut SWNativeSession,
+    worker_id: u64,
+    building_id: u64,
+    owner: u8,
+    option_index: u32,
+    now_unix_seconds: u64,
+) -> i32 {
+    if session.is_null() { return -1; }
+    // SAFETY: pointer validity is part of the C ABI contract.
+    let session = unsafe { &mut *session };
+    session.inner.assign_worker(
+        worker_id, building_id, owner, option_index as usize, now_unix_seconds,
+    ).map_or_else(session_error_code, |_| 0)
+}
+
+/// Claim a completed worker shift. Writes the reward and remaining time on a -33 response.
+#[no_mangle]
+pub unsafe extern "C" fn sw_native_session_claim_worker_production(
+    session: *mut SWNativeSession,
+    worker_id: u64,
+    now_unix_seconds: u64,
+    output_amount: *mut i64,
+    output_resource_code: *mut u8,
+    output_building_id: *mut u64,
+    output_remaining_seconds: *mut u64,
+) -> i32 {
+    if session.is_null() || output_amount.is_null() || output_resource_code.is_null()
+        || output_building_id.is_null() || output_remaining_seconds.is_null()
+    {
+        return -1;
+    }
+    // SAFETY: pointer validity is part of the C ABI contract.
+    let session = unsafe { &mut *session };
+    match session.inner.claim_worker_production(worker_id, now_unix_seconds) {
+        Ok(result) => {
+            unsafe {
+                *output_amount = result.amount;
+                *output_resource_code = result.resource.ffi_code();
+                *output_building_id = result.building_instance_id;
+                *output_remaining_seconds = 0;
+            }
+            0
+        }
+        Err(SessionError::Engine(crate::EngineError::ProductionNotReady { remaining_seconds })) => {
+            unsafe { *output_remaining_seconds = remaining_seconds; }
+            -33
         }
         Err(error) => session_error_code(error),
     }
