@@ -23,8 +23,8 @@ class MainActivity : Activity() {
     private var restoredAtStartup = false
     private var startupSaveRejected = false
 
-    private val spawnCells = (0..15).flatMap { y ->
-        (0..15).map { x -> x to y }
+    private val spawnCells = (0..19).flatMap { y ->
+        (0..19).map { x -> x to y }
     }.asReversed()
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -157,14 +157,14 @@ class MainActivity : Activity() {
 
     private fun createStartingSession(): NativeGameSession {
         val session = NativeGameSession.create(
-            width = 16,
-            height = 16,
+            width = 20,
+            height = 20,
             resources = NativeResources(
                 gold = 20_000,
                 cash = 2_000,
                 wood = 5_000,
                 oil = 5_000,
-                steel = 5_000
+                steel = 12_000
             )
         )
         try {
@@ -190,6 +190,15 @@ class MainActivity : Activity() {
             session.placeBuilding(92, 3, 7)      // Apple Tree
             session.placeBuilding(93, 15, 3)     // Pear Tree
             session.placeBuilding(93, 15, 4)     // Pear Tree
+            session.placeBuilding(108, 16, 0)    // Grape Field
+            session.placeBuilding(109, 16, 4)    // Corn Field
+            session.placeBuilding(128, 16, 8)    // Rocket Launcher
+            session.placeBuilding(134, 0, 16)    // Field Hospital
+            session.placeBuilding(66, 3, 16)     // Stoneage
+            session.placeBuilding(168, 8, 16)    // Skylander Hangar
+            session.placeBuilding(283, 12, 16)   // Reptile Gun Academy
+            session.placeBuilding(10051, 16, 12) // Chained Assault Pack
+            session.placeBuilding(10053, 16, 16) // Chained Spider Bot
 
             session.spawnUnit(1001, 4, 5, 1)     // Worker I
             session.spawnUnit(1002, 6, 7, 1)     // Red Tank
@@ -202,6 +211,7 @@ class MainActivity : Activity() {
             session.spawnUnit(1017, 8, 10, 1)    // General Mike
             session.spawnUnit(1019, 9, 10, 1)    // Ship
             session.spawnUnit(1027, 10, 10, 1)   // Helicopter
+            selectedUnitId = session.spawnUnit(1245, 17, 14, 1) // Reptile Gun
             return session
         } catch (error: Exception) {
             session.close()
@@ -232,7 +242,8 @@ class MainActivity : Activity() {
             Triple("ميك", 1287L, "button_popupRoboticCenter.png"),
             Triple("سفينة", 1019L, "button_popupRecruitment.png"),
             Triple("مروحية", 1027L, "button_popupRecruitment.png"),
-            Triple("جيب", 1006L, "button_popupRecruitment.png")
+            Triple("جيب", 1006L, "button_popupRecruitment.png"),
+            Triple("Reptile Gun", 1245L, "button_popupRoboticCenter.png")
         )
         unitOptions.forEach { (label, definitionId, assetPath) ->
             trainingItems.addView(
@@ -283,7 +294,17 @@ class MainActivity : Activity() {
             Triple("حلفاء", 61L, "button_offerBuilding_10061_redBaron_button.png"),
             Triple("نووي", 89L, "button_popupRoboticCenter.png"),
             Triple("تفاح", 92L, "button_generic_openBuilding.png"),
-            Triple("كمثرى", 93L, "button_generic_openBuilding.png")
+            Triple("كمثرى", 93L, "button_generic_openBuilding.png"),
+            Triple("Stoneage", 66L, "button_popupRoboticCenter.png"),
+            Triple("عنب", 108L, "button_generic_openBuilding.png"),
+            Triple("ذرة", 109L, "button_generic_openBuilding.png"),
+            Triple("قاذف", 128L, "button_popupRoboticCenter.png"),
+            Triple("مستشفى ميداني", 134L, "button_generic_openBuilding.png"),
+            Triple("Skylander", 168L, "button_popupDragonCenter.png"),
+            Triple("Reptile Academy", 283L, "button_popupRoboticCenter.png"),
+            Triple("Assault Pack", 10051L, "button_popupRoboticCenter.png"),
+            Triple("Spider Bot", 10053L, "button_popupRoboticCenter.png"),
+            Triple("Skyscraper", 252L, "button_generic_openBuilding.png")
         )
         buildingOptions.forEach { (label, definitionId, assetPath) ->
             buildingItems.addView(
