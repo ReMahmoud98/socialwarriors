@@ -300,3 +300,12 @@ The session reports player-owned unit population, completed-building housing con
 population-cap bonus buildings, and the source `MAX_POPULATION_PER_LEVEL` allowance. Android shows
 the result as an estimate only. Training is not blocked by this estimate because the exact original
 population formula still requires parity confirmation.
+
+### First autonomous hostile-unit behavior
+
+Simulation ticks now give idle hostile units using owner ID `2` a deterministic nearest-building target.
+Units with an existing attack or movement order are left alone; player units (owner `1`) and
+neutral owner-`0` scenario units remain command-driven. Target selection is stable by distance and
+instance ID, so the result does not depend on hash iteration order. This is a first combat-AI slice,
+not full opponent strategy: defensive-building fire, target priorities, retreat, unit-vs-unit combat,
+and campaign spawn scheduling remain open.
