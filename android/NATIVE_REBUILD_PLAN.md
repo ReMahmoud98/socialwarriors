@@ -267,6 +267,10 @@ claiming exact parity. The source silo-capacity formula is still not sufficientl
 resource-cap enforcement remains open; no guessed silo formula has been shipped. Automated device
 validation, construction/production rendering polish, and broader economy parity remain pending.
 
+### Worker schedule import consistency guard
+
+The production catalogue parser now also rejects duplicate shift durations. This avoids ambiguous UI selection and save-state schedule matching if future source data contains repeated duration entries. The preserved four-entry schedule remains unchanged. No training duration was invented: all 308 source unit records currently carry a zero `training_time` value, so a timed training queue still needs authoritative timing semantics from the original runtime or a preserved server/client contract.
+
 ### Worker production multiplier precision guard
 
 The preserved source configuration defines worker shifts at 5, 60, 240, and 480 minutes, with multipliers 0.25, 1, 2, and 3. The native catalogue parser now rejects a multiplier that cannot be represented exactly in thousandths instead of silently rounding it during import. This protects deterministic fixed-point calculations if source data changes. It does not establish whether the original runtime rounds final resource yields up, down, or by another rule; exact yield parity and offline accumulation remain open.
