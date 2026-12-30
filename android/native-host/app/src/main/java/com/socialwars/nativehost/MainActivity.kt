@@ -215,36 +215,36 @@ class MainActivity : Activity() {
         )
         try {
             // Starter village from original 1.5.4 definitions, costs and footprints.
-            session.placeBuilding(1, 1, 1)       // House I
-            session.placeBuilding(26, 4, 1)      // Command Center
-            session.placeBuilding(40, 9, 1)      // Jeep Garage I
-            session.placeBuilding(22, 1, 4)      // Turret I
-            session.placeBuilding(2, 1, 5)       // Wood Factory I
-            session.placeBuilding(3, 4, 6)       // Oil Factory I
-            session.placeBuilding(18, 8, 6)      // Market I
-            session.placeBuilding(28, 0, 8)      // Hospital
-            session.placeBuilding(4, 6, 8)       // Steel Factory I
-            session.placeBuilding(5, 6, 5)       // Gold Factory I
-            session.placeBuilding(30, 12, 6)     // Academy I
-            session.placeBuilding(47, 13, 0)     // House II
-            session.placeBuilding(50, 13, 3)     // Bunker I
-            session.placeBuilding(54, 13, 9)     // Helicopter Hangar I
-            session.placeBuilding(61, 4, 12)     // Allies Building
-            session.placeBuilding(89, 0, 12)     // Nuclear Plant
-            session.placeBuilding(37, 8, 11)     // Hangar I
-            session.placeBuilding(92, 2, 7)      // Apple Tree
-            session.placeBuilding(92, 3, 7)      // Apple Tree
-            session.placeBuilding(93, 15, 3)     // Pear Tree
-            session.placeBuilding(93, 15, 4)     // Pear Tree
-            session.placeBuilding(108, 16, 0)    // Grape Field
-            session.placeBuilding(109, 16, 4)    // Corn Field
-            session.placeBuilding(128, 16, 8)    // Rocket Launcher
-            session.placeBuilding(134, 0, 16)    // Field Hospital
-            session.placeBuilding(66, 3, 16)     // Stoneage
-            session.placeBuilding(168, 8, 16)    // Skylander Hangar
-            session.placeBuilding(283, 12, 16)   // Reptile Gun Academy
-            session.placeBuilding(10051, 16, 12) // Chained Assault Pack
-            session.placeBuilding(10053, 16, 16) // Chained Spider Bot
+            session.placeBuildingInstant(1, 1, 1)       // House I
+            session.placeBuildingInstant(26, 4, 1)      // Command Center
+            session.placeBuildingInstant(40, 9, 1)      // Jeep Garage I
+            session.placeBuildingInstant(22, 1, 4)      // Turret I
+            session.placeBuildingInstant(2, 1, 5)       // Wood Factory I
+            session.placeBuildingInstant(3, 4, 6)       // Oil Factory I
+            session.placeBuildingInstant(18, 8, 6)      // Market I
+            session.placeBuildingInstant(28, 0, 8)      // Hospital
+            session.placeBuildingInstant(4, 6, 8)       // Steel Factory I
+            session.placeBuildingInstant(5, 6, 5)       // Gold Factory I
+            session.placeBuildingInstant(30, 12, 6)     // Academy I
+            session.placeBuildingInstant(47, 13, 0)     // House II
+            session.placeBuildingInstant(50, 13, 3)     // Bunker I
+            session.placeBuildingInstant(54, 13, 9)     // Helicopter Hangar I
+            session.placeBuildingInstant(61, 4, 12)     // Allies Building
+            session.placeBuildingInstant(89, 0, 12)     // Nuclear Plant
+            session.placeBuildingInstant(37, 8, 11)     // Hangar I
+            session.placeBuildingInstant(92, 2, 7)      // Apple Tree
+            session.placeBuildingInstant(92, 3, 7)      // Apple Tree
+            session.placeBuildingInstant(93, 15, 3)     // Pear Tree
+            session.placeBuildingInstant(93, 15, 4)     // Pear Tree
+            session.placeBuildingInstant(108, 16, 0)    // Grape Field
+            session.placeBuildingInstant(109, 16, 4)    // Corn Field
+            session.placeBuildingInstant(128, 16, 8)    // Rocket Launcher
+            session.placeBuildingInstant(134, 0, 16)    // Field Hospital
+            session.placeBuildingInstant(66, 3, 16)     // Stoneage
+            session.placeBuildingInstant(168, 8, 16)    // Skylander Hangar
+            session.placeBuildingInstant(283, 12, 16)   // Reptile Gun Academy
+            session.placeBuildingInstant(10051, 16, 12) // Chained Assault Pack
+            session.placeBuildingInstant(10053, 16, 16) // Chained Spider Bot
 
             session.spawnUnit(1001, 4, 5, 1)     // Worker I
             session.spawnUnit(1002, 6, 7, 1)     // Red Tank
