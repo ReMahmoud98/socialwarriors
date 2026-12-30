@@ -842,7 +842,11 @@ internal class SocialWarsRenderer(
                 } else {
                     ""
                 }
-                val status = "ذهب ${resources.optLong("gold")}  •  نقد ${resources.optLong("cash")}  •  خشب ${resources.optLong("wood")}  •  نفط ${resources.optLong("oil")}  •  فولاذ ${resources.optLong("steel")}  •  خبرة ${root.optLong("experience")}$progression$constructionStatus$collectionStatus$workerStatus$workerJobStatus$inventoryStatus$upgradeStatus"
+                val population = root.optJSONObject("population")
+                val populationStatus = population?.let {
+                    " • السكان (تقديري): ${it.optLong("used")}/${it.optLong("estimated_capacity")}"
+                } ?: ""
+                val status = "ذهب ${resources.optLong("gold")}  •  نقد ${resources.optLong("cash")}  •  خشب ${resources.optLong("wood")}  •  نفط ${resources.optLong("oil")}  •  فولاذ ${resources.optLong("steel")}  •  خبرة ${root.optLong("experience")}$progression$constructionStatus$collectionStatus$workerStatus$workerJobStatus$inventoryStatus$upgradeStatus$populationStatus"
                 if (status != lastResourceStatus) {
                     lastResourceStatus = status
                     onWorldStatus?.invoke(status)
