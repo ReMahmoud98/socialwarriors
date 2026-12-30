@@ -216,53 +216,32 @@ class MainActivity : Activity() {
             setPadding(8, 4, 8, 6)
             setBackgroundColor(0xDD0B1724.toInt())
         }
-        val training = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-        }
-        training.addView(makeButton("جندي", "button_popupRecruitment.png") {
-            trainUnit(1007, "الجندي")
-        }, weightedParams())
-        training.addView(makeButton("عامل") {
-            trainUnit(1001, "العامل")
-        }, weightedParams())
-        training.addView(makeButton("دبابة") {
-            trainUnit(1002, "الدبابة")
-        }, weightedParams())
-        training.addView(makeButton("بازوكا") {
-            trainUnit(1008, "البازوكا")
-        }, weightedParams())
 
-        val advancedUnits = LinearLayout(this).apply {
+        val trainingItems = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
         val unitOptions = listOf(
-            "جنرال" to 1017L,
-            "ناقل جنود" to 1010L,
-            "طائرة" to 1015L,
-            "ميك" to 1287L,
-            "سفينة" to 1019L,
-            "مروحية" to 1027L,
-            "جيب بازوكا" to 1006L
+            Triple("جندي", 1007L, "button_popupRecruitment.png"),
+            Triple("عامل", 1001L, "button_popupRecruitment.png"),
+            Triple("دبابة", 1002L, "button_popupRecruitment.png"),
+            Triple("بازوكا", 1008L, "button_popupRecruitment.png"),
+            Triple("جنرال", 1017L, "button_popupRecruitment.png"),
+            Triple("ناقل", 1010L, "button_popupRecruitment.png"),
+            Triple("طائرة", 1015L, "button_popupRecruitment.png"),
+            Triple("ميك", 1287L, "button_popupRoboticCenter.png"),
+            Triple("سفينة", 1019L, "button_popupRecruitment.png"),
+            Triple("مروحية", 1027L, "button_popupRecruitment.png"),
+            Triple("جيب", 1006L, "button_popupRecruitment.png")
         )
-        unitOptions.forEach { (label, definitionId) ->
-            advancedUnits.addView(
-                makeButton(label, "button_popupRecruitment.png") {
-                    trainUnit(definitionId, label)
-                },
-                LinearLayout.LayoutParams(
-                    (104 * resources.displayMetrics.density).toInt(),
-                    LinearLayout.LayoutParams.WRAP_CONTENT
-                ).apply {
-                    marginStart = 3
-                    marginEnd = 3
-                }
+        unitOptions.forEach { (label, definitionId, assetPath) ->
+            trainingItems.addView(
+                paletteButton(label, assetPath) { trainUnit(definitionId, label) }
             )
         }
-        val unitPalette = HorizontalScrollView(this).apply {
+        val trainingPalette = HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
-            addView(advancedUnits)
+            addView(trainingItems)
         }
 
         val orders = LinearLayout(this).apply {
@@ -280,80 +259,69 @@ class MainActivity : Activity() {
             else surface.setAttackMode(unitId)
         }, weightedParams())
         orders.addView(makeButton("إلغاء") { surface.cancelCommandMode() }, weightedParams())
+        orders.addView(makeButton("حفظ") { saveWorld() }, weightedParams())
+        orders.addView(makeButton("استعادة") { restoreWorld() }, weightedParams())
 
-        val construction = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-        }
-        construction.addView(makeButton("بيت", "button_generic_openBuilding.png") {
-            surface.setPlaceBuildingMode(1)
-        }, weightedParams())
-        construction.addView(makeButton("مصنع خشب", "button_generic_openBuilding.png") {
-            surface.setPlaceBuildingMode(2)
-        }, weightedParams())
-        construction.addView(makeButton("مصنع نفط", "button_generic_openBuilding.png") {
-            surface.setPlaceBuildingMode(3)
-        }, weightedParams())
-        construction.addView(makeButton("حفظ") { saveWorld() }, weightedParams())
-        construction.addView(makeButton("استعادة") { restoreWorld() }, weightedParams())
-
-        val advancedBuildings = LinearLayout(this).apply {
+        val buildingItems = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
         val buildingOptions = listOf(
-            "مصنع صلب" to 4L,
-            "مصنع ذهب" to 5L,
-            "سوق" to 18L,
-            "برج" to 22L,
-            "مستشفى" to 28L,
-            "أكاديمية" to 30L,
-            "بيت II" to 47L,
-            "مخبأ" to 50L,
-            "حظيرة" to 37L,
-            "حظيرة مروحية" to 54L,
-            "مبنى الحلفاء" to 61L,
-            "محطة نووية" to 89L,
-            "شجرة تفاح" to 92L,
-            "شجرة كمثرى" to 93L
+            Triple("بيت", 1L, "button_generic_openBuilding.png"),
+            Triple("خشب", 2L, "button_generic_openBuilding.png"),
+            Triple("نفط", 3L, "button_generic_openBuilding.png"),
+            Triple("صلب", 4L, "button_generic_openBuilding.png"),
+            Triple("ذهب", 5L, "button_generic_openBuilding.png"),
+            Triple("سوق", 18L, "button_generic_openBuilding.png"),
+            Triple("برج", 22L, "button_generic_openBuilding.png"),
+            Triple("مستشفى", 28L, "button_generic_openBuilding.png"),
+            Triple("أكاديمية", 30L, "button_popupRecruitment.png"),
+            Triple("بيت II", 47L, "button_generic_openBuilding.png"),
+            Triple("مخبأ", 50L, "button_generic_openBuilding.png"),
+            Triple("حظيرة", 37L, "button_popupDragonCenter.png"),
+            Triple("مروحية", 54L, "button_popupDragonCenter.png"),
+            Triple("حلفاء", 61L, "button_offerBuilding_10061_redBaron_button.png"),
+            Triple("نووي", 89L, "button_popupRoboticCenter.png"),
+            Triple("تفاح", 92L, "button_generic_openBuilding.png"),
+            Triple("كمثرى", 93L, "button_generic_openBuilding.png")
         )
-        buildingOptions.forEach { (label, definitionId) ->
-            advancedBuildings.addView(
-                makeButton(label, "button_generic_openBuilding.png") {
+        buildingOptions.forEach { (label, definitionId, assetPath) ->
+            buildingItems.addView(
+                paletteButton(label, assetPath) {
                     surface.setPlaceBuildingMode(definitionId)
                     status.text = "اختر مكان: $label"
-                },
-                LinearLayout.LayoutParams(
-                    (104 * resources.displayMetrics.density).toInt(),
-                    LinearLayout.LayoutParams.WRAP_CONTENT
-                ).apply {
-                    marginStart = 3
-                    marginEnd = 3
                 }
             )
         }
         val buildingPalette = HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
-            addView(advancedBuildings)
+            addView(buildingItems)
         }
 
-        controls.addView(training, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
-        ))
-        controls.addView(unitPalette, LinearLayout.LayoutParams(
+        controls.addView(trainingPalette, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
         ))
         controls.addView(orders, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
         ))
-        controls.addView(construction, LinearLayout.LayoutParams(
+        controls.addView(buildingPalette, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
         ))
-        controls.addView(buildingPalette, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT,
-            LinearLayout.LayoutParams.WRAP_CONTENT
-        ))
         return controls
+    }
+
+    private fun paletteButton(
+        label: String,
+        originalUiAsset: String,
+        action: () -> Unit
+    ): Button = makeButton(label, originalUiAsset, action).apply {
+        layoutParams = LinearLayout.LayoutParams(
+            (104 * resources.displayMetrics.density).toInt(),
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply {
+            marginStart = 3
+            marginEnd = 3
+        }
     }
 
     private fun makeButton(
