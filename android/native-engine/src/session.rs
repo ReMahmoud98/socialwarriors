@@ -204,7 +204,14 @@ impl NativeSession {
         }
         validate_worker_production_state(&world, &catalog)?;
         validate_inventory_state(&world, &catalog)?;
-        Ok(Self { world, catalog, last_combat_events: Vec::new() })
+        let mut session = Self { world, catalog, last_combat_events: Vec::new() };
+        // Settle construction timers that elapsed while the game was closed.
+        // Completion and XP are committed atomically by the shared settlement path.
+        let now_unix_seconds = current_unix_seconds();
+        if now_unix_seconds > 0 {
+            session.complete_due_constructions(now_unix_seconds)?;
+        }
+        Ok(session)
     }
 
     /// Grant catalogue inventory from a validated quest, collection, or reward transaction.
