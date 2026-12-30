@@ -142,12 +142,30 @@ mod tests {
         let house = BuildingDefinition {
             id: 1, name: "House".to_owned(), width: 2, height: 2, max_health: 180,
             cost: ResourceBundle::default(), sprite_key: "sprites/house.swf".to_owned(),
+            collect_amount: 0, collect_resource: None, max_collects: 0,
         };
         world.place_building(&house, GridPoint { x: 2, y: 3 }, 0).unwrap();
         world.advance_tick().unwrap();
         let encoded = encode(&world).unwrap();
         let restored = decode(&encoded).unwrap();
         assert_eq!(restored, world);
+    }
+
+    #[test]
+    fn restores_older_building_records_without_collection_counters() {
+        let mut world = World::new(8, 8, ResourceBundle::default()).unwrap();
+        let house = BuildingDefinition {
+            id: 1, name: "House".to_owned(), width: 1, height: 1, max_health: 100,
+            cost: ResourceBundle::default(), sprite_key: "house".to_owned(),
+            collect_amount: 0, collect_resource: None, max_collects: 0,
+        };
+        world.place_building(&house, GridPoint { x: 1, y: 1 }, 0).unwrap();
+        let mut json: serde_json::Value = serde_json::from_str(&encode(&world).unwrap()).unwrap();
+        let buildings = json["world"]["buildings"].as_object_mut().unwrap();
+        let building = buildings.values_mut().next().unwrap();
+        building.as_object_mut().unwrap().remove("collections_used");
+        let restored = decode(&json.to_string()).unwrap();
+        assert_eq!(restored.buildings.values().next().unwrap().collections_used, 0);
     }
 
     #[test]
@@ -162,13 +180,14 @@ mod tests {
         let house = BuildingDefinition {
             id: 1, name: "House".to_owned(), width: 2, height: 2, max_health: 100,
             cost: ResourceBundle::default(), sprite_key: "house".to_owned(),
+            collect_amount: 0, collect_resource: None, max_collects: 0,
         };
         world.place_building(&house, GridPoint { x: 1, y: 1 }, 0).unwrap();
         let second_id = world.next_instance_id;
         world.buildings.insert(second_id, crate::BuildingInstance {
             instance_id: second_id, definition_id: 1, position: GridPoint { x: 2, y: 2 },
             rotation_quadrants: 0, footprint_width: 2, footprint_height: 2,
-            health: 100, level: 1,
+            health: 100, level: 1, collections_used: 0,
         });
         world.next_instance_id += 1;
         assert!(matches!(encode(&world), Err(SaveError::InvalidWorld(_))));
