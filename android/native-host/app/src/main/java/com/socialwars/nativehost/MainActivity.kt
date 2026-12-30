@@ -22,8 +22,8 @@ class MainActivity : Activity() {
     private var restoredAtStartup = false
     private var startupSaveRejected = false
 
-    private val spawnCells = (0..11).flatMap { y ->
-        (0..11).map { x -> x to y }
+    private val spawnCells = (0..15).flatMap { y ->
+        (0..15).map { x -> x to y }
     }.asReversed()
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -156,35 +156,47 @@ class MainActivity : Activity() {
 
     private fun createStartingSession(): NativeGameSession {
         val session = NativeGameSession.create(
-            width = 12,
-            height = 12,
+            width = 16,
+            height = 16,
             resources = NativeResources(
                 gold = 20_000,
                 cash = 2_000,
-                wood = 2_000,
-                oil = 2_000,
-                steel = 2_000
+                wood = 5_000,
+                oil = 5_000,
+                steel = 5_000
             )
         )
         try {
-            // Starter village built from original 1.5.4 catalogue entries and costs.
-            session.placeBuilding(1, 1, 1)     // House I
-            session.placeBuilding(26, 4, 1)    // Command Center
-            session.placeBuilding(40, 9, 1)    // Jeep Garage I
-            session.placeBuilding(22, 1, 4)    // Turret I
-            session.placeBuilding(2, 1, 5)     // Wood Factory I
-            session.placeBuilding(3, 4, 6)     // Oil Factory I
-            session.placeBuilding(18, 8, 6)    // Market I
-            session.placeBuilding(28, 0, 8)    // Hospital
+            // Starter village from original 1.5.4 definitions, costs and footprints.
+            session.placeBuilding(1, 1, 1)       // House I
+            session.placeBuilding(26, 4, 1)      // Command Center
+            session.placeBuilding(40, 9, 1)      // Jeep Garage I
+            session.placeBuilding(22, 1, 4)      // Turret I
+            session.placeBuilding(2, 1, 5)       // Wood Factory I
+            session.placeBuilding(3, 4, 6)       // Oil Factory I
+            session.placeBuilding(18, 8, 6)      // Market I
+            session.placeBuilding(28, 0, 8)      // Hospital
+            session.placeBuilding(4, 6, 8)       // Steel Factory I
+            session.placeBuilding(5, 6, 5)       // Gold Factory I
+            session.placeBuilding(30, 12, 6)     // Academy I
+            session.placeBuilding(47, 13, 0)     // House II
+            session.placeBuilding(50, 13, 3)     // Bunker I
+            session.placeBuilding(54, 13, 9)     // Helicopter Hangar I
+            session.placeBuilding(61, 4, 12)     // Allies Building
+            session.placeBuilding(89, 0, 12)     // Nuclear Plant
+            session.placeBuilding(37, 8, 11)     // Hangar I
 
-            session.spawnUnit(1001, 4, 5, 1)   // Worker I
-            session.spawnUnit(1002, 6, 6, 1)   // Red Tank
-            session.spawnUnit(1006, 7, 6, 1)   // Killer Bazooka Jeep
-            selectedUnitId = session.spawnUnit(1007, 7, 5, 1) // Soldier
-            session.spawnUnit(1008, 4, 9, 1)   // Bazooka
-            session.spawnUnit(1010, 5, 9, 1)   // APC
-            session.spawnUnit(1015, 6, 9, 1)   // Aircraft
-            session.spawnUnit(1287, 7, 9, 1)   // Avenger Mech
+            session.spawnUnit(1001, 4, 5, 1)     // Worker I
+            session.spawnUnit(1002, 6, 7, 1)     // Red Tank
+            session.spawnUnit(1006, 7, 7, 1)     // Killer Bazooka Jeep
+            selectedUnitId = session.spawnUnit(1007, 5, 8, 1) // Soldier
+            session.spawnUnit(1008, 4, 9, 1)     // Bazooka
+            session.spawnUnit(1010, 5, 9, 1)     // APC
+            session.spawnUnit(1015, 6, 10, 1)    // Aircraft
+            session.spawnUnit(1287, 7, 10, 1)    // Avenger Mech
+            session.spawnUnit(1017, 8, 10, 1)    // General Mike
+            session.spawnUnit(1019, 9, 10, 1)    // Ship
+            session.spawnUnit(1027, 10, 10, 1)   // Helicopter
             return session
         } catch (error: Exception) {
             session.close()
