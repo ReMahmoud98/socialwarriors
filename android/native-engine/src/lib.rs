@@ -110,6 +110,8 @@ pub struct BuildingDefinition {
     pub sprite_key: String,
     pub collect_amount: i64,
     pub collect_resource: Option<ResourceKind>,
+    pub collect_experience: u64,
+    pub activation_seconds: u64,
     /// Zero in the source catalogue is treated as unlimited collections.
     pub max_collects: u32,
 }
@@ -126,12 +128,16 @@ pub struct BuildingInstance {
     pub level: u16,
     #[serde(default)]
     pub collections_used: u32,
+    /// Unix timestamp of the latest successful collection; zero means never collected.
+    #[serde(default)]
+    pub last_collected_at: u64,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CollectionResult {
     pub amount: i64,
     pub resource: ResourceKind,
+    pub experience: u64,
     /// None means the catalogue defines no per-building collection limit.
     pub remaining: Option<u32>,
 }
@@ -165,6 +171,8 @@ pub struct World {
     pub width: u16,
     pub height: u16,
     pub resources: ResourceBundle,
+    #[serde(default)]
+    pub experience: u64,
     pub buildings: BTreeMap<u64, BuildingInstance>,
     pub units: BTreeMap<u64, UnitInstance>,
     pub next_instance_id: u64,
@@ -175,7 +183,7 @@ impl World {
     pub fn new(width: u16, height: u16, resources: ResourceBundle) -> Result<Self, EngineError> {
         if width == 0 || height == 0 { return Err(EngineError::InvalidWorldSize); }
         Ok(Self {
-            width, height, resources,
+            width, height, resources, experience: 0,
             buildings: BTreeMap::new(),
             units: BTreeMap::new(),
             next_instance_id: 1,
@@ -187,7 +195,11 @@ impl World {
         &mut self,
         building_id: u64,
         definition: &BuildingDefinition,
+        now_unix_seconds: u64,
     ) -> Result<CollectionResult, EngineError> {
+        if now_unix_seconds == 0 {
+            return Err(EngineError::InvalidTimestamp);
+        }
         let building = self.buildings.get(&building_id).ok_or(EngineError::BuildingMissing)?;
         if building.definition_id != definition.id {
             return Err(EngineError::BuildingDefinitionMismatch);
@@ -199,19 +211,35 @@ impl World {
         if definition.max_collects > 0 && building.collections_used >= definition.max_collects {
             return Err(EngineError::CollectionLimitReached);
         }
+        if definition.activation_seconds > 0 && building.last_collected_at > 0 {
+            let ready_at = building.last_collected_at
+                .checked_add(definition.activation_seconds)
+                .unwrap_or(u64::MAX);
+            if now_unix_seconds < ready_at {
+                return Err(EngineError::CollectionCoolingDown {
+                    remaining_seconds: ready_at - now_unix_seconds,
+                });
+            }
+        }
         let next_resources = self.resources
             .checked_add_collection(resource, definition.collect_amount)
             .ok_or(EngineError::ResourceOverflow)?;
+        let next_experience = self.experience
+            .checked_add(definition.collect_experience)
+            .ok_or(EngineError::ExperienceOverflow)?;
         let next_used = building.collections_used
             .checked_add(1)
             .ok_or(EngineError::CollectionCountOverflow)?;
         self.resources = next_resources;
-        self.buildings.get_mut(&building_id)
-            .ok_or(EngineError::BuildingMissing)?
-            .collections_used = next_used;
+        self.experience = next_experience;
+        let updated = self.buildings.get_mut(&building_id)
+            .ok_or(EngineError::BuildingMissing)?;
+        updated.collections_used = next_used;
+        updated.last_collected_at = now_unix_seconds;
         Ok(CollectionResult {
             amount: definition.collect_amount,
             resource,
+            experience: definition.collect_experience,
             remaining: (definition.max_collects > 0)
                 .then_some(definition.max_collects.saturating_sub(next_used)),
         })
@@ -256,7 +284,8 @@ impl World {
             rotation_quadrants: rotation_quadrants % 4,
             footprint_width: w,
             footprint_height: h,
-            health: definition.max_health, level: 1, collections_used: 0,
+            health: definition.max_health, level: 1,
+            collections_used: 0, last_collected_at: 0,
         });
         Ok(id)
     }
@@ -641,7 +670,10 @@ pub enum EngineError {
     BuildingDefinitionMismatch,
     NothingToCollect,
     CollectionLimitReached,
+    CollectionCoolingDown { remaining_seconds: u64 },
+    InvalidTimestamp,
     ResourceOverflow,
+    ExperienceOverflow,
     CollectionCountOverflow,
     TargetMissing,
     UnitMissing,
@@ -669,7 +701,8 @@ mod tests {
         BuildingDefinition {
             id, name: format!("building-{id}"), width, height, max_health: 100,
             cost, sprite_key: format!("building/{id}"), collect_amount: 0,
-            collect_resource: None, max_collects: 0,
+            collect_resource: None, collect_experience: 0, activation_seconds: 0,
+            max_collects: 0,
         }
     }
 
