@@ -30,7 +30,7 @@ internal class NativeSpriteCatalog private constructor(
 
     companion object {
         private const val MAX_CATALOG_BYTES = 2 * 1024 * 1024
-        private const val MAX_SOURCES = 64
+        private const val MAX_SOURCES = 80
         private const val CATALOG_PATH = "socialwars/sprite_catalog/catalog.json"
 
         fun load(
