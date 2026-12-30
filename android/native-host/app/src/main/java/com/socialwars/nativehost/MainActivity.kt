@@ -302,8 +302,9 @@ class MainActivity : Activity() {
             val spriteKey = record.optString("sprite_key")
                 .removePrefix("sprites/")
                 .removeSuffix(".swf")
+            val details = "ضرر ${record.optInt("damage")} • مدى ${record.optInt("attack_range")} • سكان ${record.optInt("population")}\nتكلفة: ${formatResourceCost(record.optJSONObject("cost"))}"
             trainingItems.addView(
-                paletteButton(label, "button_popupRecruitment.png", spriteKey) {
+                paletteButton(label, "button_popupRecruitment.png", spriteKey, details) {
                     trainUnit(definitionId, label)
                 }
             )
@@ -350,8 +351,10 @@ class MainActivity : Activity() {
             val spriteKey = record.optString("sprite_key")
                 .removePrefix("sprites/")
                 .removeSuffix(".swf")
+            val size = "${record.optInt("width")}×${record.optInt("height")}"
+            val details = "$size • مستوى $requiredLevel\nالتكلفة: ${formatResourceCost(record.optJSONObject("cost"))}"
             buildingItems.addView(
-                paletteButton(label, "button_generic_openBuilding.png", spriteKey) {
+                paletteButton(label, "button_generic_openBuilding.png", spriteKey, details) {
                     if (surface.setPlaceBuildingMode(definitionId)) {
                         status.text = "اختر مكان: $sourceName"
                     }
@@ -627,10 +630,25 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun formatResourceCost(cost: org.json.JSONObject?): String {
+        if (cost == null) return "غير محددة"
+        val values = listOf(
+            "ذهب" to cost.optLong("gold"),
+            "نقد" to cost.optLong("cash"),
+            "خشب" to cost.optLong("wood"),
+            "نفط" to cost.optLong("oil"),
+            "فولاذ" to cost.optLong("steel")
+        ).filter { it.second > 0L }
+        return values.takeIf { it.isNotEmpty() }
+            ?.joinToString("، ") { "${it.first} ${it.second}" }
+            ?: "مجاني"
+    }
+
     private fun paletteButton(
         label: String,
         originalUiAsset: String,
         spriteKey: String,
+        details: String? = null,
         action: () -> Unit
     ): View = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
@@ -648,6 +666,19 @@ class MainActivity : Activity() {
             (100 * resources.displayMetrics.density).toInt(),
             (58 * resources.displayMetrics.density).toInt()
         ))
+        if (!details.isNullOrBlank()) {
+            addView(TextView(this@MainActivity).apply {
+                text = details
+                textSize = 8f
+                gravity = Gravity.CENTER
+                setTextColor(0xFFD5E0EA.toInt())
+                setPadding(3, 2, 3, 2)
+                maxLines = 2
+            }, LinearLayout.LayoutParams(
+                (104 * resources.displayMetrics.density).toInt(),
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ))
+        }
         addView(makeButton(label, originalUiAsset, action), LinearLayout.LayoutParams(
             (104 * resources.displayMetrics.density).toInt(),
             LinearLayout.LayoutParams.WRAP_CONTENT
