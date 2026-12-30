@@ -118,6 +118,13 @@ pub struct BuildingDefinition {
     pub upgrade_to: Option<i64>,
     /// Inventory item IDs and quantities required to upgrade into this definition.
     pub upgrade_inventory_requirements: BTreeMap<i64, u32>,
+    /// Original source-catalogue population/storage value for this building.
+    pub population: u64,
+    /// Original source-catalogue worker/unit capacity.
+    pub unit_capacity: u32,
+    /// Parsed source property flags used by storage and economy rules.
+    pub is_silo: bool,
+    pub is_depot: bool,
     pub cost: ResourceBundle,
     pub sprite_key: String,
     pub collect_amount: i64,
