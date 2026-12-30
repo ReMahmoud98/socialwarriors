@@ -77,6 +77,16 @@ int32_t sw_native_session_order_move(
 int32_t sw_native_session_order_attack(
     SWNativeSession *session, uint64_t unit_id, uint64_t target_building_id
 );
+/* Collects a building's configured resource reward. Resource codes:
+ * 1 gold, 2 cash, 3 wood, 4 oil, 5 steel. output_remaining=-1 means unlimited.
+ */
+int32_t sw_native_session_collect_building(
+    SWNativeSession *session,
+    uint64_t building_id,
+    int64_t *output_amount,
+    uint8_t *output_resource_code,
+    int64_t *output_remaining
+);
 int32_t sw_native_session_advance_tick(SWNativeSession *session);
 
 /* JSON outputs use a size-query call with output=NULL and capacity=0.
