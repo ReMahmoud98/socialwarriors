@@ -452,6 +452,38 @@ fn advance_level_progression(
         }
 
         #[test]
+        fn player_training_requires_a_valid_placed_facility_and_level() {
+            let mut session = NativeSession::new(12, 12, rich_resources()).unwrap();
+            assert!(matches!(
+                session.train_unit(1007, GridPoint { x: 2, y: 2 }, 1, 1_700_000_000),
+                Err(SessionError::TrainingFacilityMissing(1007))
+            ));
+
+            session.place_building(30, GridPoint { x: 1, y: 1 }, 0).unwrap();
+            let soldier = session.train_unit(
+                1007, GridPoint { x: 6, y: 6 }, 1, 1_700_000_001,
+            ).unwrap();
+            assert!(soldier > 0);
+
+            assert!(matches!(
+                session.train_unit(1027, GridPoint { x: 7, y: 6 }, 1, 1_700_000_002),
+                Err(SessionError::UnitLevelLocked { required: 4, current: 1 })
+                    | Err(SessionError::TrainingFacilityMissing(1027))
+            ));
+        }
+
+        #[test]
+        fn player_placement_rejects_buildings_above_the_current_level() {
+            let mut session = NativeSession::new(12, 12, rich_resources()).unwrap();
+            assert!(matches!(
+                session.place_building_at(
+                    40, GridPoint { x: 2, y: 2 }, 0, 1_700_000_000,
+                ),
+                Err(SessionError::BuildingLevelLocked { required: 5, current: 1 })
+            ));
+        }
+
+        #[test]
         fn collection_crossing_a_level_threshold_grants_the_original_reward_once() {
             let mut session = NativeSession::new(12, 12, rich_resources()).unwrap();
             let before_wood = session.world.resources.wood;
