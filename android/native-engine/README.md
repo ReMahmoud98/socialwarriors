@@ -84,6 +84,7 @@ This is a domain/simulation layer, not yet a playable renderer or Android applic
 - [x] Curated 41-source Social Wars runtime sprite package covering resource buildings, defences, factories, hangars, land/air/naval units and tree decorations.
 - [x] Bounded original UI image package with SHA-256 provenance and Android loader.
 - [x] Source-matched 41-image building/unit thumbnail package for native catalogue palettes.
+- [x] Bounded original 21-file MP3 audio package with per-file SHA-256 provenance and Android SoundPool/MediaPlayer wrapper.
 - [x] Separate nine-file combat-FX extraction under an fx/ sprite-key prefix, preserving source hashes and character-ID isolation.
 - [ ] Complete asset inventory and SWF-to-native asset conversion pipeline (remaining: bitmap-filled vector rendering, morph shapes, JPEG table repair, full clip/filter semantics, fonts/audio and broader atlas packing).
 - [x] Initial Android OpenGL ES 2.0 board-preview renderer and pan/pinch camera input.
