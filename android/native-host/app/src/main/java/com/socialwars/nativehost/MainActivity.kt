@@ -245,9 +245,25 @@ class MainActivity : Activity() {
             Triple("جيب", 1006L, "button_popupRecruitment.png"),
             Triple("Reptile Gun", 1245L, "button_popupRoboticCenter.png")
         )
+        val unitSpriteKeys = mapOf(
+            1007L to "1007_soldier_1_m",
+            1001L to "1001_worker_m",
+            1002L to "1002_Red_Tank_m",
+            1008L to "1008_bazooka_1_m",
+            1017L to "1017_good_boy",
+            1010L to "1010_apc_m",
+            1015L to "1015_aircraft_1_m",
+            1287L to "1287_avenger_mech",
+            1019L to "1019_ship_m2",
+            1027L to "1027_helicopter_1_m",
+            1006L to "1006_red_bazooka_jeep_m",
+            1245L to "1245_reptile_gun"
+        )
         unitOptions.forEach { (label, definitionId, assetPath) ->
             trainingItems.addView(
-                paletteButton(label, assetPath) { trainUnit(definitionId, label) }
+                paletteButton(
+                    label, assetPath, unitSpriteKeys[definitionId].orEmpty()
+                ) { trainUnit(definitionId, label) }
             )
         }
         val trainingPalette = HorizontalScrollView(this).apply {
@@ -306,9 +322,40 @@ class MainActivity : Activity() {
             Triple("Spider Bot", 10053L, "button_popupRoboticCenter.png"),
             Triple("Skyscraper", 252L, "button_generic_openBuilding.png")
         )
+        val buildingSpriteKeys = mapOf(
+            1L to "0001_house_1_m",
+            2L to "0002_depot_wood_1_m",
+            3L to "0003_depot_oil_1_m",
+            4L to "0004_depot_steel_1_m",
+            5L to "0005_depot_gold_1_m",
+            18L to "0018_market_1_m",
+            22L to "0022_tower_1_m",
+            28L to "0028_hospital_1_m",
+            30L to "0030_academy_1_m",
+            47L to "0047_house_2_m",
+            50L to "0050_bunker_1_m",
+            37L to "0037_hangar_1_m",
+            54L to "0054_copter_hangar_1_m",
+            61L to "0061_allies_building_m",
+            89L to "0089_nuclear_plant_m",
+            92L to "0092_apple_tree_m",
+            93L to "0093_pear_tree_m",
+            66L to "0066_stoneage_marvel_m",
+            108L to "0108_grape_field_m",
+            109L to "0109_corn_field_m",
+            128L to "0128_rocket_launcher_m",
+            134L to "0134_field_hospital_m",
+            168L to "0168_skylander_hangar_m",
+            283L to "283_reptile_gun_hangar",
+            10051L to "10051_chained_assault_pack",
+            10053L to "10053_chained_spider_bot",
+            252L to "252_skyscraper"
+        )
         buildingOptions.forEach { (label, definitionId, assetPath) ->
             buildingItems.addView(
-                paletteButton(label, assetPath) {
+                paletteButton(
+                    label, assetPath, buildingSpriteKeys[definitionId].orEmpty()
+                ) {
                     surface.setPlaceBuildingMode(definitionId)
                     status.text = "اختر مكان: $label"
                 }
@@ -334,15 +381,28 @@ class MainActivity : Activity() {
     private fun paletteButton(
         label: String,
         originalUiAsset: String,
+        spriteKey: String,
         action: () -> Unit
-    ): Button = makeButton(label, originalUiAsset, action).apply {
-        layoutParams = LinearLayout.LayoutParams(
+    ): View = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        gravity = Gravity.CENTER
+        setPadding(3, 2, 3, 2)
+        val thumbnail = ImageView(this@MainActivity).apply {
+            NativeUiAssets.spriteThumbnail(this@MainActivity, spriteKey)?.let {
+                setImageDrawable(it)
+            }
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            contentDescription = label
+            setBackgroundColor(0x550B1724)
+        }
+        addView(thumbnail, LinearLayout.LayoutParams(
+            (100 * resources.displayMetrics.density).toInt(),
+            (58 * resources.displayMetrics.density).toInt()
+        ))
+        addView(makeButton(label, originalUiAsset, action), LinearLayout.LayoutParams(
             (104 * resources.displayMetrics.density).toInt(),
             LinearLayout.LayoutParams.WRAP_CONTENT
-        ).apply {
-            marginStart = 3
-            marginEnd = 3
-        }
+        ))
     }
 
     private fun makeButton(
