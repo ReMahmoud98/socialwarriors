@@ -44,6 +44,14 @@ class MainActivity : Activity() {
         audio = NativeAudioAssets(this)
         surface = SocialWarsSurface(this, gameSession)
         surface.onCombatSound = { soundName -> audio.play(soundName) }
+        surface.onUnitSelected = { instanceId ->
+            selectedUnitId = instanceId
+            if (instanceId != null) {
+                status.text = "تم تحديد الوحدة #$instanceId"
+            } else {
+                status.text = "لم يتم تحديد وحدة"
+            }
+        }
         val root = FrameLayout(this).apply {
             addView(surface, FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
