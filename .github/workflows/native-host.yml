@@ -62,6 +62,17 @@ jobs:
             assets/sprites/0092_apple_tree_m.swf
             assets/sprites/0093_pear_tree_m.swf
             assets/sprites/1287_avenger_mech.swf
+            assets/sprites/0066_stoneage_marvel_m.swf
+            assets/sprites/0108_grape_field_m.swf
+            assets/sprites/0109_corn_field_m.swf
+            assets/sprites/0128_rocket_launcher_m.swf
+            assets/sprites/0134_field_hospital_m.swf
+            assets/sprites/0168_skylander_hangar_m.swf
+            assets/sprites/252_skyscraper.swf
+            assets/sprites/283_reptile_gun_hangar.swf
+            assets/sprites/1245_reptile_gun.swf
+            assets/sprites/10051_chained_assault_pack.swf
+            assets/sprites/10053_chained_spider_bot.swf
             assets/images/en/button_generic_openBuilding.png
             assets/images/en/button_popupRecruitment.png
             assets/images/en/button_popupDragonCenter.png
