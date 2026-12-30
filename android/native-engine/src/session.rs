@@ -174,7 +174,7 @@ impl NativeSession {
             .get(self.world.level.saturating_sub(1) as usize);
         let next_level = self.catalog.levels.get(self.world.level as usize);
         let snapshot = SessionSnapshot {
-            schema_version: 1,
+            schema_version: 2,
             tick: self.world.tick,
             width: self.world.width,
             height: self.world.height,
@@ -258,7 +258,7 @@ fn advance_level_progression(
 
             let snapshot: serde_json::Value =
                 serde_json::from_slice(&session.snapshot_json().unwrap()).unwrap();
-            assert_eq!(snapshot["schema_version"], 1);
+            assert_eq!(snapshot["schema_version"], 2);
             assert_eq!(snapshot["tick"], 1);
             assert_eq!(snapshot["items"].as_array().unwrap().len(), 2);
             assert!(building_id > 0 && unit_id > 0);
