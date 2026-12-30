@@ -137,6 +137,25 @@ jobs:
             assets/fx/p.bullet.swf
             assets/fx/p.missileM.swf
             assets/fx/p.nuclear.swf
+            assets/sounds/click1.mp3
+            assets/sounds/clicck4.mp3
+            assets/sounds/construcc.mp3
+            assets/sounds/final.construc_1.mp3
+            assets/sounds/destroy_building.mp3
+            assets/sounds/explo1.mp3
+            assets/sounds/misil.mp3
+            assets/sounds/gunloop_1.mp3
+            assets/sounds/RobotShot1.mp3
+            assets/sounds/levelUP_1.mp3
+            assets/sounds/lumber.mp3
+            assets/sounds/gold.mp3
+            assets/sounds/metal.mp3
+            assets/sounds/curar_2.mp3
+            assets/sounds/collect.mp3
+            assets/sounds/100_enabled2.mp3
+            assets/sounds/101_imready.mp3
+            assets/sounds/BACKGROUND.mp3
+            assets/sounds/battle_1.mp3
             assets/thumbs/0004_depot_steel_1_m.jpg
             assets/thumbs/0005_depot_gold_1_m.jpg
             assets/thumbs/0030_academy_1_m.jpg
