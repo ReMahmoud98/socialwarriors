@@ -3,6 +3,7 @@ package com.socialwars.nativehost
 import android.content.Context
 import android.opengl.GLSurfaceView
 import android.view.MotionEvent
+import android.view.ViewConfiguration
 import kotlin.math.abs
 
 internal class SocialWarsSurface(
@@ -40,6 +41,10 @@ internal class SocialWarsSurface(
     private var downX = 0f
     private var downY = 0f
     private var lastDistance = 0f
+    private var lastFocusX = 0f
+    private var lastFocusY = 0f
+    private var multiTouchActive = false
+    private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop.toFloat()
     private var gestureMoved = false
 
     fun setMoveMode(unitId: Long) {
@@ -157,30 +162,55 @@ internal class SocialWarsSurface(
                 lastY = event.y
                 downX = event.x
                 downY = event.y
+                lastDistance = 0f
+                multiTouchActive = false
                 gestureMoved = false
                 return true
             }
             MotionEvent.ACTION_POINTER_DOWN -> {
-                if (event.pointerCount >= 2) lastDistance = distance(event)
+                if (event.pointerCount >= 2) {
+                    lastDistance = distance(event)
+                    lastFocusX = (event.getX(0) + event.getX(1)) * 0.5f
+                    lastFocusY = (event.getY(0) + event.getY(1)) * 0.5f
+                    multiTouchActive = true
+                }
                 gestureMoved = true
                 return true
             }
             MotionEvent.ACTION_MOVE -> {
                 if (event.pointerCount >= 2) {
                     val current = distance(event)
+                    val focusX = (event.getX(0) + event.getX(1)) * 0.5f
+                    val focusY = (event.getY(0) + event.getY(1)) * 0.5f
                     if (lastDistance > 0f && current > 0f) {
-                        val ratio = current / lastDistance
-                        queueEvent { gameRenderer.zoomBy(ratio) }
+                        val ratio = (current / lastDistance).coerceIn(0.8f, 1.25f)
+                        val anchorX = lastFocusX
+                        val anchorY = lastFocusY
+                        val panX = focusX - lastFocusX
+                        val panY = focusY - lastFocusY
+                        queueEvent {
+                            if (abs(ratio - 1f) > 0.001f) {
+                                gameRenderer.zoomAt(ratio, anchorX, anchorY)
+                            }
+                            if (abs(panX) > 0.1f || abs(panY) > 0.1f) {
+                                gameRenderer.panBy(panX, panY)
+                            }
+                        }
                     }
                     lastDistance = current
+                    lastFocusX = focusX
+                    lastFocusY = focusY
+                    multiTouchActive = true
                     gestureMoved = true
                 } else {
                     val dx = event.x - lastX
                     val dy = event.y - lastY
-                    if (abs(event.x - downX) > 8f || abs(event.y - downY) > 8f) {
+                    if (abs(event.x - downX) > touchSlop || abs(event.y - downY) > touchSlop) {
                         gestureMoved = true
                     }
-                    if (gestureMoved) queueEvent { gameRenderer.panBy(dx, dy) }
+                    if (gestureMoved && !multiTouchActive) {
+                        queueEvent { gameRenderer.panBy(dx, dy) }
+                    }
                 }
                 lastX = event.x
                 lastY = event.y
@@ -189,10 +219,25 @@ internal class SocialWarsSurface(
             MotionEvent.ACTION_UP -> {
                 if (!gestureMoved) dispatchCommandTap(event.x, event.y)
                 lastDistance = 0f
+                multiTouchActive = false
                 return true
             }
-            MotionEvent.ACTION_POINTER_UP, MotionEvent.ACTION_CANCEL -> {
+            MotionEvent.ACTION_POINTER_UP -> {
+                val remainingIndex = if (event.actionIndex == 0) 1 else 0
+                if (remainingIndex < event.pointerCount) {
+                    lastX = event.getX(remainingIndex)
+                    lastY = event.getY(remainingIndex)
+                    downX = lastX
+                    downY = lastY
+                }
                 lastDistance = 0f
+                multiTouchActive = false
+                gestureMoved = true
+                return true
+            }
+            MotionEvent.ACTION_CANCEL -> {
+                lastDistance = 0f
+                multiTouchActive = false
                 gestureMoved = true
                 return true
             }
