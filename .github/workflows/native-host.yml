@@ -128,6 +128,15 @@ jobs:
             assets/thumbs/1010_apc_m.jpg
             assets/thumbs/1015_aircraft_1_m.jpg
             assets/thumbs/1287_avenger_mech.jpg
+            assets/fx/b.bazookaSmall.swf
+            assets/fx/b.blueExplosion.swf
+            assets/fx/b.fireExplosion.swf
+            assets/fx/b.missile.swf
+            assets/fx/b.nuclear.swf
+            assets/fx/b.smoke.swf
+            assets/fx/p.bullet.swf
+            assets/fx/p.missileM.swf
+            assets/fx/p.nuclear.swf
             assets/thumbs/0004_depot_steel_1_m.jpg
             assets/thumbs/0005_depot_gold_1_m.jpg
             assets/thumbs/0030_academy_1_m.jpg
