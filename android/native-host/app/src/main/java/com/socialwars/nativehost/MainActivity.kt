@@ -212,6 +212,7 @@ class MainActivity : Activity() {
                 "تم تحصيل",
                 "تم إسناد العامل",
                 "تم نقل المبنى",
+                "بدأت ترقية المبنى",
                 "بدأ عمل العامل",
                 "تم استلام +"
             ).any { prefix -> message.startsWith(prefix) }) {
