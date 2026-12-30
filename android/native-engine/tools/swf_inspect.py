@@ -46,24 +46,39 @@ class SwfError(ValueError):
     pass
 
 
+MAX_INPUT_BYTES = 128 * 1024 * 1024
+MAX_DECODED_BYTES = 256 * 1024 * 1024
+
+
 def _decompress(data: bytes) -> tuple[bytes, str, int]:
+    if len(data) > MAX_INPUT_BYTES:
+        raise SwfError("SWF input exceeds safety limit")
     if len(data) < 8:
         raise SwfError("file is shorter than the SWF header")
     signature = data[:3]
     version = data[3]
     declared = struct.unpack_from("<I", data, 4)[0]
+    if declared < 8 or declared > MAX_DECODED_BYTES:
+        raise SwfError("declared SWF size exceeds safety limit")
+    expected = declared - 8
     if signature == b"FWS":
         body, compression = data[8:], "none"
     elif signature == b"CWS":
         try:
-            body = zlib.decompress(data[8:])
+            dec = zlib.decompressobj()
+            body = dec.decompress(data[8:], expected + 1)
         except zlib.error as exc:
             raise SwfError(f"invalid CWS zlib stream: {exc}") from exc
+        if (len(body) != expected or not dec.eof or dec.unconsumed_tail
+                or dec.unused_data):
+            raise SwfError("CWS decompressed size or stream termination is invalid")
         compression = "zlib"
     elif signature == b"ZWS":
         if len(data) < 17:
             raise SwfError("truncated ZWS LZMA header")
         compressed_length = struct.unpack_from("<I", data, 8)[0]
+        if compressed_length > MAX_INPUT_BYTES or len(data) != 17 + compressed_length:
+            raise SwfError("ZWS compressed length is invalid")
         props = data[12:17]
         prop = props[0]
         if prop >= 9 * 5 * 5:
@@ -73,12 +88,10 @@ def _decompress(data: bytes) -> tuple[bytes, str, int]:
         lp = remainder % 5
         pb = remainder // 5
         dictionary_size = struct.unpack_from("<I", props, 1)[0]
-        compressed = data[17:17 + compressed_length]
-        if len(compressed) != compressed_length:
-            raise SwfError("truncated ZWS compressed payload")
+        if dictionary_size < 4096 or dictionary_size > MAX_DECODED_BYTES:
+            raise SwfError("ZWS LZMA dictionary exceeds safety limit")
         try:
-            body = lzma.decompress(
-                compressed,
+            dec = lzma.LZMADecompressor(
                 format=lzma.FORMAT_RAW,
                 filters=[{
                     "id": lzma.FILTER_LZMA1,
@@ -88,12 +101,15 @@ def _decompress(data: bytes) -> tuple[bytes, str, int]:
                     "pb": pb,
                 }],
             )
+            body = dec.decompress(data[17:], max_length=expected + 1)
         except lzma.LZMAError as exc:
             raise SwfError(f"invalid ZWS LZMA stream: {exc}") from exc
+        if len(body) != expected or not dec.eof or dec.unused_data:
+            raise SwfError("ZWS decompressed size or stream termination is invalid")
         compression = "lzma"
     else:
         raise SwfError("unknown SWF signature")
-    if declared != len(body) + 8:
+    if len(body) != expected:
         raise SwfError(
             f"declared uncompressed size {declared} does not match decoded size {len(body) + 8}"
         )
