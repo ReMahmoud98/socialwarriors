@@ -514,6 +514,48 @@ internal class SocialWarsRenderer(
         }
     }
 
+    fun collectBuildingAt(screenX: Float, screenY: Float): String {
+        updateNativeSessionScene(System.nanoTime())
+        val tappedCell = screenToWorldCell(screenX, screenY)
+        val directHit = tappedCell?.let { cell ->
+            nativeSceneSprites.firstOrNull { item ->
+                item.layer == 0
+                    && cell.first >= item.worldX.toInt()
+                    && cell.second >= item.worldY.toInt()
+                    && cell.first < item.worldX.toInt() + item.footprintWidth
+                    && cell.second < item.worldY.toInt() + item.footprintHeight
+            }
+        }
+        var closest: NativeSceneSprite? = null
+        var closestDistance = 64f * 64f
+        if (directHit == null) {
+            for (item in nativeSceneSprites) {
+                if (item.layer != 0) continue
+                val pixel = NativeBridge.project(
+                    centerX, centerY, zoom, width, height, tileWidth, tileHeight,
+                    item.worldX + item.footprintWidth * 0.5f,
+                    item.worldY + item.footprintHeight * 0.5f
+                ) ?: continue
+                val dx = pixel[0] - screenX
+                val dy = pixel[1] - screenY
+                val distanceSquared = dx * dx + dy * dy
+                if (distanceSquared < closestDistance) {
+                    closestDistance = distanceSquared
+                    closest = item
+                }
+            }
+        }
+        val target = directHit ?: closest
+            ?: return "لم يتم تحديد مبنى؛ اضغط على مبنى قابل للتحصيل"
+        return try {
+            val collected = gameSession.collectBuilding(target.instanceId)
+            val remaining = collected.remaining?.let { " • المتبقي $it" } ?: ""
+            "تم تحصيل +${collected.amount} ${collected.resource}$remaining"
+        } catch (error: Exception) {
+            error.message ?: "هذا المبنى لا يملك مورداً متاحاً للتحصيل"
+        }
+    }
+
     fun orderAttackAt(screenX: Float, screenY: Float, unitId: Long): String {
         updateNativeSessionScene(System.nanoTime())
         val tappedCell = screenToWorldCell(screenX, screenY)
