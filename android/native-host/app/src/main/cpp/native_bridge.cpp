@@ -316,6 +316,30 @@ Java_com_socialwars_nativehost_NativeBridge_claimWorkerProduction(
 }
 
 extern "C" JNIEXPORT jint JNICALL
+Java_com_socialwars_nativehost_NativeBridge_addInventoryItem(
+    JNIEnv *, jclass, jlong handle, jlong itemId, jint quantity) {
+    SWNativeSession *session = sessionFromHandle(handle);
+    if (session == nullptr || itemId <= 0 || quantity <= 0) return -1;
+    return sw_native_session_add_inventory_item(
+        session, static_cast<int64_t>(itemId), static_cast<uint32_t>(quantity)
+    );
+}
+
+extern "C" JNIEXPORT jlong JNICALL
+Java_com_socialwars_nativehost_NativeBridge_upgradeBuilding(
+    JNIEnv *, jclass, jlong handle, jlong instanceId, jlong nowUnixSeconds) {
+    SWNativeSession *session = sessionFromHandle(handle);
+    if (session == nullptr || instanceId <= 0 || nowUnixSeconds <= 0) return -1;
+    int64_t targetDefinitionId = 0;
+    const int32_t status = sw_native_session_upgrade_building(
+        session, static_cast<uint64_t>(instanceId),
+        static_cast<uint64_t>(nowUnixSeconds), &targetDefinitionId
+    );
+    return status == 0 ? static_cast<jlong>(targetDefinitionId)
+        : static_cast<jlong>(status);
+}
+
+extern "C" JNIEXPORT jint JNICALL
 Java_com_socialwars_nativehost_NativeBridge_orderMove(
     JNIEnv *, jclass, jlong handle, jlong unitId, jint x, jint y) {
     return sw_native_session_order_move(
