@@ -221,3 +221,20 @@ The native session snapshot now includes per-building collection readiness, reso
 amount, remaining cooldown and finite collection count. The Android world status displays
 the number of ready buildings. This is a read-only view of the existing manual collection
 rules, not automatic production or a storage-cap implementation. Device validation remains pending.
+
+### Worker-production metadata milestone
+
+The native catalogue now imports the source worker/harvester flags for units and validates the
+four original worker schedules from `COLLECT_MINUTES` and `COLLECT_MULTIPLIER`. Durations are
+stored as seconds and multipliers as integer thousandths to avoid floating-point drift in the
+runtime contract. Native session snapshots expose the current worker roster and schedule options;
+the Android HUD reports the player-owned worker count. This is metadata and roster visibility only:
+worker-to-depot assignment, job completion/claim behavior, exact fractional-yield rounding, and
+background production remain pending. The source storage metadata is still exposed without
+inventing a silo-capacity formula that has not yet been verified.
+
+### Native definition consistency repair
+
+The building definition now contains the population, unit-capacity, silo, and depot fields that
+were already parsed by the catalogue and consumed by session snapshots. This restores consistency
+between the source parser and the native type. No tests or APK packaging were run for this change.
