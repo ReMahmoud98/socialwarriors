@@ -214,3 +214,10 @@ then request a deterministic atlas layout through the same native library.
 ### Resource collection milestone
 
 The native engine now reads the source catalogue's `collect`, `collect_type`, and `max_collects` attributes. Manual collection from a placed building uses checked resource arithmetic, validates the building instance/definition, enforces finite per-building counts, and persists usage counters without invalidating older saves. The Android host has a tap-to-collect command and routes results through Rust C ABI/JNI. Collection respects the original `activation` interval from placement and between collections, and awards the original `collect_xp` value. A building cannot be collected before its separate source `build_time` has completed; construction completion and pending XP survive saves. The timestamp, count and world experience are persisted with backwards-compatible defaults. The original 100-level table is now imported; cumulative experience advances the saved level and grants the corresponding original resource reward once, and the HUD shows the level and experience remaining to the next threshold. Automatic production accumulation and source-accurate storage capacity enforcement remain pending. The native catalogue now imports the original base resource limits, `LIMIT_PER_LEVEL_SILO`, raw `DEPOT_LIMITS` mappings, and each building's silo/depot flags and population value. The actual storage-capacity formula and the meaning of every depot mapping still require source-path verification before enforcing caps; no guessed capacity rule has been added.
+
+### Collection readiness snapshot
+
+The native session snapshot now includes per-building collection readiness, resource kind,
+amount, remaining cooldown and finite collection count. The Android world status displays
+the number of ready buildings. This is a read-only view of the existing manual collection
+rules, not automatic production or a storage-cap implementation. Device validation remains pending.
