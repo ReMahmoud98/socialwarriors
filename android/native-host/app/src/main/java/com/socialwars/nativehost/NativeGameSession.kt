@@ -30,6 +30,15 @@ internal data class NativeWorkerProductionResult(
     val buildingInstanceId: Long
 )
 
+/** Source-preserved goal text; this is display metadata, not completion state. */
+internal data class NativeGoalDefinition(
+    val id: Long,
+    val title: String,
+    val hint: String,
+    val description: String,
+    val reward: Long
+)
+
 /**
  * Owns one persistent Rust world session.
  *
@@ -308,6 +317,37 @@ internal class NativeGameSession private constructor(initialHandle: Long) : Auto
         NativeBridge.catalogSession(checkedHandle())
             ?.toString(Charsets.UTF_8)
             ?: throw IllegalStateException("Native game catalogue is unavailable")
+
+    /**
+     * Read source-preserved goal presentation metadata from the native catalogue.
+     * No completion, progress, or reward-claim rules are inferred here.
+     */
+    @Synchronized
+    fun goalsCatalog(): List<NativeGoalDefinition> {
+        val entries = org.json.JSONObject(catalogJson()).optJSONArray("goals")
+            ?: return emptyList()
+        val seen = HashSet<Long>()
+        return buildList(entries.length()) {
+            for (index in 0 until entries.length()) {
+                val entry = entries.optJSONObject(index)
+                    ?: throw IllegalStateException("Native goal catalogue contains an invalid entry")
+                val id = entry.optLong("id", -1L)
+                val title = entry.optString("title", "").trim()
+                val reward = entry.optLong("reward", -1L)
+                require(id > 0L && seen.add(id)) { "Native goal catalogue contains an invalid or duplicate ID" }
+                require(title.isNotEmpty() && reward >= 0L) { "Native goal catalogue contains invalid display data" }
+                add(
+                    NativeGoalDefinition(
+                        id = id,
+                        title = title,
+                        hint = entry.optString("hint", ""),
+                        description = entry.optString("description", ""),
+                        reward = reward
+                    )
+                )
+            }
+        }
+    }
 
     @Synchronized
     override fun close() {
