@@ -164,7 +164,7 @@ mod tests {
             gold: 500, cash: 20, wood: 300, oil: 100, steel: 80,
         }).unwrap();
         let house = BuildingDefinition {
-            id: 1, name: "House".to_owned(), width: 2, height: 2, max_health: 180, min_level: 1, build_time_seconds: 0,
+            id: 1, name: "House".to_owned(), width: 2, height: 2, max_health: 180, min_level: 1, in_store: false, category_id: 0, subcategory_id: 0, display_order: 0, build_time_seconds: 0,
             cost: ResourceBundle::default(), sprite_key: "sprites/house.swf".to_owned(),
             experience_reward: 0, trains_unit_ids: Vec::new(), upgrade_to: None,
             upgrade_inventory_requirements: std::collections::BTreeMap::new(), population: 0,
@@ -183,7 +183,7 @@ mod tests {
     fn restores_older_building_records_without_collection_counters() {
         let mut world = World::new(8, 8, ResourceBundle::default()).unwrap();
         let house = BuildingDefinition {
-            id: 1, name: "House".to_owned(), width: 1, height: 1, max_health: 100, min_level: 1, build_time_seconds: 0,
+            id: 1, name: "House".to_owned(), width: 1, height: 1, max_health: 100, min_level: 1, in_store: false, category_id: 0, subcategory_id: 0, display_order: 0, build_time_seconds: 0,
             cost: ResourceBundle::default(), sprite_key: "house".to_owned(),
             experience_reward: 0, trains_unit_ids: Vec::new(), upgrade_to: None,
             upgrade_inventory_requirements: std::collections::BTreeMap::new(), population: 0,
@@ -215,7 +215,7 @@ mod tests {
     fn rejects_corrupt_or_overlapping_world_state() {
         let mut world = World::new(8, 8, ResourceBundle::default()).unwrap();
         let house = BuildingDefinition {
-            id: 1, name: "House".to_owned(), width: 2, height: 2, max_health: 100, min_level: 1, build_time_seconds: 0,
+            id: 1, name: "House".to_owned(), width: 2, height: 2, max_health: 100, min_level: 1, in_store: false, category_id: 0, subcategory_id: 0, display_order: 0, build_time_seconds: 0,
             cost: ResourceBundle::default(), sprite_key: "house".to_owned(),
             experience_reward: 0, trains_unit_ids: Vec::new(), upgrade_to: None,
             upgrade_inventory_requirements: std::collections::BTreeMap::new(), population: 0,
