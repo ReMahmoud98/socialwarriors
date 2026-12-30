@@ -24,6 +24,12 @@ internal data class NativeCollectionResult(
     val remaining: Long?
 )
 
+internal data class NativeWorkerProductionResult(
+    val amount: Long,
+    val resource: String,
+    val buildingInstanceId: Long
+)
+
 /**
  * Owns one persistent Rust world session.
  *
@@ -145,6 +151,54 @@ internal class NativeGameSession private constructor(initialHandle: Long) : Auto
     }
 
     @Synchronized
+    fun assignWorker(
+        workerId: Long,
+        buildingId: Long,
+        optionIndex: Int,
+        owner: Int = 1
+    ) {
+        require(workerId > 0L && buildingId > 0L) { "Worker and building IDs must be positive" }
+        require(optionIndex >= 0) { "Production option must be non-negative" }
+        val nowUnixSeconds = System.currentTimeMillis() / 1_000L
+        checkStatus(
+            NativeBridge.assignWorker(
+                checkedHandle(), workerId, buildingId, owner, optionIndex, nowUnixSeconds
+            ),
+            "assign worker"
+        )
+    }
+
+    @Synchronized
+    fun claimWorkerProduction(workerId: Long): NativeWorkerProductionResult {
+        val nowUnixSeconds = System.currentTimeMillis() / 1_000L
+        val values = NativeBridge.claimWorkerProduction(
+            checkedHandle(), workerId, nowUnixSeconds
+        ) ?: throw IllegalStateException("Native production result is unavailable")
+        require(values.size == 5) { "Native production result has an invalid shape" }
+        if (values[0].toInt() == -33) {
+            throw NativeGameCommandException(
+                "claim worker production",
+                "لم ينتهِ عمل العامل؛ متبقي ${values[4]} ثانية",
+                -33
+            )
+        }
+        checkStatus(values[0].toInt(), "claim worker production")
+        val resource = when (values[2].toInt()) {
+            1 -> "ذهب"
+            2 -> "نقد"
+            3 -> "خشب"
+            4 -> "نفط"
+            5 -> "فولاذ"
+            else -> throw IllegalStateException("Native production returned an unknown resource")
+        }
+        return NativeWorkerProductionResult(
+            amount = values[1],
+            resource = resource,
+            buildingInstanceId = values[3]
+        )
+    }
+
+    @Synchronized
     fun canTrainUnit(definitionId: Long): Boolean {
         if (definitionId <= 0L) return false
         val available = org.json.JSONObject(snapshotJson())
@@ -223,6 +277,14 @@ internal class NativeGameSession private constructor(initialHandle: Long) : Auto
             -23 -> "لا يوجد مبنى تدريب مناسب ومتاح لهذه الوحدة"
             -24 -> "المبنى قيد الإنشاء"
             -25 -> "تعذر حساب موعد اكتمال البناء"
+            -26 -> "هذه الوحدة ليست عاملاً مؤهلاً للعمل"
+            -27 -> "العامل مرتبط بالفعل بمهمة إنتاج"
+            -28 -> "المبنى ليس مستودع إنتاج صالحاً"
+            -29 -> "وصل المستودع إلى سعة العمال"
+            -30 -> "خيار مدة العمل غير صالح"
+            -31 -> "تعذر حساب موعد انتهاء العمل"
+            -32 -> "كمية الإنتاج المحسوبة غير صالحة"
+            -33 -> "لم ينتهِ عمل العامل بعد"
             else -> "native engine error ($status)"
         }
         throw NativeGameCommandException(operation, reason, status)
