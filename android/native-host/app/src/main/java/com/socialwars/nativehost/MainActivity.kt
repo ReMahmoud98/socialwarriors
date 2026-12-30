@@ -867,7 +867,7 @@ class MainActivity : Activity() {
         if (!details.isNullOrBlank()) {
             addView(TextView(this@MainActivity).apply {
                 text = details
-                textSize = 8f
+                textSize = 11f
                 gravity = Gravity.CENTER
                 setTextColor(0xFFD5E0EA.toInt())
                 setPadding(3, 2, 3, 2)
@@ -889,7 +889,7 @@ class MainActivity : Activity() {
         action: () -> Unit
     ): Button = Button(this).apply {
         text = label
-        textSize = 11f
+        textSize = 12f
         isAllCaps = false
         minHeight = (48 * resources.displayMetrics.density).toInt()
         minWidth = (64 * resources.displayMetrics.density).toInt()
