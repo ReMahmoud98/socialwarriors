@@ -62,7 +62,8 @@ The native Android scene is now 16x16 and populated from original catalogue entr
 factories, market, hospital, command centre, garage, academy, hangars, defences, nuclear plant,
 allied building, and multiple land/air/naval units. The HUD uses selected original resource artwork
 for gold, cash, wood, oil, and steel. The control bar uses original recruitment/building UI art and
-offers several unit-training, building-placement, move, attack, cancel, save, and restore actions.
+offers scrollable catalogue-driven unit-training and building-placement palettes, move, attack,
+cancel, save, and restore actions.
 Touch coordinates are converted to grid cells and building hit testing respects footprints.
 World state is restored at startup and saved when Android backgrounds the app.
 
