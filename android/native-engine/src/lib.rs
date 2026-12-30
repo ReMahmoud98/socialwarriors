@@ -439,42 +439,6 @@ impl World {
         Ok(())
     }
 
-    /// Relocate a placed building while preserving its identity and all stored state.
-    /// Mirrors the original map-item `move` command, which changes only x/y.
-    pub fn move_building(&mut self, building_id: u64, position: GridPoint) -> Result<(), EngineError> {
-        let building = self.buildings.get(&building_id).ok_or(EngineError::BuildingMissing)?;
-        let width = building.footprint_width;
-        let height = building.footprint_height;
-        if position.x < 0 || position.y < 0
-            || position.x as u32 + width as u32 > self.width as u32
-            || position.y as u32 + height as u32 > self.height as u32
-        {
-            return Err(EngineError::OutOfBounds);
-        }
-        let overlaps_building = self.buildings.values().any(|other| {
-            other.instance_id != building_id && rectangles_overlap(
-                position, width, height, other.position,
-                other.footprint_width, other.footprint_height,
-            )
-        });
-        let inside_new_footprint = |point: GridPoint| {
-            point.x >= position.x
-                && point.y >= position.y
-                && point.x < position.x + width as i32
-                && point.y < position.y + height as i32
-        };
-        let overlaps_unit = self.units.values().any(|unit| {
-            inside_new_footprint(unit.position)
-                || unit.movement_target.is_some_and(inside_new_footprint)
-        });
-        if overlaps_building || overlaps_unit {
-            return Err(EngineError::Occupied);
-        }
-        self.buildings.get_mut(&building_id)
-            .ok_or(EngineError::BuildingMissing)?.position = position;
-        Ok(())
-    }
-
     pub fn spawn_unit(&mut self, definition: &UnitDefinition, position: GridPoint, owner: u8) -> Result<u64, EngineError> {
         if position.x < 0 || position.y < 0 || position.x >= self.width as i32 || position.y >= self.height as i32 {
             return Err(EngineError::OutOfBounds);
