@@ -19,6 +19,7 @@ internal class SocialWarsSurface(
     var onCommandFeedback: ((String) -> Unit)? = null
     var onWorldStatus: ((String) -> Unit)? = null
     var onCombatSound: ((String) -> Unit)? = null
+    var onUnitSelected: ((Long?) -> Unit)? = null
 
     init {
         gameRenderer.onWorldStatus = { value ->
@@ -44,6 +45,7 @@ internal class SocialWarsSurface(
         selectedUnitId = unitId
         selectedBuildingDefinitionId = null
         commandMode = CommandMode.MOVE
+        queueEvent { gameRenderer.setSelectedUnit(unitId) }
         onCommandFeedback?.invoke("اضغط على الخلية المطلوبة لتحريك الوحدة")
     }
 
@@ -51,6 +53,7 @@ internal class SocialWarsSurface(
         selectedUnitId = unitId
         selectedBuildingDefinitionId = null
         commandMode = CommandMode.ATTACK
+        queueEvent { gameRenderer.setSelectedUnit(unitId) }
         onCommandFeedback?.invoke("اضغط بالقرب من المبنى المراد مهاجمته")
     }
 
@@ -70,6 +73,7 @@ internal class SocialWarsSurface(
         return gameSession.spawnUnit(definitionId, x, y, owner).also {
             selectedUnitId = it
             commandMode = CommandMode.NONE
+            queueEvent { gameRenderer.setSelectedUnit(it) }
         }
     }
 
@@ -143,7 +147,20 @@ internal class SocialWarsSurface(
         val mode = commandMode
         val unitId = selectedUnitId
         val buildingId = selectedBuildingDefinitionId
-        if (mode == CommandMode.NONE) return
+        if (mode == CommandMode.NONE) {
+            queueEvent {
+                val selected = gameRenderer.selectUnitAt(x, y)
+                selectedUnitId = selected
+                gameRenderer.setSelectedUnit(selected)
+                post {
+                    onUnitSelected?.invoke(selected)
+                    if (selected != null) {
+                        onCommandFeedback?.invoke("تم تحديد الوحدة #$selected")
+                    }
+                }
+            }
+            return
+        }
         if ((mode == CommandMode.MOVE || mode == CommandMode.ATTACK) && unitId == null) return
         if (mode == CommandMode.PLACE_BUILDING && buildingId == null) return
         commandMode = CommandMode.NONE
