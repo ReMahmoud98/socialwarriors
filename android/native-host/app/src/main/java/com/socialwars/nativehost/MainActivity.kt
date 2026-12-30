@@ -316,7 +316,7 @@ class MainActivity : Activity() {
                 val spriteKey = record.optString("sprite_key")
                     .removePrefix("sprites/")
                     .removeSuffix(".swf")
-                val details = "سكان ${record.optInt("population")}\nتكلفة: ${formatResourceCost(record.optJSONObject("cost"))}"
+                val details = "ضرر ${record.optInt("damage")} • مدى ${record.optInt("attack_range")} • سكان ${record.optInt("population")}\nتكلفة: ${formatResourceCost(record.optJSONObject("cost"))}"
                 trainingItems.addView(
                     paletteButton(label, "button_popupRecruitment.png", spriteKey, details) {
                         trainUnit(definitionId, label)
