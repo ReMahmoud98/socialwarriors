@@ -451,11 +451,11 @@ internal class SocialWarsRenderer(
                 uploaded = false
             } finally {
                 GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
-                atlas.pages.forEach { if (!it.isRecycled) it.recycle() }
             }
 
             if (!uploaded) {
                 GLES20.glDeleteTextures(textures.size, textures, 0)
+                atlas.pages.forEach { if (!it.isRecycled) it.recycle() }
                 continue
             }
 
@@ -467,16 +467,25 @@ internal class SocialWarsRenderer(
                 timeline.sourceSha256 != source.sourceSha256
             ) {
                 GLES20.glDeleteTextures(textures.size, textures, 0)
+                atlas.pages.forEach { if (!it.isRecycled) it.recycle() }
                 continue
             }
 
-            val pendingShapes = NativeVectorShapeLoader.load(
-                context.assets,
-                source.shapeManifestPath,
-                source.sourceSha256,
-                (MAX_RUNTIME_VECTOR_PIXELS - totalVectorPixels).coerceAtLeast(0L),
-                MAX_RUNTIME_VECTOR_SHAPES - totalVectorShapes
-            )
+            val pendingShapes = try {
+                NativeVectorShapeLoader.load(
+                    context.assets,
+                    source.shapeManifestPath,
+                    source.sourceSha256,
+                    (MAX_RUNTIME_VECTOR_PIXELS - totalVectorPixels).coerceAtLeast(0L),
+                    MAX_RUNTIME_VECTOR_SHAPES - totalVectorShapes,
+                    atlas.pages,
+                    atlas.regions
+                )
+            } catch (_: Exception) {
+                emptyList()
+            } finally {
+                atlas.pages.forEach { if (!it.isRecycled) it.recycle() }
+            }
             val shapesById = LinkedHashMap<Int, RuntimeVectorShape>()
             for (pendingShape in pendingShapes) {
                 val bitmap = pendingShape.bitmap
