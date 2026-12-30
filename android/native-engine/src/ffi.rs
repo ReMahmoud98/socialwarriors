@@ -347,10 +347,10 @@ pub unsafe extern "C" fn sw_native_session_order_attack(
 /// Collect the catalogue-defined resource reward from a placed building.
 ///
 /// On success, writes the amount, resource code (1 gold, 2 cash, 3 wood, 4 oil,
-/// 5 steel), and remaining finite collections (-1 means unlimited).
+/// 5 steel), XP, and cooldown seconds on a -18 response.
 ///
 /// # Safety
-/// session and all three output pointers must be valid.
+/// session and all five output pointers must be valid.
 #[no_mangle]
 pub unsafe extern "C" fn sw_native_session_collect_building(
     session: *mut SWNativeSession,
