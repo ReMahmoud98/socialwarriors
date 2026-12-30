@@ -99,6 +99,10 @@ internal class SocialWarsRenderer(
     private var timelinePlayer: NativeTimelinePlayer? = null
     private var timelineStartNanos = 0L
     private var runtimeSpriteAssets: List<RuntimeSpriteAsset> = emptyList()
+    private var runtimeSpriteAssetsByKey: Map<String, RuntimeSpriteAsset> = emptyMap()
+    private val gridWorldX = FloatArray(21 * 21) { index -> (index / 21).toFloat() }
+    private val gridWorldY = FloatArray(21 * 21) { index -> (index % 21).toFloat() }
+    private val gridScreenPoints = Array(21 * 21) { FloatArray(2) }
     private var nativeSceneSprites: List<NativeSceneSprite> = emptyList()
     private val activeCombatEffects = ArrayList<ActiveCombatEffect>()
     private var selectedUnitInstanceId: Long? = null
@@ -180,33 +184,36 @@ internal class SocialWarsRenderer(
     override fun onDrawFrame(gl: GL10?) {
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
         if (program == 0) return
-        val vertices = ArrayList<Float>(16 * 16 * 6 * 6)
-        val worldX = FloatArray(21 * 21)
-        val worldY = FloatArray(21 * 21)
-        var pointIndex = 0
-        for (x in 0..20) for (y in 0..20) {
-            worldX[pointIndex] = x.toFloat()
-            worldY[pointIndex] = y.toFloat()
-            pointIndex++
-        }
+        // Reuse projection arrays and per-grid-point buffers on the ARMv7 render loop.
+        val vertices = ArrayList<Float>(44_640)
         val projected = NativeBridge.projectGrid(
-            centerX, centerY, zoom, width, height, tileWidth, tileHeight, worldX, worldY
+            centerX, centerY, zoom, width, height, tileWidth, tileHeight,
+            gridWorldX, gridWorldY
         ) ?: return
-        fun gridPoint(x: Int, y: Int): FloatArray {
-            val index = (x * 21 + y) * 2
-            return floatArrayOf(projected[index] / width * 2f - 1f, 1f - projected[index + 1] / height * 2f)
+        for (index in gridScreenPoints.indices) {
+            val source = index * 2
+            val point = gridScreenPoints[index]
+            point[0] = projected[source] / width * 2f - 1f
+            point[1] = 1f - projected[source + 1] / height * 2f
         }
+        fun gridPoint(x: Int, y: Int): FloatArray = gridScreenPoints[x * 21 + y]
+
+        val lightTile = floatArrayOf(0.19f, 0.29f, 0.27f, 1f)
+        val darkTile = floatArrayOf(0.22f, 0.32f, 0.30f, 1f)
+        val edge = floatArrayOf(0.34f, 0.49f, 0.48f, 1f)
         for (y in 0 until 20) for (x in 0 until 20) {
-            val shade = if ((x + y) % 2 == 0) 0.19f else 0.22f
-            val color = floatArrayOf(shade, shade + 0.10f, shade + 0.08f, 1f)
             val p0 = gridPoint(x, y)
             val p1 = gridPoint(x + 1, y)
             val p2 = gridPoint(x + 1, y + 1)
             val p3 = gridPoint(x, y + 1)
-            quad(vertices, p0, p1, p2, p3, color)
-            val edge = floatArrayOf(0.34f, 0.49f, 0.48f, 1f)
-            line(vertices, p0, p1, edge); line(vertices, p1, p2, edge)
-            line(vertices, p2, p3, edge); line(vertices, p3, p0, edge)
+            quad(vertices, p0, p1, p2, p3, if ((x + y) % 2 == 0) lightTile else darkTile)
+        }
+        // Draw each shared grid edge once instead of drawing all four edges for every tile.
+        for (y in 0..20) for (x in 0 until 20) {
+            line(vertices, gridPoint(x, y), gridPoint(x + 1, y), edge)
+        }
+        for (x in 0..20) for (y in 0 until 20) {
+            line(vertices, gridPoint(x, y), gridPoint(x, y + 1), edge)
         }
 
         // Prefer actual SWF-extracted bitmap sprites when the asset package is present.
@@ -241,7 +248,7 @@ internal class SocialWarsRenderer(
         if (runtimeSpriteAssets.isNotEmpty()) {
             val now = System.nanoTime()
             updateNativeSessionScene(now)
-            val assetsByKey = runtimeSpriteAssets.associateBy { it.source.spriteKey }
+            val assetsByKey = runtimeSpriteAssetsByKey
             for (item in nativeSceneSprites) {
                 val asset = assetsByKey[item.spriteKey] ?: continue
                 val instances = asset.timelinePlayer
@@ -871,6 +878,7 @@ internal class SocialWarsRenderer(
         }
 
         runtimeSpriteAssets = loadedAssets
+        runtimeSpriteAssetsByKey = loadedAssets.associateBy { it.source.spriteKey }
         return runtimeSpriteAssets.isNotEmpty()
     }
 
