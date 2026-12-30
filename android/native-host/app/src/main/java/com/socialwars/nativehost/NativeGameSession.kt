@@ -121,6 +121,17 @@ internal class NativeGameSession private constructor(initialHandle: Long) : Auto
     }
 
     @Synchronized
+    fun canBuildBuilding(definitionId: Long): Boolean {
+        if (definitionId <= 0L) return false
+        val unlocked = org.json.JSONObject(snapshotJson())
+            .optJSONArray("unlocked_buildings") ?: return false
+        for (index in 0 until unlocked.length()) {
+            if (unlocked.optLong(index, -1L) == definitionId) return true
+        }
+        return false
+    }
+
+    @Synchronized
     fun advanceTick() {
         checkStatus(NativeBridge.advanceSessionTick(checkedHandle()), "advance simulation")
     }
