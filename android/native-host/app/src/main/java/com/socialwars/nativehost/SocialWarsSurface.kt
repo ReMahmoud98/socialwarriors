@@ -12,7 +12,7 @@ internal class SocialWarsSurface(
     private var gameSession: NativeGameSession = initialSession
     private val gameRenderer = SocialWarsRenderer(context, initialSession)
 
-    private enum class CommandMode { NONE, MOVE, ATTACK, PLACE_BUILDING, COLLECT, WORKER_ASSIGN }
+    private enum class CommandMode { NONE, MOVE, ATTACK, PLACE_BUILDING, COLLECT, WORKER_ASSIGN, UPGRADE_BUILDING }
     private var commandMode = CommandMode.NONE
     private var selectedUnitId: Long? = null
     private var selectedBuildingDefinitionId: Long? = null
@@ -77,6 +77,13 @@ internal class SocialWarsSurface(
         } catch (error: Exception) {
             onCommandFeedback?.invoke(error.message ?: "تعذر استلام إنتاج العامل")
         }
+    }
+
+    fun setUpgradeMode() {
+        selectedBuildingDefinitionId = null
+        selectedWorkerProductionOption = null
+        commandMode = CommandMode.UPGRADE_BUILDING
+        onCommandFeedback?.invoke("اضغط على مبنى لعرض الترقية وتنفيذها")
     }
 
     fun setCollectMode() {
@@ -208,6 +215,14 @@ internal class SocialWarsSurface(
         }
         if ((mode == CommandMode.MOVE || mode == CommandMode.ATTACK) && unitId == null) return
         if (mode == CommandMode.PLACE_BUILDING && buildingId == null) return
+        if (mode == CommandMode.UPGRADE_BUILDING) {
+            commandMode = CommandMode.NONE
+            queueEvent {
+                val result = gameRenderer.upgradeBuildingAt(x, y)
+                post { onCommandFeedback?.invoke(result) }
+            }
+            return
+        }
         if (mode == CommandMode.WORKER_ASSIGN
             && (unitId == null || productionOptionIndex == null)) return
         commandMode = CommandMode.NONE
