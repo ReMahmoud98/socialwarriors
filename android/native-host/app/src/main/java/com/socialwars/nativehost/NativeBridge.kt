@@ -18,7 +18,8 @@ internal object NativeBridge {
 
     /** Returns a positive instance ID, or a negative native status code. */
     external fun placeBuilding(
-        handle: Long, definitionId: Long, x: Int, y: Int, rotationQuadrants: Int
+        handle: Long, definitionId: Long, x: Int, y: Int, rotationQuadrants: Int,
+        placedAtUnixSeconds: Long
     ): Long
 
     /** Returns a positive instance ID, or a negative native status code. */
