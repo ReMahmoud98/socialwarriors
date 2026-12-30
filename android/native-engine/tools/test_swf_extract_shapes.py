@@ -5,7 +5,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from swf_extract_shapes import (BitReader, ShapeError, extract_shapes, parse_shape,\n                                read_fill_array_from_single)
+from swf_extract_shapes import (BitReader, ShapeError, extract_shapes, parse_shape,
+                                read_fill_array_from_single)
 
 
 class BitWriter:
@@ -149,7 +150,7 @@ class ShapeExtractionTests(unittest.TestCase):
 
     def test_rejects_truncated_focal_gradient_value(self):
         # Focal-gradient with one valid stop but no trailing focal-point UI16.
-        data = bytes((0x13, 0x00, 0x10, 0x00, 0x00, 0x00, 0xff, 0x00, 0x00, 0x00))
+        data = bytes((0x13, 0x00, 0x01, 0xff, 0x00, 0x00, 0x00, 0x00))
         with self.assertRaises(ShapeError):
             read_fill_array_from_single(BitReader(data), 4)
 
