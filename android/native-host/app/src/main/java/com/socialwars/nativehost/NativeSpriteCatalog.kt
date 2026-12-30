@@ -35,8 +35,10 @@ internal class NativeSpriteCatalog private constructor(
 
         fun load(
             assets: AssetManager,
-            catalogAssetPath: String = CATALOG_PATH
+            catalogAssetPath: String = CATALOG_PATH,
+            expectedSpritePrefix: String = "sprites"
         ): NativeSpriteCatalog? {
+            if (!isSafeRelativePath(expectedSpritePrefix)) return null
             val bytes = try {
                 assets.open(catalogAssetPath).use { input ->
                     val data = input.readBytes()
@@ -63,7 +65,7 @@ internal class NativeSpriteCatalog private constructor(
                     val spriteKey = record.getString("sprite_key")
                     val hash = record.getString("source_sha256")
                     if (!isSafeRelativePath(source) ||
-                        !spriteKey.startsWith("sprites/") ||
+                        !spriteKey.startsWith("$expectedSpritePrefix/") ||
                         !isSafeRelativePath(spriteKey) ||
                         !isSha256(hash)
                     ) return null
