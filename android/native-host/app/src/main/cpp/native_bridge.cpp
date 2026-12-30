@@ -325,6 +325,16 @@ Java_com_socialwars_nativehost_NativeBridge_addInventoryItem(
     );
 }
 
+extern "C" JNIEXPORT jint JNICALL
+Java_com_socialwars_nativehost_NativeBridge_removeInventoryItem(
+    JNIEnv *, jclass, jlong handle, jlong itemId, jint quantity) {
+    SWNativeSession *session = sessionFromHandle(handle);
+    if (session == nullptr || itemId <= 0 || quantity <= 0) return -1;
+    return sw_native_session_remove_inventory_item(
+        session, static_cast<int64_t>(itemId), static_cast<uint32_t>(quantity)
+    );
+}
+
 extern "C" JNIEXPORT jlong JNICALL
 Java_com_socialwars_nativehost_NativeBridge_upgradeBuilding(
     JNIEnv *, jclass, jlong handle, jlong instanceId, jlong nowUnixSeconds) {
