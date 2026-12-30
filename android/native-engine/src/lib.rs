@@ -35,6 +35,38 @@ pub struct ResourceBundle {
     pub steel: i64,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ResourceKind {
+    Gold,
+    Cash,
+    Wood,
+    Oil,
+    Steel,
+}
+
+impl ResourceKind {
+    pub fn from_catalog_code(value: &str) -> Option<Self> {
+        match value {
+            "g" => Some(Self::Gold),
+            "c" => Some(Self::Cash),
+            "w" => Some(Self::Wood),
+            "o" => Some(Self::Oil),
+            "s" => Some(Self::Steel),
+            _ => None,
+        }
+    }
+
+    pub fn ffi_code(self) -> u8 {
+        match self {
+            Self::Gold => 1,
+            Self::Cash => 2,
+            Self::Wood => 3,
+            Self::Oil => 4,
+            Self::Steel => 5,
+        }
+    }
+}
+
 impl ResourceBundle {
     pub fn can_afford(self, cost: Self) -> bool {
         self.gold >= cost.gold && self.cash >= cost.cash && self.wood >= cost.wood
@@ -51,6 +83,20 @@ impl ResourceBundle {
             steel: self.steel - cost.steel,
         })
     }
+
+    pub fn checked_add_collection(self, resource: ResourceKind, amount: i64) -> Option<Self> {
+        if amount <= 0 { return None; }
+        let mut next = self;
+        let balance = match resource {
+            ResourceKind::Gold => &mut next.gold,
+            ResourceKind::Cash => &mut next.cash,
+            ResourceKind::Wood => &mut next.wood,
+            ResourceKind::Oil => &mut next.oil,
+            ResourceKind::Steel => &mut next.steel,
+        };
+        *balance = balance.checked_add(amount)?;
+        Some(next)
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -62,6 +108,10 @@ pub struct BuildingDefinition {
     pub max_health: u32,
     pub cost: ResourceBundle,
     pub sprite_key: String,
+    pub collect_amount: i64,
+    pub collect_resource: Option<ResourceKind>,
+    /// Zero in the source catalogue is treated as unlimited collections.
+    pub max_collects: u32,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -74,6 +124,16 @@ pub struct BuildingInstance {
     pub footprint_height: u16,
     pub health: u32,
     pub level: u16,
+    #[serde(default)]
+    pub collections_used: u32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CollectionResult {
+    pub amount: i64,
+    pub resource: ResourceKind,
+    /// None means the catalogue defines no per-building collection limit.
+    pub remaining: Option<u32>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -123,6 +183,40 @@ impl World {
         })
     }
 
+    pub fn collect_building(
+        &mut self,
+        building_id: u64,
+        definition: &BuildingDefinition,
+    ) -> Result<CollectionResult, EngineError> {
+        let building = self.buildings.get(&building_id).ok_or(EngineError::BuildingMissing)?;
+        if building.definition_id != definition.id {
+            return Err(EngineError::BuildingDefinitionMismatch);
+        }
+        let resource = definition.collect_resource.ok_or(EngineError::NothingToCollect)?;
+        if definition.collect_amount <= 0 {
+            return Err(EngineError::NothingToCollect);
+        }
+        if definition.max_collects > 0 && building.collections_used >= definition.max_collects {
+            return Err(EngineError::CollectionLimitReached);
+        }
+        let next_resources = self.resources
+            .checked_add_collection(resource, definition.collect_amount)
+            .ok_or(EngineError::ResourceOverflow)?;
+        let next_used = building.collections_used
+            .checked_add(1)
+            .ok_or(EngineError::CollectionCountOverflow)?;
+        self.resources = next_resources;
+        self.buildings.get_mut(&building_id)
+            .ok_or(EngineError::BuildingMissing)?
+            .collections_used = next_used;
+        Ok(CollectionResult {
+            amount: definition.collect_amount,
+            resource,
+            remaining: (definition.max_collects > 0)
+                .then_some(definition.max_collects.saturating_sub(next_used)),
+        })
+    }
+
     pub fn place_building(
         &mut self,
         definition: &BuildingDefinition,
@@ -162,7 +256,7 @@ impl World {
             rotation_quadrants: rotation_quadrants % 4,
             footprint_width: w,
             footprint_height: h,
-            health: definition.max_health, level: 1,
+            health: definition.max_health, level: 1, collections_used: 0,
         });
         Ok(id)
     }
@@ -543,6 +637,12 @@ pub enum EngineError {
     Occupied,
     InsufficientResources,
     IdExhausted,
+    BuildingMissing,
+    BuildingDefinitionMismatch,
+    NothingToCollect,
+    CollectionLimitReached,
+    ResourceOverflow,
+    CollectionCountOverflow,
     TargetMissing,
     UnitMissing,
     UnitDefinitionMissing,
@@ -568,7 +668,8 @@ mod tests {
     fn building(id: i64, width: u16, height: u16, cost: ResourceBundle) -> BuildingDefinition {
         BuildingDefinition {
             id, name: format!("building-{id}"), width, height, max_health: 100,
-            cost, sprite_key: format!("building/{id}"),
+            cost, sprite_key: format!("building/{id}"), collect_amount: 0,
+            collect_resource: None, max_collects: 0,
         }
     }
 
