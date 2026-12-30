@@ -275,6 +275,10 @@ The SWF shape extractor now recognizes DefineMorphShape and DefineMorphShape2 ta
 
 The production catalogue parser now also rejects duplicate shift durations. This avoids ambiguous UI selection and save-state schedule matching if future source data contains repeated duration entries. The preserved four-entry schedule remains unchanged. No training duration was invented: all 308 source unit records currently carry a zero `training_time` value, so a timed training queue still needs authoritative timing semantics from the original runtime or a preserved server/client contract.
 
+### Storage catalogue validation milestone
+
+The native catalogue importer now validates storage configuration as a complete set when any storage setting is supplied: base limits must be non-negative integers, the silo-per-level factor must be finite and within its supported numeric range, and depot mappings must contain the four known resource codes with non-empty arrays of unique positive building IDs. Malformed or partial storage metadata is rejected instead of silently becoming zero-valued limits. This is input validation only; the original runtime formula for combining level, silos, and depot mappings remains unconfirmed, so resource-cap enforcement is still intentionally not enabled.
+
 ### Worker production multiplier precision guard
 
 The preserved source configuration defines worker shifts at 5, 60, 240, and 480 minutes, with multipliers 0.25, 1, 2, and 3. The native catalogue parser now rejects a multiplier that cannot be represented exactly in thousandths instead of silently rounding it during import. This protects deterministic fixed-point calculations if source data changes. It does not establish whether the original runtime rounds final resource yields up, down, or by another rule; exact yield parity and offline accumulation remain open.
