@@ -322,3 +322,20 @@ short list. Player placement is also guarded in the native session: definitions 
 original build store cannot be purchased through the player placement path; starter seeding remains
 a separate trusted path. The Android host can display source thumbnails where the curated thumbnail
 pack contains them, with text entries retained for definitions whose thumbnails are not yet packaged.
+
+### Expanded original asset allow-list for the complete store
+
+The explicit runtime SWF allow-list now contains 265 unique source files, up from 69. It covers
+the original 166 in-store building definitions and the 75 unique unit definitions exposed by
+those buildings' `trains_ids` relationships, while retaining the previously curated assets.
+The matching thumbnail allow-list now contains 264 original images; one source definition has
+no matching thumbnail in the preserved thumbnail directory and will use the text fallback.
+The configured thumbnail package budget is 12 MiB; the currently listed thumbnails total about
+3.3 MiB. The SWF extraction task is bounded to 265 files and 160 MiB aggregate extracted output.
+
+The sprite catalog reader and renderer source-count ceiling are raised to 300 to accommodate
+the 265 sprite sources plus the separate 24-entry FX catalog. GPU atlas/vector pixel ceilings
+remain unchanged (10M sprite-atlas pixels, 2M FX-atlas pixels, 2.5M sprite-vector pixels,
+600K FX-vector pixels, and separate shape-count limits). This expands the set eligible for
+loading without requiring every asset to reside in GPU memory simultaneously. Asset extraction,
+Android packaging, and device rendering have not been run as part of this source update.
