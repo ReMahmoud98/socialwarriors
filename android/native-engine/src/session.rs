@@ -393,6 +393,9 @@ impl NativeSession {
         unit_id: u64,
         target: GridPoint,
     ) -> Result<(), SessionError> {
+        if self.world.worker_jobs.contains_key(&unit_id) {
+            return Err(SessionError::Engine(EngineError::WorkerAlreadyAssigned));
+        }
         self.world.order_unit_move(unit_id, target).map_err(SessionError::Engine)
     }
 
@@ -401,6 +404,9 @@ impl NativeSession {
         unit_id: u64,
         target_building_id: u64,
     ) -> Result<(), SessionError> {
+        if self.world.worker_jobs.contains_key(&unit_id) {
+            return Err(SessionError::Engine(EngineError::WorkerAlreadyAssigned));
+        }
         self.world.order_unit_attack(unit_id, target_building_id).map_err(SessionError::Engine)
     }
 
@@ -410,6 +416,15 @@ impl NativeSession {
             &self.catalog.units,
             MAX_PATH_EXPANSIONS_PER_TICK,
         ).map_err(SessionError::Engine)?;
+        // Release assignments whose worker or production building no longer exists.
+        let live_workers: std::collections::BTreeSet<u64> =
+            self.world.units.keys().copied().collect();
+        let live_buildings: std::collections::BTreeSet<u64> =
+            self.world.buildings.keys().copied().collect();
+        self.world.worker_jobs.retain(|worker_id, job| {
+            live_workers.contains(worker_id)
+                && live_buildings.contains(&job.building_instance_id)
+        });
         Ok(&self.last_combat_events)
     }
 
