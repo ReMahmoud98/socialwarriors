@@ -350,3 +350,7 @@ the item row reset to its start after a filter change. Cards show the original r
 footprint, and minimum level; unit cards show the source damage/range fields and population cost.
 The building-store palette also includes live search by building name, category, or subcategory.
 Search combines with the selected category filter and resets the horizontal item strip to its start.
+The Android palette refreshes its available-unit list from the live native session whenever the
+training palette opens, so newly completed training buildings expose their eligible units without
+restarting the game. The build palette likewise refreshes level-locked labels when reopened while
+preserving the active category and search query.
