@@ -27,6 +27,7 @@ struct SessionSnapshot<'a> {
     level_name: &'a str,
     experience_to_next_level: Option<u64>,
     available_training_units: &'a [i64],
+    unlocked_buildings: &'a [i64],
     items: &'a [RenderItem],
     combat_events: &'a [CombatEvent],
 }
@@ -176,11 +177,19 @@ impl NativeSession {
         let next_level = self.catalog.levels.get(self.world.level as usize);
         let mut available_training_units: Vec<i64> = self.world.buildings.values()
             .filter_map(|building| self.catalog.buildings.get(&building.definition_id))
-            .flat_map(|definition| definition.trains_unit_ids.iter().copied())
-            .filter(|unit_id| self.catalog.units.contains_key(unit_id))
+            .filter(|definition| definition.min_level <= self.world.level)
+            .flat_map(|definition| definition.trains_unit_ids.iter().filter_map(|unit_id| {
+                self.catalog.units.get(unit_id)
+                    .filter(|unit| unit.min_level <= self.world.level)
+                    .map(|_| *unit_id)
+            }))
             .collect();
         available_training_units.sort_unstable();
         available_training_units.dedup();
+        let unlocked_buildings: Vec<i64> = self.catalog.buildings.values()
+            .filter(|definition| definition.min_level <= self.world.level)
+            .map(|definition| definition.id)
+            .collect();
         let snapshot = SessionSnapshot {
             schema_version: 2,
             tick: self.world.tick,
@@ -194,6 +203,7 @@ impl NativeSession {
                 level.experience_required.saturating_sub(self.world.experience)
             }),
             available_training_units: &available_training_units,
+            unlocked_buildings: &unlocked_buildings,
             items: &items,
             combat_events: &self.last_combat_events,
         };
@@ -361,6 +371,13 @@ fn advance_level_progression(
             let available = snapshot["available_training_units"].as_array().unwrap();
             let ids: Vec<i64> = available.iter().map(|value| value.as_i64().unwrap()).collect();
             assert_eq!(ids, vec![1001, 1007]);
+            let unlocked = snapshot["unlocked_buildings"].as_array().unwrap();
+            let unlocked_ids: Vec<i64> =
+                unlocked.iter().map(|value| value.as_i64().unwrap()).collect();
+            assert!(unlocked_ids.contains(&26));
+            assert!(unlocked_ids.contains(&30));
+            assert!(!unlocked_ids.contains(&40)); // Jeep Garage I requires level 5.
+            assert!(!ids.contains(&1027)); // Helicopter requires its level-18 hangar.
         }
 
         #[test]
