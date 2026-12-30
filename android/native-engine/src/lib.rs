@@ -122,6 +122,10 @@ pub struct BuildingDefinition {
     pub population: u64,
     /// Original source-catalogue worker/unit capacity.
     pub unit_capacity: u32,
+    /// Source property: contributes population to the player's housing allowance.
+    pub grants_population: bool,
+    /// Source property: increases the player's population cap when completed.
+    pub raises_population_cap: bool,
     /// Parsed source property flags used by storage and economy rules.
     pub is_silo: bool,
     pub is_depot: bool,
@@ -174,6 +178,8 @@ pub struct UnitDefinition {
     pub id: i64,
     pub name: String,
     pub max_health: u32,
+    /// Population consumed while this unit is owned by the player.
+    pub population: u32,
     pub damage: u32,
     pub attack_range: u16,
     pub move_per_tick: u16,
@@ -821,7 +827,8 @@ mod tests {
             min_level: 1, build_time_seconds: 0, experience_reward: 0,
             trains_unit_ids: Vec::new(), upgrade_to: None,
             upgrade_inventory_requirements: BTreeMap::new(), population: 0,
-            unit_capacity: 0, is_silo: false, is_depot: false, cost,
+            unit_capacity: 0, grants_population: false, raises_population_cap: false,
+            is_silo: false, is_depot: false, cost,
             sprite_key: format!("building/{id}"), collect_amount: 0,
             collect_resource: None, collect_experience: 0, activation_seconds: 0,
             max_collects: 0,
@@ -830,7 +837,7 @@ mod tests {
 
     fn unit(id: i64, damage: u32, range: u16) -> UnitDefinition {
         UnitDefinition {
-            id, name: format!("unit-{id}"), max_health: 50, damage,
+            id, name: format!("unit-{id}"), max_health: 50, population: 1, damage,
             attack_range: range, move_per_tick: 1, min_level: 1, experience_reward: 0,
             cost: ResourceBundle::default(), sprite_key: format!("unit/{id}"),
             is_worker: false, is_harvester: false,
