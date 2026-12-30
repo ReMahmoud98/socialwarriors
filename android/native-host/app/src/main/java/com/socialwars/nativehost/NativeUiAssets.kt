@@ -6,23 +6,38 @@ import android.graphics.BitmapFactory
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 
-/** Loads only the curated original UI artwork packaged by the native asset task. */
+/** Loads curated original Social Wars UI textures and source-matched sprite thumbnails. */
 internal object NativeUiAssets {
-    private const val ASSET_ROOT = "socialwars/ui/"
+    private const val UI_ROOT = "socialwars/ui/"
+    private const val THUMBNAIL_ROOT = "socialwars/sprite-thumbnails/"
     private const val MAX_FILE_BYTES = 8 * 1024 * 1024
     private const val MAX_DECODED_PIXELS = 16_000_000L
-    private val cache = LinkedHashMap<String, Bitmap>(24, 0.75f, true)
+    private val cache = LinkedHashMap<String, Bitmap>(96, 0.75f, true)
 
     @Synchronized
-    fun drawable(context: Context, relativePath: String): Drawable? {
+    fun drawable(context: Context, relativePath: String): Drawable? =
+        loadFromRoot(context, UI_ROOT, relativePath)
+
+    @Synchronized
+    fun spriteThumbnail(context: Context, spriteKey: String): Drawable? {
+        if (!isSafeRelativePath(spriteKey) || spriteKey.contains('.')) return null
+        return loadFromRoot(context, THUMBNAIL_ROOT, "$spriteKey.jpg")
+    }
+
+    private fun loadFromRoot(
+        context: Context,
+        root: String,
+        relativePath: String
+    ): Drawable? {
         if (!isSafeRelativePath(relativePath)) return null
-        val cached = cache[relativePath]
+        val cacheKey = root + relativePath
+        val cached = cache[cacheKey]
         if (cached != null && !cached.isRecycled) {
             return BitmapDrawable(context.resources, cached)
         }
 
         val bytes = try {
-            context.assets.open(ASSET_ROOT + relativePath).use { input ->
+            context.assets.open(cacheKey).use { input ->
                 val data = input.readBytes()
                 if (data.isEmpty() || data.size > MAX_FILE_BYTES) return null
                 data
@@ -38,7 +53,7 @@ internal object NativeUiAssets {
         ) return null
 
         val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return null
-        cache[relativePath] = bitmap
+        cache[cacheKey] = bitmap
         return BitmapDrawable(context.resources, bitmap)
     }
 
