@@ -85,9 +85,16 @@ imported. The native snapshot exposes level-unlocked buildings and the deduplica
 trainable by currently placed, level-eligible facilities. Android build selection rejects locked
 buildings and training rejects units without an eligible facility; starter-village seeding remains
 compatible. Legacy saves without a level derive it from existing experience without replaying
-historical rewards. Production accumulation and storage limits, construction
-timers/upgrades, research, complete mission/campaign flow, richer AI, remaining morph/filter/font
-support, exact sprite registration/depth and target-device visual verification remain open. A first original MP3 sound pack is now wired to UI/build/train/combat actions, with
+historical rewards. Player-placed buildings now use original `build_time` durations; their
+start/completion timestamps and one-time pending construction XP are saved with backwards-
+compatible defaults. Completed timers are finalized atomically on world snapshots, collection, or
+training; collecting from an unfinished building and training from an unfinished facility are
+rejected. The GLES2 scene draws an individual progress bar for each unfinished building and the HUD
+shows the active count and nearest completion time. Starter-village seed buildings and units use
+separate no-XP, instant setup paths, so populating the starting scene does not grant free player
+rewards. Production accumulation and storage limits, upgrade chains/timers, research, complete
+mission/campaign flow, richer AI, remaining morph/filter/font support, exact sprite registration/depth
+and target-device visual verification remain open. A first original MP3 sound pack is now wired to UI/build/train/combat actions, with
 optional background and battle music; full sound coverage and sound mixing remain open. Ruffle
 remains available as a fallback.
 
@@ -107,9 +114,10 @@ that validates the unit level and a currently placed eligible facility, plus pat
 move orders, attack orders, footprint/range checks, deterministic tick-based combat, and
 source-catalogue level progression and level-up rewards are implemented in Rust. Starter-village
 seeding retains a separate setup path so existing initial content is not blocked by player unlock
-rules. A persistent session connects the catalogue and world state to Android through JNI. Next add
-production and storage rules, training queues, construction/upgrade timers, inventory requirements,
-research, ownership checks, target/AI rules, remaining reward systems, campaign progression, and
+rules. A persistent session connects the catalogue and world state to Android through JNI. Source-timed player construction and completion XP are now
+implemented; next add production and storage rules, training queues, upgrade chains and timers,
+inventory requirements, research, ownership checks, target/AI rules, remaining reward systems,
+campaign progression, and
 later authoritative server support for online battles.
 
 ### C. Rendering and interaction
@@ -197,4 +205,4 @@ then request a deterministic atlas layout through the same native library.
 
 ### Resource collection milestone
 
-The native engine now reads the source catalogue's `collect`, `collect_type`, and `max_collects` attributes. Manual collection from a placed building uses checked resource arithmetic, validates the building instance/definition, enforces finite per-building counts, and persists usage counters without invalidating older saves. The Android host has a tap-to-collect command and routes results through Rust C ABI/JNI. Collection respects the original `activation` interval from placement and between collections, and awards the original `collect_xp` value; the timestamp, count and world experience are persisted with backwards-compatible defaults. The original 100-level table is now imported; cumulative experience advances the saved level and grants the corresponding original resource reward once, and the HUD shows the level and experience remaining to the next threshold. Automatic production accumulation and source-accurate storage capacity enforcement remain pending; the source exposes base resource limits and silo/depot flags, but their level/count formulas still need explicit mapping before implementation.
+The native engine now reads the source catalogue's `collect`, `collect_type`, and `max_collects` attributes. Manual collection from a placed building uses checked resource arithmetic, validates the building instance/definition, enforces finite per-building counts, and persists usage counters without invalidating older saves. The Android host has a tap-to-collect command and routes results through Rust C ABI/JNI. Collection respects the original `activation` interval from placement and between collections, and awards the original `collect_xp` value. A building cannot be collected before its separate source `build_time` has completed; construction completion and pending XP survive saves. The timestamp, count and world experience are persisted with backwards-compatible defaults. The original 100-level table is now imported; cumulative experience advances the saved level and grants the corresponding original resource reward once, and the HUD shows the level and experience remaining to the next threshold. Automatic production accumulation and source-accurate storage capacity enforcement remain pending; the source exposes base resource limits and silo/depot flags, but their level/count formulas still need explicit mapping before implementation.
