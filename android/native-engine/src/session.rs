@@ -211,6 +211,28 @@ impl NativeSession {
         }
 
         #[test]
+        fn collection_cooldown_and_experience_survive_save_restore() {
+            let mut session = NativeSession::new(12, 12, rich_resources()).unwrap();
+            let factory = session.place_building(2, GridPoint { x: 2, y: 2 }, 0).unwrap();
+            let now = 1_700_000_000_u64;
+            let first = session.collect_building(factory, now).unwrap();
+            assert_eq!(first.experience, 7);
+
+            let save = session.save_json().unwrap();
+            let mut restored = NativeSession::from_save(&save).unwrap();
+            assert_eq!(restored.world.experience, 7);
+            assert!(matches!(
+                restored.collect_building(factory, now),
+                Err(SessionError::Engine(EngineError::CollectionCoolingDown {
+                    remaining_seconds: 1,
+                }))
+            ));
+            let second = restored.collect_building(factory, now + 1).unwrap();
+            assert_eq!(second.amount, 150);
+            assert_eq!(restored.world.experience, 14);
+        }
+
+        #[test]
         fn session_save_restores_catalogue_and_live_world() {
             let mut session = NativeSession::new(12, 12, rich_resources()).unwrap();
             session.place_building(1, GridPoint { x: 3, y: 3 }, 0).unwrap();
