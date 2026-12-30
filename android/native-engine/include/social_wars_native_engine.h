@@ -70,6 +70,12 @@ int32_t sw_native_session_place_building(
     SWNativeSession *session, int64_t definition_id, int32_t x, int32_t y,
     uint8_t rotation_quadrants, uint64_t *output_instance_id
 );
+/* Place a building and start its activation timer from this Unix timestamp. */
+int32_t sw_native_session_place_building_at(
+    SWNativeSession *session, int64_t definition_id, int32_t x, int32_t y,
+    uint8_t rotation_quadrants, uint64_t placed_at_unix_seconds,
+    uint64_t *output_instance_id
+);
 int32_t sw_native_session_spawn_unit(
     SWNativeSession *session, int64_t definition_id, int32_t x, int32_t y,
     uint8_t owner, uint64_t *output_instance_id
