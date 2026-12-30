@@ -48,6 +48,34 @@ jobs:
             assets/sprites/1010_apc_m.swf
             assets/sprites/1015_aircraft_1_m.swf
             assets/sprites/1287_avenger_mech.swf
+            assets/images/en/button_generic_openBuilding.png
+            assets/images/en/button_popupRecruitment.png
+            assets/images/en/button_popupDragonCenter.png
+            assets/images/en/button_popupRoboticCenter.png
+            assets/images/en/button_offer_building.png
+            assets/images/en/GOING_TO_BATTLE.jpg
+            assets/images/en/WIN_MEN.jpg
+            assets/images/en/WIN_WOMEN.jpg
+            assets/images/en/LOOSE_MEN.jpg
+            assets/images/en/LOOSE_WOMEN.jpg
+            assets/images/en/help_island_image.jpg
+            assets/images/en/mapa1.jpg
+            assets/images/en/mapa2.jpg
+            assets/images/en/mapa3.jpg
+            assets/images/en/mapa4.jpg
+            assets/images/en/mapa5.jpg
+            assets/images/en/chapters/chapter_1.jpg
+            assets/images/en/chapters/chapter_2.jpg
+            assets/images/en/chapters/chapter_3.jpg
+            assets/images/en/chapters2/chapter_1.jpg
+            assets/images/en/collect_g0.jpg
+            assets/images/en/collect_o0.jpg
+            assets/images/en/collect_s0.jpg
+            assets/images/en/collect_w0.jpg
+            assets/images/en/expansion_gold.jpg
+            assets/images/en/expansion_cash.jpg
+            assets/images/en/prev_magic_dragon.jpg
+            assets/images/en/prev_tech_robot_summoner.jpg
           sparse-checkout-cone-mode: false
 
       - name: Set up JDK
