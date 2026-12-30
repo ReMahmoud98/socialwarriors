@@ -143,6 +143,10 @@ int32_t sw_native_session_advance_tick(SWNativeSession *session);
 /* JSON outputs use a size-query call with output=NULL and capacity=0.
  * The function returns required bytes, or a negative status on error.
  */
+/* Read the source build and unit catalog. Uses the same size-query buffer contract. */
+intptr_t sw_native_session_catalog_json(
+    const SWNativeSession *session, uint8_t *output, uintptr_t output_capacity
+);
 intptr_t sw_native_session_save_json(
     const SWNativeSession *session, uint8_t *output, uintptr_t output_capacity
 );
