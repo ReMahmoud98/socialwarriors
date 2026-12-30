@@ -275,6 +275,10 @@ The SWF shape extractor now recognizes DefineMorphShape and DefineMorphShape2 ta
 
 The production catalogue parser now also rejects duplicate shift durations. This avoids ambiguous UI selection and save-state schedule matching if future source data contains repeated duration entries. The preserved four-entry schedule remains unchanged. No training duration was invented: all 308 source unit records currently carry a zero `training_time` value, so a timed training queue still needs authoritative timing semantics from the original runtime or a preserved server/client contract.
 
+### Offline construction settlement
+
+Restoring a native save now settles construction timers that have elapsed while the game was closed. It reuses the existing atomic completion path, clears the pending construction reward flag, and grants the catalogue XP exactly once as part of the restored session state. This does not add automatic resource generation: building collections remain governed by their source cooldown and finite-collection rules, and completed worker shifts remain explicitly claimable.
+
 ### Storage catalogue validation milestone
 
 The native catalogue importer now validates storage configuration as a complete set when any storage setting is supplied: base limits must be non-negative integers, the silo-per-level factor must be finite and within its supported numeric range, and depot mappings must contain the four known resource codes with non-empty arrays of unique positive building IDs. Malformed or partial storage metadata is rejected instead of silently becoming zero-valued limits. This is input validation only; the original runtime formula for combining level, silos, and depot mappings remains unconfirmed, so resource-cap enforcement is still intentionally not enabled.
