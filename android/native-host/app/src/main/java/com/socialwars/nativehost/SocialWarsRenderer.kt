@@ -413,7 +413,7 @@ internal class SocialWarsRenderer(
         for (source in catalog.sources.values.take(MAX_RUNTIME_ASSETS)) {
             val atlas = NativeAssetLoader.load(context.assets, source.bitmapManifestPath) ?: continue
             val pagePixels = atlas.pages.sumOf { it.width.toLong() * it.height.toLong() }
-            if (atlas.pages.isEmpty() || totalPixels + pagePixels > MAX_RUNTIME_ATLAS_PIXELS) {
+            if (totalPixels + pagePixels > MAX_RUNTIME_ATLAS_PIXELS) {
                 atlas.pages.forEach { if (!it.isRecycled) it.recycle() }
                 continue
             }
@@ -473,6 +473,8 @@ internal class SocialWarsRenderer(
             val shapesById = LinkedHashMap<Int, RuntimeVectorShape>()
             for (pendingShape in pendingShapes) {
                 val bitmap = pendingShape.bitmap
+                val bitmapWidth = bitmap.width
+                val bitmapHeight = bitmap.height
                 val texture = IntArray(1)
                 GLES20.glGenTextures(1, texture, 0)
                 if (texture[0] == 0) {
@@ -500,14 +502,14 @@ internal class SocialWarsRenderer(
                 }
                 shapesById[pendingShape.characterId] = RuntimeVectorShape(
                     textureId = texture[0],
-                    width = bitmap.width,
-                    height = bitmap.height,
+                    width = bitmapWidth,
+                    height = bitmapHeight,
                     xminTwips = pendingShape.xminTwips,
                     yminTwips = pendingShape.yminTwips,
                     xmaxTwips = pendingShape.xmaxTwips,
                     ymaxTwips = pendingShape.ymaxTwips
                 )
-                totalVectorPixels += bitmap.width.toLong() * bitmap.height.toLong()
+                totalVectorPixels += bitmapWidth.toLong() * bitmapHeight.toLong()
             }
 
             loadedAssets.add(
@@ -560,7 +562,7 @@ internal class SocialWarsRenderer(
         regions: Map<Int, AtlasSpriteRegion>,
         shapes: Map<Int, RuntimeVectorShape>
     ) {
-        if (instances.isEmpty() || textures.isEmpty()) return
+        if (instances.isEmpty() || (textures.isEmpty() && shapes.isEmpty())) return
         val anchor = project(worldX, worldY) ?: return
         val scale = zoom.coerceIn(0.55f, 2.5f) * 0.42
         val pending = ArrayList<Float>(min(instances.size, MAX_TIMELINE_SPRITES) * 24)
@@ -707,7 +709,6 @@ internal class SocialWarsRenderer(
         GLES20.glVertexAttribPointer(textureCoordHandle, 2, GLES20.GL_FLOAT, false, 16, vertices)
         GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, 6)
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
-        GLES20.glDisable(GLES20.GL_BLEND)
     }
 
     private fun drawTimelineSprite(
