@@ -733,7 +733,23 @@ internal class SocialWarsRenderer(
                 } else {
                     ""
                 }
-                val status = "ذهب ${resources.optLong("gold")}  •  نقد ${resources.optLong("cash")}  •  خشب ${resources.optLong("wood")}  •  نفط ${resources.optLong("oil")}  •  فولاذ ${resources.optLong("steel")}  •  خبرة ${root.optLong("experience")}$progression$constructionStatus$collectionStatus$workerStatus"
+                val workerJobs = root.optJSONArray("worker_production_jobs")
+                val runningWorkerJobs = if (workerJobs == null) 0 else {
+                    (0 until workerJobs.length()).count { index ->
+                        workerJobs.optJSONObject(index)?.optBoolean("ready", false) == false
+                    }
+                }
+                val readyWorkerJobs = if (workerJobs == null) 0 else {
+                    (0 until workerJobs.length()).count { index ->
+                        workerJobs.optJSONObject(index)?.optBoolean("ready", false) == true
+                    }
+                }
+                val workerJobStatus = if (runningWorkerJobs + readyWorkerJobs > 0) {
+                    " • مهام العمال: $runningWorkerJobs جارية / $readyWorkerJobs جاهزة"
+                } else {
+                    ""
+                }
+                val status = "ذهب ${resources.optLong("gold")}  •  نقد ${resources.optLong("cash")}  •  خشب ${resources.optLong("wood")}  •  نفط ${resources.optLong("oil")}  •  فولاذ ${resources.optLong("steel")}  •  خبرة ${root.optLong("experience")}$progression$constructionStatus$collectionStatus$workerStatus$workerJobStatus"
                 if (status != lastResourceStatus) {
                     lastResourceStatus = status
                     onWorldStatus?.invoke(status)
