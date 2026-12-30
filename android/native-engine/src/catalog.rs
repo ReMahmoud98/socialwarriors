@@ -79,6 +79,11 @@ impl NativeCatalog {
                 .ok_or(CatalogError::MissingField { index, field: "img_name" })?;
             let sprite_key = format!("sprites/{sprite_name}.swf");
             let cost = parse_cost(item.get("costs"), index)?;
+            let min_level_value = number(item.get("min_level")).unwrap_or(0);
+            let min_level = u16::try_from(min_level_value)
+                .map_err(|_| CatalogError::InvalidMinimumLevel {
+                    index, reason: "min_level must fit a non-negative 16-bit value".to_owned(),
+                })?;
             let experience_reward_value = number(item.get("xp")).unwrap_or(0);
             let experience_reward = u64::try_from(experience_reward_value)
                 .map_err(|_| CatalogError::InvalidExperience {
@@ -127,7 +132,7 @@ impl NativeCatalog {
                     })?;
                 let trains_unit_ids = parse_training_ids(item.get("trains_ids"), index)?;
                 let definition = BuildingDefinition {
-                    id, name, width, height, max_health: health, experience_reward,
+                    id, name, width, height, max_health: health, min_level, experience_reward,
                     trains_unit_ids, cost, sprite_key,
                     collect_amount, collect_resource, collect_experience,
                     activation_seconds, max_collects,
@@ -147,7 +152,7 @@ impl NativeCatalog {
                     .unwrap_or(0);
                 let definition = UnitDefinition {
                     id, name, max_health: health, damage, attack_range,
-                    move_per_tick, experience_reward, cost, sprite_key,
+                    move_per_tick, min_level, experience_reward, cost, sprite_key,
                 };
                 if catalog.units.insert(id, definition).is_some() {
                     return Err(CatalogError::DuplicateId { id, kind: "unit" });
@@ -289,6 +294,7 @@ pub enum CatalogError {
     InvalidCollect { index: usize, reason: String },
     InvalidExperience { index: usize, reason: String },
     InvalidTraining { index: usize, reason: String },
+    InvalidMinimumLevel { index: usize, reason: String },
     InvalidLevels(String),
     DuplicateId { id: i64, kind: &'static str },
     NoUsableDefinitions,
@@ -339,9 +345,13 @@ mod tests {
         let house = catalog.buildings.get(&1).unwrap();
         assert_eq!(house.experience_reward, 3);
         assert_eq!(catalog.buildings.get(&26).unwrap().trains_unit_ids, vec![1001]);
+        assert_eq!(catalog.buildings.get(&26).unwrap().min_level, 1);
         assert_eq!(catalog.buildings.get(&30).unwrap().trains_unit_ids, vec![1007]);
+        assert_eq!(catalog.buildings.get(&40).unwrap().min_level, 5);
         let soldier = catalog.units.get(&1007).unwrap();
         assert_eq!(soldier.experience_reward, 3);
+        assert_eq!(soldier.min_level, 1);
+        assert_eq!(catalog.units.get(&1027).unwrap().min_level, 18);
         let wood_factory = catalog.buildings.get(&2).unwrap();
         assert_eq!(wood_factory.experience_reward, 5);
         assert!(wood_factory.trains_unit_ids.is_empty());
