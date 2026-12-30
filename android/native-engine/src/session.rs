@@ -69,6 +69,20 @@ impl NativeSession {
         Ok(Self { world, catalog, last_combat_events: Vec::new() })
     }
 
+    /// Create a prebuilt catalogue structure for deterministic starter-world seeding.
+    /// This intentionally does not award player XP or start a construction timer.
+    pub fn seed_building(
+        &mut self,
+        definition_id: i64,
+        position: GridPoint,
+        rotation_quadrants: u8,
+    ) -> Result<u64, SessionError> {
+        let definition = self.catalog.buildings.get(&definition_id)
+            .ok_or(SessionError::BuildingDefinitionMissing)?;
+        self.world.place_building(definition, position, rotation_quadrants)
+            .map_err(SessionError::Engine)
+    }
+
     pub fn place_building(
         &mut self,
         definition_id: i64,
@@ -132,6 +146,19 @@ impl NativeSession {
         advance_level_progression(&mut next_world, &self.catalog.levels)?;
         self.world = next_world;
         Ok(result)
+    }
+
+    /// Add a pre-existing unit to a seeded/restored scenario without granting training XP.
+    pub fn seed_unit(
+        &mut self,
+        definition_id: i64,
+        position: GridPoint,
+        owner: u8,
+    ) -> Result<u64, SessionError> {
+        let definition = self.catalog.units.get(&definition_id)
+            .ok_or(SessionError::UnitDefinitionMissing)?;
+        self.world.spawn_unit(definition, position, owner)
+            .map_err(SessionError::Engine)
     }
 
     pub fn spawn_unit(
