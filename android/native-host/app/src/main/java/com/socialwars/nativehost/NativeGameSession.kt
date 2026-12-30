@@ -110,6 +110,17 @@ internal class NativeGameSession private constructor(initialHandle: Long) : Auto
     }
 
     @Synchronized
+    fun canTrainUnit(definitionId: Long): Boolean {
+        if (definitionId <= 0L) return false
+        val available = org.json.JSONObject(snapshotJson())
+            .optJSONArray("available_training_units") ?: return false
+        for (index in 0 until available.length()) {
+            if (available.optLong(index, -1L) == definitionId) return true
+        }
+        return false
+    }
+
+    @Synchronized
     fun advanceTick() {
         checkStatus(NativeBridge.advanceSessionTick(checkedHandle()), "advance simulation")
     }
