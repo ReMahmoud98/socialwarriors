@@ -183,7 +183,7 @@ internal class SocialWarsSurface(
                     val focusX = (event.getX(0) + event.getX(1)) * 0.5f
                     val focusY = (event.getY(0) + event.getY(1)) * 0.5f
                     if (lastDistance > 0f && current > 0f) {
-                        val ratio = (current / lastDistance).coerceIn(0.8f, 1.25f)
+                        val ratio = (current / lastDistance).coerceIn(0.5f, 2f)
                         val anchorX = lastFocusX
                         val anchorY = lastFocusY
                         val panX = focusX - lastFocusX
@@ -205,10 +205,14 @@ internal class SocialWarsSurface(
                 } else {
                     val dx = event.x - lastX
                     val dy = event.y - lastY
-                    if (abs(event.x - downX) > touchSlop || abs(event.y - downY) > touchSlop) {
+                    val dragX = event.x - downX
+                    val dragY = event.y - downY
+                    val crossedTouchSlop = !gestureMoved &&
+                        (abs(dragX) > touchSlop || abs(dragY) > touchSlop)
+                    if (crossedTouchSlop) {
                         gestureMoved = true
-                    }
-                    if (gestureMoved && !multiTouchActive) {
+                        queueEvent { gameRenderer.panBy(dragX, dragY) }
+                    } else if (gestureMoved && !multiTouchActive) {
                         queueEvent { gameRenderer.panBy(dx, dy) }
                     }
                 }
