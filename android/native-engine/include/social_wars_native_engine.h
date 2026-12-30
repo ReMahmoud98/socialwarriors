@@ -58,7 +58,8 @@ typedef struct SWNativeSession SWNativeSession;
  * -11 catalogue/save/other internal error; -12 missing building instance;
  * -13 nothing to collect; -14 collection limit reached; -15 resource overflow;
  * -16 definition mismatch; -17 collection counter overflow; -18 cooldown;
- * -19 invalid timestamp; -20 experience overflow.
+ * -19 invalid timestamp; -20 experience overflow; -22 level requirement not met;
+ * -23 no eligible training facility.
  */
 SWNativeSession *sw_native_session_create(
     uint32_t width, uint32_t height,
@@ -79,6 +80,11 @@ int32_t sw_native_session_place_building_at(
 int32_t sw_native_session_spawn_unit(
     SWNativeSession *session, int64_t definition_id, int32_t x, int32_t y,
     uint8_t owner, uint64_t *output_instance_id
+);
+/* Player-facing training command; enforces the unit level and placed facility. */
+int32_t sw_native_session_train_unit(
+    SWNativeSession *session, int64_t definition_id, int32_t x, int32_t y,
+    uint8_t owner, uint64_t now_unix_seconds, uint64_t *output_instance_id
 );
 int32_t sw_native_session_order_move(
     SWNativeSession *session, uint64_t unit_id, int32_t x, int32_t y
