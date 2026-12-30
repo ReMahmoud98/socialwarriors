@@ -65,6 +65,10 @@ pub struct NativeCatalog {
     pub building_categories: BTreeMap<u16, BuildingCategoryDefinition>,
     pub storage: StorageConfig,
     pub production: ProductionConfig,
+    /// Source population granted before per-level and housing bonuses.
+    pub start_max_population: u32,
+    /// Source hard ceiling for the empire population limit.
+    pub max_population_cap: u32,
     /// Source global used in per-level population calculations.
     pub max_population_per_level: u32,
 }
@@ -111,6 +115,12 @@ impl NativeCatalog {
         catalog.building_categories = parse_building_categories(root.get("categories"))?;
         catalog.storage = parse_storage_config(root.get("globals"))?;
         catalog.production = parse_production_config(root.get("globals"))?;
+        catalog.start_max_population = number(
+            root.get("globals").and_then(|globals| globals.get("START_MAX_POPULATION"))
+        ).and_then(|value| u32::try_from(value).ok()).unwrap_or(0);
+        catalog.max_population_cap = number(
+            root.get("globals").and_then(|globals| globals.get("MAX_POPULATION_CAP"))
+        ).and_then(|value| u32::try_from(value).ok()).unwrap_or(0);
         catalog.max_population_per_level = number(
             root.get("globals").and_then(|globals| globals.get("MAX_POPULATION_PER_LEVEL"))
         ).and_then(|value| u32::try_from(value).ok()).unwrap_or(0);
@@ -822,6 +832,8 @@ mod tests {
         assert_eq!(catalog.storage.limit_per_level_silo, 0.2);
         assert_eq!(catalog.storage.depot_limits["w"], vec![1, 5, 15, 25]);
         assert_eq!(catalog.buildings.get(&6).unwrap().build_time_seconds, 1800);
+        assert_eq!(catalog.start_max_population, 20);
+        assert_eq!(catalog.max_population_cap, 175);
         assert_eq!(catalog.max_population_per_level, 3);
         assert_eq!(catalog.building_categories.get(&1).unwrap().name, "Village");
         assert_eq!(catalog.building_categories.get(&1).unwrap().subcategories[&11], "Houses");
