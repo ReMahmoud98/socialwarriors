@@ -110,7 +110,12 @@ def read_ui8(reader: BitReader) -> int:
 
 def read_ui16(reader: BitReader) -> int:
     reader.align()
-    return reader.read(16)
+    offset = reader.offset
+    if offset + 2 > len(reader.data):
+        raise ShapeError("truncated SWF UI16")
+    value = struct.unpack_from("<H", reader.data, offset)[0]
+    reader.bit = (offset + 2) * 8
+    return value
 
 
 def read_fill_array(reader: BitReader, version: int, max_styles: int = 65535) -> list[dict[str, Any]]:
