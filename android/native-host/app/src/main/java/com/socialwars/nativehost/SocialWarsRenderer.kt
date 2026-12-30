@@ -550,7 +550,8 @@ internal class SocialWarsRenderer(
         return try {
             val collected = gameSession.collectBuilding(target.instanceId)
             val remaining = collected.remaining?.let { " • المتبقي $it" } ?: ""
-            "تم تحصيل +${collected.amount} ${collected.resource}$remaining"
+            val experience = if (collected.experience > 0L) " • +${collected.experience} خبرة" else ""
+            "تم تحصيل +${collected.amount} ${collected.resource}$remaining$experience"
         } catch (error: Exception) {
             error.message ?: "هذا المبنى لا يملك مورداً متاحاً للتحصيل"
         }
@@ -630,7 +631,7 @@ internal class SocialWarsRenderer(
             val root = org.json.JSONObject(gameSession.snapshotJson())
             val resources = root.optJSONObject("resources")
             if (resources != null) {
-                val status = "ذهب ${resources.optLong("gold")}  •  نقد ${resources.optLong("cash")}  •  خشب ${resources.optLong("wood")}  •  نفط ${resources.optLong("oil")}  •  فولاذ ${resources.optLong("steel")}"
+                val status = "ذهب ${resources.optLong("gold")}  •  نقد ${resources.optLong("cash")}  •  خشب ${resources.optLong("wood")}  •  نفط ${resources.optLong("oil")}  •  فولاذ ${resources.optLong("steel")}  •  خبرة ${root.optLong("experience")}"
                 if (status != lastResourceStatus) {
                     lastResourceStatus = status
                     onWorldStatus?.invoke(status)
