@@ -200,6 +200,27 @@ pub struct UnitInstance {
     pub owner: u8,
 }
 
+/// Persistent worker assignment. A completed job remains assigned until claimed.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WorkerProductionJob {
+    pub worker_instance_id: u64,
+    pub building_instance_id: u64,
+    pub owner: u8,
+    pub resource: ResourceKind,
+    pub amount: i64,
+    pub multiplier_milli: u32,
+    pub started_at: u64,
+    pub completes_at: u64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct WorkerProductionResult {
+    pub amount: i64,
+    pub resource: ResourceKind,
+    pub worker_instance_id: u64,
+    pub building_instance_id: u64,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct World {
     pub width: u16,
@@ -213,6 +234,8 @@ pub struct World {
     pub level: u16,
     pub buildings: BTreeMap<u64, BuildingInstance>,
     pub units: BTreeMap<u64, UnitInstance>,
+    #[serde(default)]
+    pub worker_jobs: BTreeMap<u64, WorkerProductionJob>,
     pub next_instance_id: u64,
     pub tick: u64,
 }
@@ -224,6 +247,7 @@ impl World {
             width, height, resources, experience: 0, level: 1,
             buildings: BTreeMap::new(),
             units: BTreeMap::new(),
+            worker_jobs: BTreeMap::new(),
             next_instance_id: 1,
             tick: 0,
         })
@@ -751,6 +775,14 @@ pub enum EngineError {
     TimeOverflow,
     BuildingUnderConstruction { remaining_seconds: u64 },
     CollectionCountOverflow,
+    WorkerNotEligible,
+    WorkerAlreadyAssigned,
+    ProductionBuildingIneligible,
+    ProductionCapacityReached,
+    ProductionOptionMissing,
+    ProductionTimeOverflow,
+    ProductionYieldInvalid,
+    ProductionNotReady { remaining_seconds: u64 },
     TargetMissing,
     UnitMissing,
     UnitDefinitionMissing,
