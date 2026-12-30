@@ -23,6 +23,19 @@ struct ConstructionStatus {
 }
 
 #[derive(Serialize)]
+struct UpgradeOption<'a> {
+    source_instance_id: u64,
+    source_definition_id: i64,
+    target_definition_id: i64,
+    target_name: &'a str,
+    target_min_level: u16,
+    target_build_time_seconds: u64,
+    target_cost: crate::ResourceBundle,
+    required_inventory_items: &'a std::collections::BTreeMap<i64, u32>,
+    unlocked: bool,
+}
+
+#[derive(Serialize)]
 struct SessionSnapshot<'a> {
     schema_version: u32,
     tick: u64,
@@ -36,6 +49,7 @@ struct SessionSnapshot<'a> {
     available_training_units: &'a [i64],
     unlocked_buildings: &'a [i64],
     constructing_buildings: &'a [ConstructionStatus],
+    upgrade_options: &'a [UpgradeOption<'a>],
     items: &'a [RenderItem],
     combat_events: &'a [CombatEvent],
 }
@@ -325,8 +339,27 @@ impl NativeSession {
             .filter(|definition| definition.min_level <= self.world.level)
             .map(|definition| definition.id)
             .collect();
+        let upgrade_options: Vec<UpgradeOption<'_>> = self.world.buildings.values()
+            .filter(|building| building.construction_complete_at == 0)
+            .filter_map(|instance| {
+                let source = self.catalog.buildings.get(&instance.definition_id)?;
+                let target_id = source.upgrade_to?;
+                let target = self.catalog.buildings.get(&target_id)?;
+                Some(UpgradeOption {
+                    source_instance_id: instance.instance_id,
+                    source_definition_id: source.id,
+                    target_definition_id: target.id,
+                    target_name: target.name.as_str(),
+                    target_min_level: target.min_level,
+                    target_build_time_seconds: target.build_time_seconds,
+                    target_cost: target.cost,
+                    required_inventory_items: &target.upgrade_inventory_requirements,
+                    unlocked: target.min_level <= self.world.level,
+                })
+            })
+            .collect();
         let snapshot = SessionSnapshot {
-            schema_version: 4,
+            schema_version: 5,
             tick: self.world.tick,
             width: self.world.width,
             height: self.world.height,
@@ -340,6 +373,7 @@ impl NativeSession {
             available_training_units: &available_training_units,
             unlocked_buildings: &unlocked_buildings,
             constructing_buildings: &constructing_buildings,
+            upgrade_options: &upgrade_options,
             items: &items,
             combat_events: &self.last_combat_events,
         };
@@ -420,7 +454,7 @@ fn advance_level_progression(
 
             let snapshot: serde_json::Value =
                 serde_json::from_slice(&session.snapshot_json().unwrap()).unwrap();
-            assert_eq!(snapshot["schema_version"], 4);
+            assert_eq!(snapshot["schema_version"], 5);
             assert_eq!(snapshot["tick"], 1);
             assert_eq!(snapshot["items"].as_array().unwrap().len(), 2);
             assert!(building_id > 0 && unit_id > 0);
@@ -557,6 +591,38 @@ fn advance_level_progression(
             let second = restored.collect_building(factory, now + 1).unwrap();
             assert_eq!(second.amount, 150);
             assert_eq!(restored.world.experience, 19);
+        }
+
+        #[test]
+        fn snapshot_exposes_source_upgrade_targets_and_inventory_requirements() {
+            let mut session = NativeSession::new(12, 12, rich_resources()).unwrap();
+            session.seed_building(2, GridPoint { x: 1, y: 1 }, 0).unwrap();
+            session.seed_building(4, GridPoint { x: 4, y: 1 }, 0).unwrap();
+            session.seed_building(18, GridPoint { x: 8, y: 1 }, 0).unwrap();
+
+            let snapshot: serde_json::Value =
+                serde_json::from_slice(&session.snapshot_json().unwrap()).unwrap();
+            let options = snapshot["upgrade_options"].as_array().unwrap();
+            assert_eq!(options.len(), 3);
+            let wood = options.iter().find(|item| item["source_definition_id"] == 2).unwrap();
+            assert_eq!(wood["target_definition_id"], 6);
+            assert_eq!(wood["target_name"], "Wood Factory II");
+            assert_eq!(wood["target_min_level"], 11);
+            assert_eq!(wood["required_inventory_items"]["2"], 1);
+            assert_eq!(wood["required_inventory_items"]["17"], 2);
+            assert_eq!(wood["unlocked"], false);
+
+            let steel = options.iter().find(|item| item["source_definition_id"] == 4).unwrap();
+            assert_eq!(steel["target_definition_id"], 8);
+            assert_eq!(steel["required_inventory_items"]["14"], 2);
+            assert_eq!(steel["required_inventory_items"]["21"], 1);
+            assert_eq!(steel["required_inventory_items"]["37"], 1);
+
+            let market = options.iter().find(|item| item["source_definition_id"] == 18).unwrap();
+            assert_eq!(market["target_definition_id"], 90);
+            assert_eq!(market["required_inventory_items"]["1"], 2);
+            assert_eq!(market["required_inventory_items"]["16"], 1);
+            assert_eq!(market["required_inventory_items"]["38"], 1);
         }
 
         #[test]
