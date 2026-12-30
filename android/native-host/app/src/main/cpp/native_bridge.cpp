@@ -229,13 +229,18 @@ Java_com_socialwars_nativehost_NativeBridge_placeBuilding(
     JNIEnv *, jclass, jlong handle, jlong definitionId, jint x, jint y,
     jint rotation, jlong placedAtUnixSeconds) {
     SWNativeSession *session = sessionFromHandle(handle);
-    if (session == nullptr || rotation < 0 || rotation > 255 || placedAtUnixSeconds <= 0) return -1;
+    if (session == nullptr || rotation < 0 || rotation > 255 || placedAtUnixSeconds < 0) return -1;
     uint64_t instanceId = 0;
-    const int32_t status = sw_native_session_place_building_at(
-        session, static_cast<int64_t>(definitionId), x, y,
-        static_cast<uint8_t>(rotation), static_cast<uint64_t>(placedAtUnixSeconds),
-        &instanceId
-    );
+    const int32_t status = placedAtUnixSeconds == 0
+        ? sw_native_session_place_building(
+            session, static_cast<int64_t>(definitionId), x, y,
+            static_cast<uint8_t>(rotation), &instanceId
+        )
+        : sw_native_session_place_building_at(
+            session, static_cast<int64_t>(definitionId), x, y,
+            static_cast<uint8_t>(rotation), static_cast<uint64_t>(placedAtUnixSeconds),
+            &instanceId
+        );
     return status == 0 ? static_cast<jlong>(instanceId) : static_cast<jlong>(status);
 }
 
