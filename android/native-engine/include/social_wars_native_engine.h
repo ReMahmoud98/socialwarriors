@@ -87,6 +87,14 @@ int32_t sw_native_session_move_building(
     SWNativeSession *session, uint64_t instance_id, int32_t x, int32_t y
 );
 
+/* Original map-item move semantics: retain state and change only its grid position.
+ * Returns 0 on success, -1 invalid session/ID, -2 out of bounds,
+ * -3 occupied destination, and -12 missing building instance.
+ */
+int32_t sw_native_session_move_building(
+    SWNativeSession *session, uint64_t instance_id, int32_t x, int32_t y
+);
+
 /* Seed a pre-existing unit into a scenario without granting player training XP. */
 int32_t sw_native_session_spawn_unit(
     SWNativeSession *session, int64_t definition_id, int32_t x, int32_t y,
