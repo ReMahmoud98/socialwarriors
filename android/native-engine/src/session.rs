@@ -271,11 +271,13 @@ impl NativeSession {
             let reward = self.catalog.buildings.get(&definition_id)
                 .ok_or(SessionError::BuildingDefinitionMissing)?
                 .experience_reward;
-            let building = next_world.buildings.get_mut(&instance_id)
-                .ok_or(SessionError::Engine(EngineError::BuildingMissing))?;
-            building.construction_started_at = 0;
-            building.construction_complete_at = 0;
-            building.construction_xp_pending = false;
+            {
+                let building = next_world.buildings.get_mut(&instance_id)
+                    .ok_or(SessionError::Engine(EngineError::BuildingMissing))?;
+                building.construction_started_at = 0;
+                building.construction_complete_at = 0;
+                building.construction_xp_pending = false;
+            }
             grant_experience(&mut next_world, reward, &self.catalog.levels)?;
         }
         self.world = next_world;
