@@ -160,7 +160,7 @@ class BatchExtractionTests(unittest.TestCase):
             output = Path(temporary) / "output"
             root.mkdir()
             image_payload = struct.pack("<H", 77) + tiny_jpeg()
-            body = (b"\\x00" + struct.pack("<HH", 24 * 256, 1)
+            body = (b"\x00" + struct.pack("<HH", 24 * 256, 1)
                     + tag(21, image_payload) + tag(2, struct.pack("<H", 77)) + tag(0))
             raw = b"FWS" + bytes([10]) + struct.pack("<I", len(body) + 8) + body
             (root / "collision.swf").write_bytes(raw)
