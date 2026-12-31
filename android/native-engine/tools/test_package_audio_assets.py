@@ -94,6 +94,21 @@ class AudioPackageTests(unittest.TestCase):
 
             self.assertEqual((target / "keep.txt").read_text(encoding="utf-8"), "keep")
 
+    def test_rejects_source_directory_as_output(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            source = root / "source"
+            source.mkdir()
+            original = source / "click.mp3"
+            original.write_bytes(b"original audio")
+            include = root / "include.txt"
+            include.write_text("click.mp3\n", encoding="utf-8")
+
+            with self.assertRaisesRegex(AudioAssetError, "must not overlap"):
+                package_assets(source, source, include)
+
+            self.assertEqual(original.read_bytes(), b"original audio")
+
     def test_rejects_missing_files(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
