@@ -154,6 +154,23 @@ class BatchExtractionTests(unittest.TestCase):
             self.assertEqual(catalog["sources"][0]["reason"], "aggregate-output-limit")
             self.assertFalse((output / catalog["sources"][0]["namespace"]).exists())
 
+    def test_rejects_character_id_collision_between_bitmap_and_shape(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary) / "source"
+            output = Path(temporary) / "output"
+            root.mkdir()
+            image_payload = struct.pack("<H", 77) + tiny_jpeg()
+            body = (b"\\x00" + struct.pack("<HH", 24 * 256, 1)
+                    + tag(21, image_payload) + tag(2, struct.pack("<H", 77)) + tag(0))
+            raw = b"FWS" + bytes([10]) + struct.pack("<I", len(body) + 8) + body
+            (root / "collision.swf").write_bytes(raw)
+
+            catalog = extract_batch(root, output, 10, 1024 * 1024, 4 * 1024 * 1024)
+
+            self.assertEqual(catalog["extracted_count"], 0)
+            self.assertEqual(catalog["sources"][0]["status"], "error")
+            self.assertIn("duplicate SWF character ID 77", catalog["sources"][0]["reason"])
+
     def test_skips_sources_over_configured_size_limit(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary) / "source"
