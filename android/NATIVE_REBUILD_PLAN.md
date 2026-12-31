@@ -470,3 +470,7 @@ The standalone shape and timeline command-line tools now use the shared bounded 
 ### Atomic bounded asset packaging and SWF inventory probe
 
 The curated audio and UI packagers now validate the entire allow-list and aggregate byte budget before publishing output. Files are read through bounded streams with file-identity/change checks, generated into a sibling staging directory, and swapped into place only after the complete package and manifest are ready; a failed package leaves the previous output directory intact. Existing output symlinks and non-directory destinations are rejected. The asset inventory now ignores symlinked files and probes only a small bounded prefix of compressed CWS data to read frame metadata, while rejecting impossible or oversized declared SWF lengths before decompression. Regression tests cover preservation of prior audio/UI packages after invalid inputs, complete replacement after success, bounded CWS probing, and symlink exclusion. Tests and builds were not run for this update.
+
+### SWF timeline parser early record budgets
+
+Timeline parsing now enforces aggregate limits while records are being decoded: at most 250,000 display events, 100,000 frames, and 50,000 nested sprites per source. These checks run before appending each event/frame or entering another sprite timeline, complementing the existing tag/depth and final-manifest byte ceilings. Synthetic regression tests cover all three early-stop paths. Tests and builds were not run for this update.
