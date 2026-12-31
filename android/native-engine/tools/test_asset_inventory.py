@@ -64,7 +64,7 @@ class AssetInventoryTests(unittest.TestCase):
         self.assertEqual(result["frame_count"], 9)
 
     def test_zws_header_probe_extracts_frame_metadata_with_bounded_output(self):
-        body = b"\\x00" + struct.pack("<HH", 24 * 256, 23) + b"x" * 200_000
+        body = b"\x00" + struct.pack("<HH", 24 * 256, 23) + b"x" * 200_000
         with tempfile.TemporaryDirectory() as temporary:
             path = Path(temporary) / "compressed.swf"
             path.write_bytes(zws(body))
@@ -74,7 +74,7 @@ class AssetInventoryTests(unittest.TestCase):
         self.assertEqual(result["frame_count"], 23)
 
     def test_zws_probe_rejects_oversized_dictionary_before_decoder_creation(self):
-        raw = bytearray(zws(b"\\x00" + struct.pack("<HH", 24 * 256, 1)))
+        raw = bytearray(zws(b"\x00" + struct.pack("<HH", 24 * 256, 1)))
         struct.pack_into("<I", raw, 13, 1 << 30)
         with tempfile.TemporaryDirectory() as temporary:
             path = Path(temporary) / "large-dictionary.swf"
@@ -85,7 +85,7 @@ class AssetInventoryTests(unittest.TestCase):
         self.assertEqual(result["header_probe_rejected"], "invalid-zws-dictionary-size")
 
     def test_zws_probe_rejects_compressed_length_mismatch(self):
-        raw = bytearray(zws(b"\\x00" + struct.pack("<HH", 24 * 256, 1)))
+        raw = bytearray(zws(b"\x00" + struct.pack("<HH", 24 * 256, 1)))
         struct.pack_into("<I", raw, 8, 1)
         with tempfile.TemporaryDirectory() as temporary:
             path = Path(temporary) / "bad-length.swf"
