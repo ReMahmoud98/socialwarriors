@@ -16,7 +16,7 @@ The starter scene is built from the preserved 1.5.4 catalogue and now includes o
 factories, market, hospital, command centre, garage, academy, hangars, turrets, bunker, nuclear
 plant, allied building, and land/air/naval units. Rust scene snapshots supply entity IDs, source
 sprite keys, coordinates, layer and footprint data; the renderer does not place sample anchors.
-The 69-source set is selected in `android/native-engine/runtime-sprites.txt`. It now also includes the original prison, mind-control laboratory, heliport, red fortress, cash wonder, harbours, parliament, space station and enemy airport and all five original wall tiers, plus flamethrower, medic, engineer, mortar, additional infantry/tank generations, MegaTank, GunBot, MegaBot and truck. Each SWF has an
+The 265-source set is selected in `android/native-engine/runtime-sprites.txt`, covering the original building, defence, factory, hangar, land/air/naval unit, and decoration catalogue subset. Each SWF has an
 independent character-ID namespace and SHA-256 provenance. Bitmap and timeline manifests are
 loaded per source; supported DefineShape fills/curves are rasterized to bounded native textures.
 Atlas memory is capped at 12 million pixels globally, while vector rasterization is capped at
@@ -25,7 +25,7 @@ Atlas memory is capped at 12 million pixels globally, while vector rasterization
 The scrollable building/unit palettes are collapsible to preserve map space. Each option
 shows its exact corresponding original thumbnail from assets/thumbs, matched to the source SWF
 key, and uses the original building/recruitment button art. The current curated runtime includes
-69 sprite SWFs and 69 matched thumbnails, plus 42 selected UI/campaign images.
+265 sprite SWFs and 264 source-matched thumbnails, plus 42 selected UI/campaign images.
 
 Twenty-four original projectile/impact/environment effects are extracted separately under the fx/ namespace:
 bazooka, rifle/air bullets, tank missiles, laser, smoke, fire/electrical/blue explosions, nuclear impacts and water effects. Rust combat snapshots
@@ -69,17 +69,10 @@ The Gradle `preBuild` task invokes `cargo ndk` to place the two Rust shared libr
 does not assemble an APK. APK packaging and device/emulator validation remain gated on explicit
 approval.
 
-The minimal control bar supports placing a House on a selected grid cell, training a Soldier,
-issuing a move order by tapping a destination, issuing an attack order by tapping within a building
-footprint, a live resource HUD driven by native snapshots, manual save/restore, startup recovery of the previous world, and automatic persistence when the
-Activity enters the background, all using app-private storage.
-This is a first playable-slice implementation, not a claim of full Social Wars parity.
-Production/research, placement-mode UI, full effects/audio, original profile migration, and
-physical-device validation remain open.
+The native controls now expose catalogue-backed building placement and unit training, move/attack orders, resource collection, worker shift assignment and claiming, building relocation and upgrades, inventory and upgrade views, building/production status, population information, interface scaling, sound/music preferences, and app-private save/restore. Successful player actions schedule automatic saves; backgrounding performs an immediate atomic save. This is a first playable-slice implementation, not full Social Wars parity.
+Research, full campaign/quest progression, automatic production and verified storage caps, complete legacy profile/map migration, full asset parity, and physical-device validation remain open.
 
-Only the curated 69-source SWF set and 42 selected original English UI/campaign images are packaged
-from the much larger original asset collection. The full 862-SWF source set is about 357 MiB and is
-not copied wholesale into the APK. The broader SWF catalogue extraction task remains opt-in.
+The curated runtime package currently selects 265 SWF sources, 264 matching thumbnails, and 42 original English UI/campaign images from the much larger original asset collection. The full 862-SWF source set is about 357 MiB and is not copied wholesale into the APK. Broader catalog extraction remains opt-in and is not part of `preBuild`.
 
 ## Expanded SWF source catalog
 
@@ -102,4 +95,4 @@ skipped, and failed sources, source hashes, bitmap counts, and nested-sprite cou
 
 ### Native resource collection
 
-The native host now exposes a **Collect** command. Tap the command, then tap a building footprint or its nearby rendered body. The Rust session resolves the building instance and applies only the original catalogue fields `collect`, `collect_type`, and `max_collects`. A zero `max_collects` value is treated as unlimited; positive values are enforced per placed building. Collection counters are saved, and older save payloads restore with a zero counter. Collection results return through the C ABI/JNI and refresh the resource HUD. Collection readiness uses the original `activation` interval in seconds, measured from building placement or the previous successful collection, and each successful collection awards the source `collect_xp` value. The placement/last-collection timestamp, per-building limit counter and world XP total are persisted. This remains manual collection after the cooldown; automatic background production queues, resource storage caps and level progression are not yet implemented.
+The native host exposes a **Collect** command. The Rust session applies the original `collect`, `collect_type`, `max_collects`, `activation`, and `collect_xp` fields, checks the cooldown and finite per-building limit, updates resources with checked arithmetic, and persists collection timestamps/counters. The native session also imports the original 100-level table and grants supported action XP and one-time level rewards. Worker production uses the source `COLLECT_MINUTES` and `COLLECT_MULTIPLIER` schedule; jobs survive save/restore and can be claimed once their timer finishes. Collection itself remains a manual player action. Exact silo/depot storage caps and automatic background accumulation remain open.
