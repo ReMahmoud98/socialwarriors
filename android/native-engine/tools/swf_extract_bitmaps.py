@@ -46,6 +46,18 @@ def _bounded_zlib(data: bytes, expected: int, limit: int) -> bytes:
     return out
 
 
+
+def _read_swf_file(path: Path, limit: int = MAX_SWF_BYTES) -> bytes:
+    """Read at most limit + 1 bytes so oversized files are rejected before loading."""
+    if limit < 0:
+        raise ValueError("input size limit must not be negative")
+    with path.open("rb") as stream:
+        raw = stream.read(limit + 1)
+    if len(raw) > limit:
+        raise ExtractError("SWF file exceeds input size limit")
+    return raw
+
+
 def _swf_body(raw: bytes) -> tuple[bytes, str, int]:
     if len(raw) > MAX_SWF_BYTES:
         raise ExtractError("SWF file exceeds input size limit")
@@ -356,7 +368,7 @@ def main() -> int:
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     try:
-        result = extract_bytes(args.swf.read_bytes(), args.output, args.swf.name)
+        result = extract_bytes(_read_swf_file(args.swf), args.output, args.swf.name)
     except (OSError, ExtractError) as exc:
         parser.error(str(exc))
     print(f"Extracted {result['bitmap_count']} bitmap tags to {args.output}")
