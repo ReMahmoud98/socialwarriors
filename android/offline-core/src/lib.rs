@@ -28,6 +28,11 @@ pub use local_server::LoopbackServer;
 pub const LEGACY_SAVE_VERSION: &str = "0.01a";
 pub const CURRENT_SAVE_VERSION: &str = "0.02a";
 
+pub const LEGACY_PLAYER_UNDECIDED: i64 = 0;
+pub const LEGACY_PLAYER_SELF: i64 = 1;
+pub const LEGACY_PLAYER_ENEMY: i64 = 2;
+pub const LEGACY_PLAYER_NEUTRAL: i64 = 3;
+
 #[derive(Clone, Copy, Debug, Default, Deserialize, Serialize)]
 pub struct ResourceDelta {
     pub xp: i64,
@@ -281,7 +286,7 @@ impl LegacySave {
             if !(0..=3).contains(&orientation) {
                 return Err(format!("Map item {index} has an unsupported orientation {orientation}"));
             }
-            if !(0..=3).contains(&owner) {
+            if !(LEGACY_PLAYER_UNDECIDED..=LEGACY_PLAYER_NEUTRAL).contains(&owner) {
                 return Err(format!("Map item {index} has an unknown owner ID {owner}"));
             }
             if !tuple[5].is_array() {
@@ -678,6 +683,37 @@ mod legacy_map_item_tests {
         assert_eq!(item.raw_tuple, json!([
             26,51,41,123,1,[1001],{"life":500},3,"future-field",{"extra":true}
         ]));
+    }
+
+    #[test]
+    fn map_item_reader_sorts_numeric_indices_not_json_key_text() {
+        let source = r#"{
+            "playerInfo":{"pid":"legacy-test"},
+            "privateState":{},
+            "maps":[{"oil":0,"steel":0,"items":{
+                "10":[26,10,10,0,0,[],{},1],
+                "2":[23,2,2,0,0,[],{},3]
+            }}]
+        }"#;
+        let save = LegacySave::from_json(source).unwrap();
+        let items = save.map_items(0).unwrap();
+        assert_eq!(items.iter().map(|item| item.index).collect::<Vec<_>>(), vec![2, 10]);
+        assert_eq!(items[0].owner, LEGACY_PLAYER_NEUTRAL as u8);
+        assert_eq!(items[1].owner, LEGACY_PLAYER_SELF as u8);
+    }
+
+    #[test]
+    fn map_item_reader_rejects_duplicate_numeric_keys() {
+        let source = r#"{
+            "playerInfo":{"pid":"legacy-test"},
+            "privateState":{},
+            "maps":[{"oil":0,"steel":0,"items":{
+                "1":[26,10,10,0,0,[],{},1],
+                "01":[23,2,2,0,0,[],{},3]
+            }}]
+        }"#;
+        let save = LegacySave::from_json(source).unwrap();
+        assert!(save.map_items(0).unwrap_err().contains("duplicate numeric item index 1"));
     }
 
     #[test]
