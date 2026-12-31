@@ -498,3 +498,7 @@ Bitmap/shape tag traversal and timeline decoding now require a valid End tag for
 ### SWF inventory RECT offset correction
 
 The bounded asset inventory now computes the SWF frame-header offset using the four signed RECT coordinates exactly once each, matching the shared bitmap/timeline parser. This corrects the prior doubled bit-width calculation for non-zero RECT coordinate widths. A regression test uses a two-byte non-zero-width RECT and verifies the extracted frame rate and declared frame count. Tests and builds were not run for this update.
+
+### Bounded ZWS metadata probing
+
+The source asset inventory now reads ZWS LZMA properties and inflates only the first 64 decoded SWF bytes needed to locate frame metadata. It validates the compressed-length field against the actual file size, rejects invalid LZMA properties, and limits the dictionary to 256 MiB before constructing the decoder. Regression tests cover successful ZWS frame metadata extraction, oversized dictionary rejection before decoder creation, and compressed-length mismatch. Tests and builds were not run for this update.
