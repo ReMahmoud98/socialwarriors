@@ -85,8 +85,10 @@ pub struct LegacyMapSnapshot {
     pub map_index: usize,
     /// The entire original map object except its separately typed items dictionary.
     pub metadata: Value,
-    pub expansion_ids: Vec<u16>,
-    pub items: Vec<LegacyMapItem>,
+    /// None means the source map omitted the field; Some(empty) is an explicit empty list.
+    pub expansion_ids: Option<Vec<u16>>,
+    /// None means the map omitted its items dictionary; Some(empty) is an explicit empty map.
+    pub items: Option<Vec<LegacyMapItem>>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -375,12 +377,17 @@ impl LegacySave {
             .ok_or_else(|| format!("Map {map_index} must be an object"))?;
         let mut metadata = Value::Object(map.clone());
         metadata.as_object_mut().unwrap().remove("items");
-        Ok(LegacyMapSnapshot {
-            map_index,
-            metadata,
-            expansion_ids: self.map_expansion_ids(map_index)?,
-            items: self.map_items(map_index)?,
-        })
+        let expansion_ids = if map.contains_key("expansions") {
+            Some(self.map_expansion_ids(map_index)?)
+        } else {
+            None
+        };
+        let items = if map.contains_key("items") {
+            Some(self.map_items(map_index)?)
+        } else {
+            None
+        };
+        Ok(LegacyMapSnapshot { map_index, metadata, expansion_ids, items })
     }
 
     pub fn map_items(&self, map_index: usize) -> Result<Vec<LegacyMapItem>, String> {
@@ -845,7 +852,29 @@ mod legacy_map_item_tests {
         assert_eq!(snapshot.private_state["questProgress"]["unknown"], 9);
         assert_eq!(snapshot.maps.len(), 1);
         assert_eq!(snapshot.maps[0].metadata["future_map"]["token"], "preserved");
-        assert_eq!(snapshot.maps[0].items[0].owner, LEGACY_PLAYER_SELF as u8);
+        assert_eq!(snapshot.maps[0].items.as_ref().unwrap()[0].owner,
+                   LEGACY_PLAYER_SELF as u8);
+    }
+
+    #[test]
+    fn profile_snapshot_preserves_maps_that_omit_optional_collections() {
+        let source = r#"{
+            "playerInfo":{"pid":"legacy-test"},
+            "privateState":{},
+            "maps":[
+                {"id":1,"level":1,"items":{},"expansions":[]},
+                {"id":2,"level":2,"scenario":"without-expansions-or-items"}
+            ]
+        }"#;
+        let save = LegacySave::from_json(source).unwrap();
+        let snapshot = save.profile_snapshot().unwrap();
+
+        assert_eq!(snapshot.maps.len(), 2);
+        assert_eq!(snapshot.maps[0].items.as_ref().unwrap().len(), 0);
+        assert_eq!(snapshot.maps[0].expansion_ids, Some(Vec::new()));
+        assert_eq!(snapshot.maps[1].items, None);
+        assert_eq!(snapshot.maps[1].expansion_ids, None);
+        assert_eq!(snapshot.maps[1].metadata["scenario"], "without-expansions-or-items");
     }
 
     #[test]
@@ -887,9 +916,9 @@ mod legacy_map_item_tests {
         assert_eq!(snapshot.metadata["gold"], 1234);
         assert_eq!(snapshot.metadata["future_map_flag"]["enabled"], true);
         assert!(snapshot.metadata.get("items").is_none());
-        assert_eq!(snapshot.expansion_ids, vec![35]);
-        assert_eq!(snapshot.items.len(), 1);
-        assert_eq!(snapshot.items[0].owner, LEGACY_PLAYER_SELF as u8);
+        assert_eq!(snapshot.expansion_ids, Some(vec![35]));
+        assert_eq!(snapshot.items.as_ref().unwrap().len(), 1);
+        assert_eq!(snapshot.items.as_ref().unwrap()[0].owner, LEGACY_PLAYER_SELF as u8);
     }
 
     #[test]
