@@ -15,7 +15,8 @@ from collections import defaultdict, deque
 from pathlib import Path
 from typing import Any
 
-from swf_extract_bitmaps import MAX_DEPTH, MAX_TAGS, _read_swf_file, _rect_bytes, _swf_body, _tags
+from swf_extract_bitmaps import (MAX_DEPTH, MAX_TAGS, _atomic_write_text, _read_swf_file,
+                                 _rect_bytes, _swf_body, _tags)
 
 MAX_SHAPES = 100_000
 MAX_EDGES_PER_SHAPE = 100_000
@@ -507,12 +508,14 @@ def main() -> int:
     parser.add_argument("swf", type=Path)
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
+    output = args.output.absolute()
     try:
+        if output.resolve() == args.swf.resolve():
+            raise ShapeError("SWF input and shape manifest output must be different files")
         result = extract_shapes(_read_swf_file(args.swf), args.swf.name)
+        _atomic_write_text(output, json.dumps(result, indent=2, ensure_ascii=False) + "\n")
     except (OSError, ShapeError, ValueError) as exc:
         parser.error(str(exc))
-    args.output.parent.mkdir(parents=True, exist_ok=True)
-    args.output.write_text(json.dumps(result, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     print(f"Extracted {result['shape_count']} vector shapes and {result['edge_count']} edges")
     print(f"Unsupported shapes: {result['unsupported_count']}")
     print(f"Shape manifest: {args.output}")
