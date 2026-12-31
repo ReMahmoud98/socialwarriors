@@ -81,6 +81,15 @@ impl LegacyMapItem {
 }
 
 #[derive(Clone, Debug)]
+pub struct LegacyMapSnapshot {
+    pub map_index: usize,
+    /// The entire original map object except its separately typed items dictionary.
+    pub metadata: Value,
+    pub expansion_ids: Vec<u16>,
+    pub items: Vec<LegacyMapItem>,
+}
+
+#[derive(Clone, Debug)]
 pub struct LegacySave {
     document: Value,
 }
@@ -284,6 +293,25 @@ impl LegacySave {
         }
         result.sort_unstable();
         Ok(result)
+    }
+
+    /// Return one lossless map-level snapshot, combining metadata, expansion IDs and
+    /// deterministically sorted typed items without narrowing or rewriting unknown fields.
+    pub fn map_snapshot(&self, map_index: usize) -> Result<LegacyMapSnapshot, String> {
+        let map = self.document
+            .get("maps")
+            .and_then(Value::as_array)
+            .and_then(|maps| maps.get(map_index))
+            .and_then(Value::as_object)
+            .ok_or_else(|| format!("Map {map_index} must be an object"))?;
+        let mut metadata = Value::Object(map.clone());
+        metadata.as_object_mut().unwrap().remove("items");
+        Ok(LegacyMapSnapshot {
+            map_index,
+            metadata,
+            expansion_ids: self.map_expansion_ids(map_index)?,
+            items: self.map_items(map_index)?,
+        })
     }
 
     pub fn map_items(&self, map_index: usize) -> Result<Vec<LegacyMapItem>, String> {
@@ -709,6 +737,30 @@ mod legacy_map_item_tests {
         assert_eq!(expansions, vec![35, 36, 45, 46]);
         assert!(items.iter().filter(|item| item.owner == LEGACY_PLAYER_SELF as u8)
             .all(|item| item.expansion_tile_id().is_some_and(|tile| expansions.contains(&tile))));
+    }
+
+    #[test]
+    fn map_snapshot_preserves_map_fields_and_separates_typed_items() {
+        let source = r#"{
+            "playerInfo":{"pid":"legacy-test"},
+            "privateState":{},
+            "maps":[{"id":17,"world_id":4,"level":8,"xp":901,"gold":1234,
+                "expansions":[35],"future_map_flag":{"enabled":true},
+                "items":{"1":[26,51,41,123,1,[1001],{"life":500},1]}}]
+        }"#;
+        let save = LegacySave::from_json(source).unwrap();
+        let snapshot = save.map_snapshot(0).unwrap();
+
+        assert_eq!(snapshot.map_index, 0);
+        assert_eq!(snapshot.metadata["id"], 17);
+        assert_eq!(snapshot.metadata["world_id"], 4);
+        assert_eq!(snapshot.metadata["level"], 8);
+        assert_eq!(snapshot.metadata["gold"], 1234);
+        assert_eq!(snapshot.metadata["future_map_flag"]["enabled"], true);
+        assert!(snapshot.metadata.get("items").is_none());
+        assert_eq!(snapshot.expansion_ids, vec![35]);
+        assert_eq!(snapshot.items.len(), 1);
+        assert_eq!(snapshot.items[0].owner, LEGACY_PLAYER_SELF as u8);
     }
 
     #[test]
