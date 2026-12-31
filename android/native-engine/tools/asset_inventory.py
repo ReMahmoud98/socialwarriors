@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import lzma
 import struct
 import zlib
 from pathlib import Path
@@ -14,6 +15,7 @@ from typing import Any
 
 MAX_HEADER_PROBE_BYTES = 64
 MAX_DECLARED_SWF_BYTES = 256 * 1024 * 1024
+MAX_COMPRESSED_SWF_BYTES = 128 * 1024 * 1024
 
 
 def swf_header(path: Path) -> dict[str, Any]:
@@ -42,9 +44,36 @@ def swf_header(path: Path) -> dict[str, Any]:
         except zlib.error:
             return details
     else:
-        # ZWS has an LZMA-specific length/properties header. Leave its timeline
-        # metadata unset until the dedicated LZMA asset decoder is implemented.
-        return details
+        if len(raw) < 17:
+            details["header_probe_rejected"] = "truncated-zws-header"
+            return details
+        compressed_length = struct.unpack_from("<I", raw, 8)[0]
+        if (compressed_length > MAX_COMPRESSED_SWF_BYTES
+                or path.stat().st_size != 17 + compressed_length):
+            details["header_probe_rejected"] = "invalid-zws-compressed-length"
+            return details
+        properties = raw[12]
+        if properties >= 9 * 5 * 5:
+            details["header_probe_rejected"] = "invalid-zws-lzma-properties"
+            return details
+        lc = properties % 9
+        remainder = properties // 9
+        lp = remainder % 5
+        pb = remainder // 5
+        dictionary_size = struct.unpack_from("<I", raw, 13)[0]
+        if dictionary_size < 4096 or dictionary_size > MAX_DECLARED_SWF_BYTES:
+            details["header_probe_rejected"] = "invalid-zws-dictionary-size"
+            return details
+        decoder = lzma.LZMADecompressor(
+            format=lzma.FORMAT_RAW,
+            filters=[{"id": lzma.FILTER_LZMA1, "dict_size": dictionary_size,
+                      "lc": lc, "lp": lp, "pb": pb}],
+        )
+        try:
+            body = decoder.decompress(raw[17:], max_length=MAX_HEADER_PROBE_BYTES)
+        except lzma.LZMAError:
+            details["header_probe_rejected"] = "invalid-zws-lzma-stream"
+            return details
     if not body:
         return details
     nbits = body[0] >> 3
