@@ -450,11 +450,17 @@ def extract_shapes(raw: bytes, source_name: str = "input.swf") -> dict[str, Any]
     records = []
     total_edges = 0
     failures = []
+    seen_character_ids: set[int] = set()
     for code, payload, depth in _tags(body, rect + 4):
         if code not in SHAPE_TAGS and code not in MORPH_SHAPE_TAGS:
             continue
         if len(records) + len(failures) >= MAX_SHAPES:
             raise ShapeError("SWF shape count exceeds safety limit")
+        character_id = struct.unpack_from("<H", payload, 0)[0] if len(payload) >= 2 else None
+        if character_id is not None:
+            if character_id in seen_character_ids:
+                raise ShapeError(f"duplicate SWF shape character ID {character_id}")
+            seen_character_ids.add(character_id)
         if code in MORPH_SHAPE_TAGS:
             failures.append({
                 "character_id": struct.unpack_from("<H", payload, 0)[0] if len(payload) >= 2 else None,
