@@ -147,6 +147,11 @@ class ShapeExtractionTests(unittest.TestCase):
         self.assertEqual(result["unsupported_count"], 1)
         self.assertIn("edge count exceeds", result["unsupported"][0]["reason"])
 
+    def test_rejects_duplicate_shape_character_ids(self):
+        raw = movie(tag(2, triangle_shape()) + tag(2, triangle_shape()) + tag(0))
+        with self.assertRaisesRegex(ShapeError, "duplicate SWF shape character ID"):
+            extract_shapes(raw, "duplicate-shape.swf")
+
     def test_rejects_undefined_fill_style_reference(self):
         with self.assertRaisesRegex(ShapeError, "undefined fill style"):
             parse_shape(triangle_shape(fill_style=2), 2)
