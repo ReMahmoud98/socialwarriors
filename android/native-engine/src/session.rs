@@ -117,7 +117,6 @@ struct InventoryCatalogEntry<'a> {
 }
 
 #[derive(Serialize)]
-#[derive(Serialize)]
 struct GoalCatalogEntry<'a> {
     id: i64,
     title: &'a str,
