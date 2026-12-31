@@ -474,3 +474,7 @@ The curated audio and UI packagers now validate the entire allow-list and aggreg
 ### SWF timeline parser early record budgets
 
 Timeline parsing now enforces aggregate limits while records are being decoded: at most 250,000 display events, 100,000 frames, and 50,000 nested sprites per source. These checks run before appending each event/frame or entering another sprite timeline, complementing the existing tag/depth and final-manifest byte ceilings. Synthetic regression tests cover all three early-stop paths. Tests and builds were not run for this update.
+
+### SWF bitmap identity and vector edge budgets
+
+Bitmap extraction now rejects duplicate character IDs instead of allowing later tags to overwrite files emitted for earlier definitions. Vector-shape parsing applies the aggregate edge allowance incrementally while decoding each shape, rather than waiting until a complete large shape has already been materialized. The per-shape allowance is 100,000 edges and the per-file aggregate allowance is 200,000 edges, in addition to the existing output-byte ceiling. Regression tests cover duplicate bitmap IDs and an aggregate shape-edge limit reached mid-parse. Tests and builds were not run for this update.
