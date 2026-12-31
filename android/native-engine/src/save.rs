@@ -193,10 +193,10 @@ mod tests {
     #[test]
     fn decode_rejects_oversized_payload_before_json_parsing() {
         let oversized = "not-json".repeat(8);
-        assert_eq!(
+        assert!(matches!(
             decode_with_limit(&oversized, 4),
-            Err(SaveError::PayloadTooLarge { actual: oversized.len(), limit: 4 })
-        );
+            Err(SaveError::PayloadTooLarge { actual, limit: 4 }) if actual == oversized.len()
+        ));
     }
 
     #[test]
