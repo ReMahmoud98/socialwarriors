@@ -1417,6 +1417,9 @@ fn advance_level_progression(
             assert!(snapshot["available_training_units"].as_array().unwrap().is_empty());
             assert!(snapshot["storage"]["placed_silos"].as_array().unwrap().is_empty());
             assert!(snapshot["collection_status"].as_array().unwrap().is_empty());
+            let items = snapshot["items"].as_array().unwrap();
+            assert!(items.iter().any(|item| item["owner"] == crate::PLAYER_ENEMY));
+            assert!(items.iter().any(|item| item["owner"] == crate::PLAYER_NEUTRAL));
         }
 
         #[test]
