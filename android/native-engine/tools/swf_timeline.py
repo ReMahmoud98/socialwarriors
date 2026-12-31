@@ -324,6 +324,12 @@ def extract_timeline(raw: bytes, source_name: str = "input.swf") -> dict[str, An
     frame_rate_raw, declared_frame_count = struct.unpack_from("<HH", body, rect)
     frame_rate = frame_rate_raw / 256.0
     root = _parse_stream(body, rect + 4, len(body), None, 0, sprites, [0, 0, 0, 0])
+    sprite_ids: set[int] = set()
+    for sprite in sprites:
+        sprite_id = sprite["sprite_id"]
+        if sprite_id in sprite_ids:
+            raise TimelineError(f"duplicate SWF sprite character ID {sprite_id}")
+        sprite_ids.add(sprite_id)
     root["declared_frame_count"] = declared_frame_count
     root["frame_count_matches_declared"] = (
         root["frame_count"] == declared_frame_count
