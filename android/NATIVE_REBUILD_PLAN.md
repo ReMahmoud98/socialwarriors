@@ -462,3 +462,7 @@ limit plus one byte before rejecting oversized files. The in-memory parser retai
 independent size guard, while the CLI no longer loads an arbitrarily large source file before
 that guard can run. Synthetic tests cover both an input exactly at the limit and an input
 one byte beyond it. Tests and builds were not run for this update.
+
+### SWF extractor bounded input and output budgets
+
+The standalone shape and timeline command-line tools now use the shared bounded SWF reader, matching the bitmap tool's input ceiling. Batch extraction also reads each source through that reader after its initial size check, so a source that grows between metadata inspection and opening cannot bypass the limit. Bitmap extraction enforces a cumulative output budget before writing JPEG/PNG payloads and its manifest; the batch runner supplies the remaining aggregate allowance and checks serialized shape/timeline manifests before committing a namespace. Timeline manifests now have an explicit encoded-size ceiling. Regression tests cover bitmap output rejection, timeline manifest rejection, and a batch that must skip an asset when its output would exceed the configured budget. Tests and builds were not run for this update.
