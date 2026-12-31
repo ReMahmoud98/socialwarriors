@@ -98,6 +98,31 @@ def resolve_candidates(source_root: Path, include_list: Path | None) -> list[Pat
     return candidates
 
 
+def _validate_character_ids(bitmap_manifest: dict[str, Any],
+                            timeline: dict[str, Any],
+                            shapes: dict[str, Any]) -> None:
+    seen: dict[int, str] = {}
+
+    def add(character_id: Any, kind: str) -> None:
+        if not isinstance(character_id, int):
+            return
+        previous = seen.get(character_id)
+        if previous is not None:
+            raise ExtractError(
+                f"duplicate SWF character ID {character_id} across {previous} and {kind}"
+            )
+        seen[character_id] = kind
+
+    for item in bitmap_manifest.get("bitmaps", []):
+        add(item.get("character_id"), "bitmap")
+    for item in shapes.get("shapes", []):
+        add(item.get("character_id"), "shape")
+    for item in shapes.get("unsupported", []):
+        add(item.get("character_id"), "unsupported shape")
+    for item in timeline.get("sprites", []):
+        add(item.get("sprite_id"), "sprite")
+
+
 def extract_batch(source_root: Path, output_root: Path, max_files: int,
                   max_source_bytes: int, max_output_bytes: int,
                   include_list: Path | None = None,
@@ -143,6 +168,7 @@ def extract_batch(source_root: Path, output_root: Path, max_files: int,
                 continue
             timeline = extract_timeline(raw, relative)
             shapes = extract_shapes(raw, relative)
+            _validate_character_ids(bitmap_manifest, timeline, shapes)
             shape_content = json.dumps(shapes, indent=2, ensure_ascii=False) + "\n"
             timeline_content = json.dumps(timeline, indent=2, ensure_ascii=False) + "\n"
             bitmap_bytes = directory_size(staging)
