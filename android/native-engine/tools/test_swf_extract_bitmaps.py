@@ -97,6 +97,30 @@ class BitmapExtractionTests(unittest.TestCase):
                 _publish_directory(staging, destination)
             self.assertEqual((target / "keep.txt").read_text(encoding="utf-8"), "keep")
 
+    def test_atomic_output_restores_previous_directory_on_failure(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            destination = root / "out"
+            staging = root / "staging"
+            destination.mkdir()
+            staging.mkdir()
+            (destination / "old.txt").write_text("old", encoding="utf-8")
+            (staging / "new.txt").write_text("new", encoding="utf-8")
+            real_replace = __import__("os").replace
+
+            def fail_staging_replace(source, target):
+                if Path(source) == staging:
+                    raise OSError("synthetic publication failure")
+                return real_replace(source, target)
+
+            with __import__("unittest").mock.patch(
+                    "swf_extract_bitmaps.os.replace", side_effect=fail_staging_replace):
+                with self.assertRaises(OSError):
+                    _publish_directory(staging, destination)
+
+            self.assertEqual((destination / "old.txt").read_text(encoding="utf-8"), "old")
+            self.assertFalse((destination / "new.txt").exists())
+
     def test_extracts_bitmap_from_zws_lzma_movie(self):
         payload = struct.pack("<HBHH", 49, 5, 1, 1) + zlib.compress(bytes((0, 1, 2, 3)))
         with tempfile.TemporaryDirectory() as tmp:
