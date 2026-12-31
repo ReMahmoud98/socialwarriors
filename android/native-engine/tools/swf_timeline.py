@@ -301,6 +301,8 @@ def _parse_stream(data: bytes, start: int, end: int, sprite_id: int | None,
         elif code == 0:
             if payload_end != payload_start:
                 raise TimelineError("SWF End tag must not contain a payload")
+            if payload_end != end:
+                raise TimelineError("SWF timeline stream contains bytes after its End tag")
             terminated = True
             break
         offset = payload_end
