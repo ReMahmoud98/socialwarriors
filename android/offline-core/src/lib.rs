@@ -486,26 +486,31 @@ impl LegacySave {
         map_index: usize,
         delta: ResourceDelta,
     ) -> Result<(), String> {
-        {
-            let map = self.map_mut(map_index)?;
-            add_non_negative(map, "xp", delta.xp)?;
-            add_non_negative(map, "gold", delta.gold)?;
-            add_non_negative(map, "wood", delta.wood)?;
-            add_non_negative(map, "oil", delta.oil)?;
-            add_non_negative(map, "steel", delta.steel)?;
-        }
+        // Stage every balance change so a missing field or arithmetic overflow cannot
+        // leave map resources updated while player/private balances remain unchanged.
+        let mut staged = self.document.clone();
+        let map = staged
+            .get_mut("maps")
+            .and_then(Value::as_array_mut)
+            .and_then(|maps| maps.get_mut(map_index))
+            .ok_or_else(|| format!("Map {map_index} was not found"))?;
+        add_non_negative(map, "xp", delta.xp)?;
+        add_non_negative(map, "gold", delta.gold)?;
+        add_non_negative(map, "wood", delta.wood)?;
+        add_non_negative(map, "oil", delta.oil)?;
+        add_non_negative(map, "steel", delta.steel)?;
 
-        let player_info = self
-            .document
+        let player_info = staged
             .get_mut("playerInfo")
             .ok_or_else(|| "Save is missing playerInfo".to_owned())?;
         add_non_negative(player_info, "cash", delta.cash)?;
 
-        let private_state = self
-            .document
+        let private_state = staged
             .get_mut("privateState")
             .ok_or_else(|| "Save is missing privateState".to_owned())?;
         add_non_negative(private_state, "mana", delta.mana)?;
+
+        self.document = staged;
         Ok(())
     }
 
@@ -778,10 +783,9 @@ fn add_non_negative(container: &mut Value, key: &str, delta: i64) -> Result<(), 
         .get(key)
         .and_then(Value::as_i64)
         .ok_or_else(|| format!("Resource {key} is missing or is not an integer"))?;
-    object.insert(
-        key.to_owned(),
-        json!(current.saturating_add(delta).max(0)),
-    );
+    let updated = current.checked_add(delta)
+        .ok_or_else(|| format!("Resource {key} balance overflow"))?;
+    object.insert(key.to_owned(), json!(updated.max(0)));
     Ok(())
 }
 
@@ -811,6 +815,43 @@ mod legacy_map_item_tests {
         assert_eq!(expansions, vec![35, 36, 45, 46]);
         assert!(items.iter().filter(|item| item.owner == LEGACY_PLAYER_SELF as u8)
             .all(|item| item.candidate_expansion_tile_id().is_some_and(|tile| expansions.contains(&tile))));
+    }
+
+    #[test]
+    fn resource_delta_updates_all_balance_scopes_and_clamps_at_zero() {
+        let source = r#"{
+            "playerInfo":{"pid":"legacy-test","cash":10},
+            "privateState":{"mana":3},
+            "maps":[{"xp":8,"gold":6,"wood":7,"oil":4,"steel":5,
+                "expansions":[],"items":{}}]
+        }"#;
+        let mut save = LegacySave::from_json(source).unwrap();
+        save.apply_resource_delta(0, ResourceDelta {
+            xp: -20, gold: 1, wood: 2, oil: -4, steel: -5,
+            cash: -15, mana: 7,
+        }).unwrap();
+        assert_eq!(save.resource_snapshot(0).unwrap(), LegacyResourceSnapshot {
+            map_index: 0, xp: 0, gold: 7, wood: 9, oil: 0, steel: 0,
+            cash: 0, mana: 10,
+        });
+    }
+
+    #[test]
+    fn resource_delta_is_atomic_when_a_later_balance_overflows() {
+        let source = r#"{
+            "playerInfo":{"pid":"legacy-test","cash":10},
+            "privateState":{"mana":3},
+            "maps":[{"xp":8,"gold":6,"wood":7,"oil":4,"steel":5,
+                "expansions":[],"items":{}}]
+        }"#;
+        let mut save = LegacySave::from_json(source).unwrap();
+        let before = save.as_value().clone();
+        let result = save.apply_resource_delta(0, ResourceDelta {
+            xp: 10, gold: 1, wood: 2, oil: 3, steel: 4,
+            cash: i64::MAX, mana: 1,
+        });
+        assert!(result.unwrap_err().contains("overflow"));
+        assert_eq!(save.as_value(), &before);
     }
 
     #[test]
