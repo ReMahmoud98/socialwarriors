@@ -46,7 +46,7 @@ class AudioPackageTests(unittest.TestCase):
             (output / "previous.txt").write_text("last good package", encoding="utf-8")
             (source / "too-large.mp3").write_bytes(b"x" * (4 * 1024 * 1024 + 1))
             include = root / "include.txt"
-            include.write_text("too-large.mp3\\n", encoding="utf-8")
+            include.write_text("too-large.mp3\n", encoding="utf-8")
 
             with self.assertRaises(AudioAssetError):
                 package_assets(source, output, include)
@@ -64,7 +64,7 @@ class AudioPackageTests(unittest.TestCase):
             (output / "stale.txt").write_text("stale", encoding="utf-8")
             (source / "click.mp3").write_bytes(b"mp3-data")
             include = root / "include.txt"
-            include.write_text("click.mp3\\n", encoding="utf-8")
+            include.write_text("click.mp3\n", encoding="utf-8")
 
             package_assets(source, output, include)
 
@@ -87,7 +87,7 @@ class AudioPackageTests(unittest.TestCase):
                 self.skipTest("directory symlinks are unavailable")
             (source / "click.mp3").write_bytes(b"mp3")
             include = root / "include.txt"
-            include.write_text("click.mp3\\n", encoding="utf-8")
+            include.write_text("click.mp3\n", encoding="utf-8")
 
             with self.assertRaises(AudioAssetError):
                 package_assets(source, output, include)
