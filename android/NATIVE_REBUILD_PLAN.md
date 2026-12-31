@@ -478,3 +478,7 @@ Timeline parsing now enforces aggregate limits while records are being decoded: 
 ### SWF bitmap identity and vector edge budgets
 
 Bitmap extraction now rejects duplicate character IDs instead of allowing later tags to overwrite files emitted for earlier definitions. Vector-shape parsing applies the aggregate edge allowance incrementally while decoding each shape, rather than waiting until a complete large shape has already been materialized. The per-shape allowance is 100,000 edges and the per-file aggregate allowance is 200,000 edges, in addition to the existing output-byte ceiling. Regression tests cover duplicate bitmap IDs and an aggregate shape-edge limit reached mid-parse. Tests and builds were not run for this update.
+
+### Transactional SWF namespace and bitmap CLI publication
+
+Standalone bitmap extraction now builds the complete result in a sibling staging directory and only replaces the destination after all bitmap payloads and the manifest have been written. The input file and destination paths may not overlap, and symlink/non-directory output destinations are rejected. Batch extraction now backs up an existing namespace until the staged replacement succeeds, restoring the previous namespace if publication fails; its top-level catalogue manifest is written through a flushed, fsynced temporary file and atomic rename. Regression tests cover successful replacement and rollback after a simulated namespace publication error. Tests and builds were not run for this update.
