@@ -407,6 +407,7 @@ internal class NativeGameSession private constructor(initialHandle: Long) : Auto
             -40 -> "هذا التعريف غير موجود في متجر البناء الأصلي"
             -41 -> "هذا المبنى ليس مملوكاً للاعب"
             -42 -> "معرّف مالك المبنى غير صالح"
+            -43 -> "ملف الحفظ تجاوز الحد الأقصى البالغ 16 MiB"
             else -> "native engine error ($status)"
         }
         throw NativeGameCommandException(operation, reason, status)
