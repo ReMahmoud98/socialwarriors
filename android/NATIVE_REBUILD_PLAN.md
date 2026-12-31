@@ -522,3 +522,7 @@ The timeline tag-header parser now enforces the same 64 MiB per-tag payload ceil
 ### Full preserved village-map format audit
 
 A source-level audit of all 31 preserved village and quest JSON files covered 12,954 map entries. Every inspected map item uses the original eight-element tuple, with a stored-item array, an attributes object and an owner field; observed owner IDs are 1 and 3, orientation values are 0, 1 and 2, and map coordinates reach 99 on both axes. A regression case now also reads a larger 841-item quest map and checks its 840 player-owned and one neutral item. Native map import remains blocked on source map-size/expansion semantics and a conversion of world coordinates/terrain into the current runtime grid. Tests and builds were not run for this update.
+
+### Legacy expansion-cell metadata for map conversion
+
+The legacy offline API now exposes the recorded expansion IDs per map and a derived 1-based row-major 10×10 expansion-cell ID for map-item coordinates. The mapping was checked against the initial village: all 20 owner-1 structures map into the recorded expansion set [35, 36, 45, 46]. Expansion lists are validated for unique IDs in the 1–100 range; coordinates outside the observed 0–99 grid return no derived tile rather than being clamped. This is metadata for importer planning only; it does not yet enforce placement rules or prove the original client’s complete unlock/neighbour logic. Tests and builds were not run for this update.
