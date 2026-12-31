@@ -506,3 +506,7 @@ The source asset inventory now reads ZWS LZMA properties and inflates only the f
 ### Ownership-aware scene and autonomous targeting regression coverage
 
 Native regression cases now assert that an owner-2 autonomous unit does not select enemy- or neutral-owned buildings when choosing a target, while the scene packet preserves the original owner values for every rendered structure. Session snapshot coverage also verifies enemy/neutral objects remain visible in the scene while being excluded from player-only silo, collection, and training affordances. Tests and builds were not run for this update.
+
+### SWF character-definition ID integrity
+
+The shape extractor and timeline parser now reject repeated character IDs within shape definitions and sprite definitions. Batch extraction additionally checks a shared ID namespace across bitmap definitions, supported/unsupported shape records (including known morph definitions), and nested sprites before publishing assets. A collision fails the source instead of allowing one character definition to overwrite another at runtime. Regression tests cover duplicate shapes, duplicate sprites, and a bitmap/shape ID collision. Tests and builds were not run for this update.
