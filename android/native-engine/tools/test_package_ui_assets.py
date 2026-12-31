@@ -28,6 +28,42 @@ class UiAssetPackageTests(unittest.TestCase):
             self.assertEqual(by_path["button.png"]["sha256"], hashlib.sha256(b"png-data").hexdigest())
             self.assertTrue((output / "chapters" / "chapter_1.jpg").is_file())
 
+    def test_failed_package_preserves_previous_output(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            source = root / "source"
+            output = root / "output"
+            source.mkdir()
+            output.mkdir()
+            (output / "previous.txt").write_text("last good package", encoding="utf-8")
+            (source / "too-large.png").write_bytes(b"x" * (8 * 1024 * 1024 + 1))
+            include = root / "include.txt"
+            include.write_text("too-large.png\\n", encoding="utf-8")
+
+            with self.assertRaises(UiAssetError):
+                package_assets(source, output, include)
+
+            self.assertEqual((output / "previous.txt").read_text(encoding="utf-8"),
+                             "last good package")
+
+    def test_successful_package_replaces_old_output_as_a_whole(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            source = root / "source"
+            output = root / "output"
+            source.mkdir()
+            output.mkdir()
+            (output / "stale.txt").write_text("stale", encoding="utf-8")
+            (source / "button.png").write_bytes(b"png-data")
+            include = root / "include.txt"
+            include.write_text("button.png\\n", encoding="utf-8")
+
+            package_assets(source, output, include)
+
+            self.assertFalse((output / "stale.txt").exists())
+            self.assertTrue((output / "button.png").is_file())
+            self.assertTrue((output / "manifest.json").is_file())
+
     def test_rejects_parent_traversal(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
