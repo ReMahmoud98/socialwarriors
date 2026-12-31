@@ -740,11 +740,25 @@ pub fn advance_simulation_tick(
 ) -> Result<Vec<CombatEvent>, EngineError> {
     world.advance_tick()?;
 
-    // Hostile owner 2 units acquire the nearest building when idle. Player units
-    // (owner 1) and neutral/test units (owner 0) remain fully command-driven.
+    // Enemy units acquire player-owned buildings. Player, undecided and neutral units
+    // remain command-driven. Clear any stale enemy target that is no longer player-owned.
     // BTreeMap iteration plus (distance, instance ID) ordering keeps target choice deterministic.
+    let stale_enemy_targets: Vec<u64> = world.units.values()
+        .filter(|unit| unit.owner == PLAYER_ENEMY)
+        .filter(|unit| unit.target_building.is_some_and(|target_id| {
+            world.buildings.get(&target_id)
+                .is_none_or(|building| building.owner != PLAYER_SELF)
+        }))
+        .map(|unit| unit.instance_id)
+        .collect();
+    for unit_id in stale_enemy_targets {
+        if let Some(unit) = world.units.get_mut(&unit_id) {
+            unit.target_building = None;
+        }
+    }
+
     let autonomous_orders: Vec<(u64, u64)> = world.units.values()
-        .filter(|unit| unit.owner == 2
+        .filter(|unit| unit.owner == PLAYER_ENEMY
             && unit.target_building.is_none()
             && unit.movement_target.is_none())
         .filter_map(|unit| {
@@ -1138,6 +1152,28 @@ mod tests {
             && item.owner == PLAYER_SELF));
         assert!(scene.iter().any(|item| item.instance_id == neutral_building
             && item.owner == PLAYER_NEUTRAL));
+    }
+
+    #[test]
+    fn hostile_units_replace_stale_enemy_or_neutral_targets() {
+        let mut world = World::new(12, 8, ResourceBundle::default()).unwrap();
+        let fort = building(1, 1, 1, ResourceBundle::default());
+        let enemy_building = world.place_building_for_owner(
+            &fort, GridPoint { x: 2, y: 2 }, 0, PLAYER_ENEMY,
+        ).unwrap();
+        let player_building = world.place_building_for_owner(
+            &fort, GridPoint { x: 7, y: 2 }, 0, PLAYER_SELF,
+        ).unwrap();
+        let hostile = unit(2, 10, 0);
+        let hostile_id = world.spawn_unit(
+            &hostile, GridPoint { x: 0, y: 2 }, PLAYER_ENEMY,
+        ).unwrap();
+        world.order_unit_attack(hostile_id, enemy_building).unwrap();
+        let definitions = [(hostile.id, hostile)].into_iter().collect();
+
+        advance_simulation_tick(&mut world, &definitions, 500).unwrap();
+
+        assert_eq!(world.units[&hostile_id].target_building, Some(player_building));
     }
 
     #[test]
