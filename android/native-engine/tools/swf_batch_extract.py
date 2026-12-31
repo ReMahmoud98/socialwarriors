@@ -127,6 +127,12 @@ def extract_batch(source_root: Path, output_root: Path, max_files: int,
                   max_source_bytes: int, max_output_bytes: int,
                   include_list: Path | None = None,
                   sprite_key_prefix: str = "sprites") -> dict[str, Any]:
+    source_root = source_root.resolve()
+    output_root = output_root.absolute()
+    resolved_output = output_root.resolve()
+    if (resolved_output == source_root or resolved_output in source_root.parents
+            or source_root in resolved_output.parents):
+        raise ValueError("SWF source and output directories must not overlap")
     if max_files < 1 or max_source_bytes < 1 or max_output_bytes < 1:
         raise ValueError("batch file and byte limits must be positive")
     prefix = PurePosixPath(sprite_key_prefix)
