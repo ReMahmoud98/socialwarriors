@@ -20,6 +20,14 @@ pub use save::{decode as decode_save, encode as encode_save, SaveError};
 
 pub const ENGINE_PROTOCOL_VERSION: u32 = 1;
 
+/// Player identifiers used by the preserved Social Wars map-item tuple.
+pub const PLAYER_UNDECIDED: u8 = 0;
+pub const PLAYER_SELF: u8 = 1;
+pub const PLAYER_ENEMY: u8 = 2;
+pub const PLAYER_NEUTRAL: u8 = 3;
+
+fn default_building_owner() -> u8 { PLAYER_SELF }
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct GridPoint {
     pub x: i32,
@@ -154,6 +162,9 @@ pub struct BuildingInstance {
     pub footprint_height: u16,
     pub health: u32,
     pub level: u16,
+    /// Original map-item owner; missing values in existing native saves default to the player.
+    #[serde(default = "default_building_owner")]
+    pub owner: u8,
     #[serde(default)]
     pub collections_used: u32,
     /// Unix timestamp of placement or latest successful collection; zero marks a legacy instance.
@@ -362,6 +373,19 @@ impl World {
         position: GridPoint,
         rotation_quadrants: u8,
     ) -> Result<u64, EngineError> {
+        self.place_building_for_owner(definition, position, rotation_quadrants, PLAYER_SELF)
+    }
+
+    pub fn place_building_for_owner(
+        &mut self,
+        definition: &BuildingDefinition,
+        position: GridPoint,
+        rotation_quadrants: u8,
+        owner: u8,
+    ) -> Result<u64, EngineError> {
+        if owner > PLAYER_NEUTRAL {
+            return Err(EngineError::InvalidOwner);
+        }
         let rotation = rotation_quadrants % 2 == 1;
         let (w, h) = if rotation { (definition.height, definition.width) }
             else { (definition.width, definition.height) };
@@ -395,7 +419,7 @@ impl World {
             rotation_quadrants: rotation_quadrants % 4,
             footprint_width: w,
             footprint_height: h,
-            health: definition.max_health, level: 1,
+            health: definition.max_health, level: 1, owner,
             collections_used: 0, last_collected_at: 0,
             construction_started_at: 0, construction_complete_at: 0,
             construction_xp_pending: false,
@@ -647,6 +671,7 @@ pub fn resolve_attack(
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct RenderItem {
     pub instance_id: u64,
+    pub owner: u8,
     pub sprite_key: String,
     pub world_x: f32,
     pub world_y: f32,
@@ -721,6 +746,7 @@ pub fn advance_simulation_tick(
             && unit.movement_target.is_none())
         .filter_map(|unit| {
             world.buildings.values()
+                .filter(|building| building.owner == PLAYER_SELF)
                 .map(|building| (
                     distance_to_building(unit.position, building),
                     building.instance_id,
@@ -797,7 +823,8 @@ pub fn build_render_scene(
     for building in world.buildings.values() {
         if let Some(def) = building_definitions.get(&building.definition_id) {
             scene.push(RenderItem {
-                instance_id: building.instance_id, sprite_key: def.sprite_key.clone(),
+                instance_id: building.instance_id, owner: building.owner,
+                sprite_key: def.sprite_key.clone(),
                 world_x: building.position.x as f32, world_y: building.position.y as f32,
                 footprint_width: building.footprint_width,
                 footprint_height: building.footprint_height,
@@ -821,7 +848,8 @@ pub fn build_render_scene(
                 "idle"
             };
             scene.push(RenderItem {
-                instance_id: unit.instance_id, sprite_key: def.sprite_key.clone(),
+                instance_id: unit.instance_id, owner: unit.owner,
+                sprite_key: def.sprite_key.clone(),
                 world_x: unit.position.x as f32, world_y: unit.position.y as f32,
                 footprint_width: 1, footprint_height: 1,
                 layer: 1, animation: animation.to_owned(),
@@ -865,6 +893,8 @@ pub enum EngineError {
     UpgradeUnavailable,
     UpgradeCollision,
     BuildingNotPurchasable,
+    BuildingNotOwned,
+    InvalidOwner,
     TargetMissing,
     UnitMissing,
     UnitDefinitionMissing,
