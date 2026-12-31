@@ -62,6 +62,15 @@ class TimelineExtractionTests(unittest.TestCase):
         with self.assertRaisesRegex(TimelineError, "missing its End tag"):
             extract_timeline(movie(tag(39, sprite) + tag(1) + tag(0)))
 
+    def test_rejects_root_timeline_bytes_after_end_tag(self):
+        with self.assertRaisesRegex(TimelineError, "bytes after its End tag"):
+            extract_timeline(movie(tag(0) + b"trailing"), "trailing.swf")
+
+    def test_rejects_nested_sprite_bytes_after_end_tag(self):
+        sprite = struct.pack("<HH", 99, 1) + tag(1) + tag(0) + b"x"
+        with self.assertRaisesRegex(TimelineError, "bytes after its End tag"):
+            extract_timeline(movie(tag(39, sprite) + tag(1) + tag(0)))
+
     def test_rejects_end_tag_with_payload(self):
         with self.assertRaisesRegex(TimelineError, "must not contain a payload"):
             extract_timeline(movie(tag(0, b"x")), "bad-end.swf")
