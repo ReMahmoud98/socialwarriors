@@ -526,3 +526,7 @@ A source-level audit of all 31 preserved village and quest JSON files covered 12
 ### Legacy expansion-cell metadata for map conversion
 
 The legacy offline API now exposes the recorded expansion IDs per map and a derived 1-based row-major 10×10 expansion-cell ID for map-item coordinates. The mapping was checked against the initial village: all 20 owner-1 structures map into the recorded expansion set [35, 36, 45, 46]. Expansion lists are validated for unique positive IDs representable by the stored u16 view; coordinates outside the observed 0–99 grid return no derived tile rather than being clamped. This is metadata for importer planning only; it does not yet enforce placement rules or prove the original client’s complete unlock/neighbour logic. Tests and builds were not run for this update.
+
+### Atomic shape and timeline manifest writes
+
+The standalone shape and timeline command-line tools now share a synced, sibling-temporary-file writer. Existing manifests are replaced only after the complete UTF-8 JSON is written and fsynced; failed replacements leave the previous file intact, and output symlinks are rejected. Both tools also reject using the input SWF itself as the manifest destination. Regression cases cover successful replacement, rollback after a synthetic rename failure, and symlink destinations. Tests and builds were not run for this update.
