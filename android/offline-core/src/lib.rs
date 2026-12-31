@@ -64,11 +64,11 @@ pub struct LegacyMapItem {
 }
 
 impl LegacyMapItem {
-    /// Return the source's 1-based row-major 10x10 expansion cell for this coordinate.
+    /// Return a candidate 1-based row-major 10x10 cell derived from observed coordinates.
     ///
-    /// Coordinates outside the observed 0..100 source map range return None rather than
-    /// being clamped or assigned to an invented expansion.
-    pub fn expansion_tile_id(&self) -> Option<u16> {
+    /// This mapping is metadata only, not an authoritative client placement/unlock rule.
+    /// Coordinates outside the observed 0..99 range return None rather than being clamped.
+    pub fn candidate_expansion_tile_id(&self) -> Option<u16> {
         if self.x < 0 || self.y < 0
             || self.x >= LEGACY_EXPANSION_GRID_WIDTH * LEGACY_EXPANSION_CELL_SIZE
             || self.y >= LEGACY_EXPANSION_GRID_WIDTH * LEGACY_EXPANSION_CELL_SIZE
@@ -336,12 +336,8 @@ impl LegacySave {
         })
     }
 
-    /// Return a validated, deterministically ordered view of the original eight-field map tuples.
-    ///
-    /// The complete source tuple, store list, attributes object and any future trailing fields
-    /// remain available on each result so importers do not need to discard unknown legacy data.
     /// Read the unique source expansion IDs for a map, preserving the distinction between
-    /// an empty list (scenario map) and a missing/malformed expansion field.
+    /// an explicitly empty list and a missing/malformed expansion field.
     pub fn map_expansion_ids(&self, map_index: usize) -> Result<Vec<u16>, String> {
         let map = self.document
             .get("maps")
@@ -390,6 +386,8 @@ impl LegacySave {
         Ok(LegacyMapSnapshot { map_index, metadata, expansion_ids, items })
     }
 
+    /// Return the original eight-field item tuples as a validated, numerically sorted view.
+    /// The complete raw tuple, store list, attributes and future trailing fields are retained.
     pub fn map_items(&self, map_index: usize) -> Result<Vec<LegacyMapItem>, String> {
         let map = self.document
             .get("maps")
@@ -812,7 +810,7 @@ mod legacy_map_item_tests {
         let expansions = save.map_expansion_ids(0).unwrap();
         assert_eq!(expansions, vec![35, 36, 45, 46]);
         assert!(items.iter().filter(|item| item.owner == LEGACY_PLAYER_SELF as u8)
-            .all(|item| item.expansion_tile_id().is_some_and(|tile| expansions.contains(&tile))));
+            .all(|item| item.candidate_expansion_tile_id().is_some_and(|tile| expansions.contains(&tile))));
     }
 
     #[test]
