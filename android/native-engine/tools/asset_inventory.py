@@ -48,7 +48,7 @@ def swf_header(path: Path) -> dict[str, Any]:
     if not body:
         return details
     nbits = body[0] >> 3
-    rect_bytes = (5 + 4 * nbits * 2 + 7) // 8
+    rect_bytes = (5 + 4 * nbits + 7) // 8
     frame_offset = rect_bytes
     if len(body) >= frame_offset + 4:
         frame_rate_raw, frame_count = struct.unpack_from("<HH", body, frame_offset)
