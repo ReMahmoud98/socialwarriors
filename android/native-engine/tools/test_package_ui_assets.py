@@ -64,6 +64,28 @@ class UiAssetPackageTests(unittest.TestCase):
             self.assertTrue((output / "button.png").is_file())
             self.assertTrue((output / "manifest.json").is_file())
 
+    def test_rejects_output_symlink_without_touching_target(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            source = root / "source"
+            target = root / "target"
+            output = root / "output"
+            source.mkdir()
+            target.mkdir()
+            (target / "keep.txt").write_text("keep", encoding="utf-8")
+            try:
+                output.symlink_to(target, target_is_directory=True)
+            except (OSError, NotImplementedError):
+                self.skipTest("directory symlinks are unavailable")
+            (source / "button.png").write_bytes(b"png")
+            include = root / "include.txt"
+            include.write_text("button.png\\n", encoding="utf-8")
+
+            with self.assertRaises(UiAssetError):
+                package_assets(source, output, include)
+
+            self.assertEqual((target / "keep.txt").read_text(encoding="utf-8"), "keep")
+
     def test_rejects_parent_traversal(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
