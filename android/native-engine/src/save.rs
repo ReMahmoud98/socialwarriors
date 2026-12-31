@@ -69,6 +69,7 @@ fn validate_world(world: &World) -> Result<(), SaveError> {
     let mut occupied_unit_cells = std::collections::BTreeSet::new();
     for (id, unit) in &world.units {
         if *id != unit.instance_id
+            || unit.owner > crate::PLAYER_NEUTRAL
             || unit.health == 0
             || unit.position.x < 0
             || unit.position.y < 0
@@ -227,6 +228,19 @@ mod tests {
         };
         let id = world.place_building(&house, GridPoint { x: 1, y: 1 }, 0).unwrap();
         world.buildings.get_mut(&id).unwrap().owner = crate::PLAYER_NEUTRAL + 1;
+        assert!(matches!(encode(&world), Err(SaveError::InvalidWorld(_))));
+    }
+
+    #[test]
+    fn rejects_unit_owner_outside_original_range() {
+        let mut world = World::new(8, 8, ResourceBundle::default()).unwrap();
+        world.units.insert(1, crate::UnitInstance {
+            instance_id: 1, definition_id: 1001,
+            position: GridPoint { x: 1, y: 1 }, health: 50,
+            target_building: None, movement_target: None,
+            owner: crate::PLAYER_NEUTRAL + 1,
+        });
+        world.next_instance_id = 2;
         assert!(matches!(encode(&world), Err(SaveError::InvalidWorld(_))));
     }
 
