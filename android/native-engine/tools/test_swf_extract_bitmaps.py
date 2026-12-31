@@ -177,6 +177,17 @@ class BitmapExtractionTests(unittest.TestCase):
             with self.assertRaisesRegex(ExtractError, "missing its End tag"):
                 extract_bytes(movie(tag(21, payload)), Path(tmp), "missing-end.swf")
 
+    def test_rejects_bytes_after_root_end_tag(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaisesRegex(ExtractError, "bytes after its End tag"):
+                extract_bytes(movie(tag(0) + b"trailing"), Path(tmp), "trailing.swf")
+
+    def test_rejects_trailing_bytes_inside_sprite_stream(self):
+        sprite = struct.pack("<HH", 99, 1) + tag(1) + tag(0) + b"x"
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaisesRegex(ExtractError, "bytes after its End tag"):
+                extract_bytes(movie(tag(39, sprite) + tag(0)), Path(tmp), "sprite-trailing.swf")
+
     def test_rejects_end_tag_with_payload(self):
         with tempfile.TemporaryDirectory() as tmp:
             with self.assertRaisesRegex(ExtractError, "must not contain a payload"):
