@@ -137,16 +137,21 @@ internal class SocialWarsRenderer(
     private val tileWidth = 64f
     private val tileHeight = 32f
     private val worldGeometry = FloatGeometry(44_800)
+    private val constructionGeometry = FloatGeometry(720)
     private val lightTileColor = floatArrayOf(0.19f, 0.29f, 0.27f, 1f)
     private val darkTileColor = floatArrayOf(0.22f, 0.32f, 0.30f, 1f)
     private val gridEdgeColor = floatArrayOf(0.34f, 0.49f, 0.48f, 1f)
     private lateinit var worldPositionBuffer: FloatBuffer
     private lateinit var worldColorBuffer: FloatBuffer
+    private lateinit var solidPositionBuffer: FloatBuffer
+    private lateinit var solidColorBuffer: FloatBuffer
 
     override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
         GLES20.glClearColor(0.035f, 0.075f, 0.11f, 1f)
         worldPositionBuffer = emptyFloatBuffer(15_000)
         worldColorBuffer = emptyFloatBuffer(30_000)
+        solidPositionBuffer = emptyFloatBuffer(4_096)
+        solidColorBuffer = emptyFloatBuffer(8_192)
         program = GLES20.glCreateProgram().also {
             val vertex = compile(GLES20.GL_VERTEX_SHADER, vertexShader)
             val fragment = compile(GLES20.GL_FRAGMENT_SHADER, fragmentShader)
@@ -247,9 +252,8 @@ internal class SocialWarsRenderer(
             val now = System.nanoTime()
             updateNativeSessionScene(now)
             val assetsByKey = runtimeSpriteAssetsByKey
-            val constructionGeometry = FloatGeometry(
-                nativeSceneSprites.count { it.constructionRemainingSeconds != null } * 72
-            )
+            val constructionVertices = constructionGeometry
+            constructionVertices.clear()
             for (item in nativeSceneSprites) {
                 val asset = assetsByKey[item.spriteKey]
                 if (asset != null) {
@@ -271,10 +275,10 @@ internal class SocialWarsRenderer(
                     }
                 }
                 if (item.constructionRemainingSeconds != null) {
-                    appendConstructionProgress(constructionGeometry, item)
+                    appendConstructionProgress(constructionVertices, item)
                 }
             }
-            drawSolidGeometry(constructionGeometry)
+            drawSolidGeometry(constructionVertices)
 
             val effectIterator = activeCombatEffects.iterator()
             while (effectIterator.hasNext()) {
@@ -1477,30 +1481,24 @@ internal class SocialWarsRenderer(
 
     private fun drawSolidGeometry(geometry: FloatGeometry) {
         if (geometry.size == 0) return
-        val packed = geometry.toFloatArray()
-        val positions = FloatArray(packed.size / 6 * 2)
-        val colors = FloatArray(packed.size / 6 * 4)
-        var positionIndex = 0
-        var colorIndex = 0
-        var index = 0
-        while (index < packed.size) {
-            positions[positionIndex++] = packed[index++]
-            positions[positionIndex++] = packed[index++]
-            colors[colorIndex++] = packed[index++]
-            colors[colorIndex++] = packed[index++]
-            colors[colorIndex++] = packed[index++]
-            colors[colorIndex++] = packed[index++]
+        val vertexCount = geometry.size / 6
+        val requiredPositions = vertexCount * 2
+        val requiredColors = vertexCount * 4
+        if (solidPositionBuffer.capacity() < requiredPositions) {
+            solidPositionBuffer = emptyFloatBuffer(requiredPositions)
         }
-        val positionBuffer = floatBuffer(positions)
-        val colorBuffer = floatBuffer(colors)
+        if (solidColorBuffer.capacity() < requiredColors) {
+            solidColorBuffer = emptyFloatBuffer(requiredColors)
+        }
+        geometry.writeSeparate(solidPositionBuffer, solidColorBuffer)
         GLES20.glUseProgram(program)
         GLES20.glEnableVertexAttribArray(positionHandle)
         GLES20.glEnableVertexAttribArray(colorHandle)
-        GLES20.glVertexAttribPointer(positionHandle, 2, GLES20.GL_FLOAT, false, 0, positionBuffer)
-        GLES20.glVertexAttribPointer(colorHandle, 4, GLES20.GL_FLOAT, false, 0, colorBuffer)
+        GLES20.glVertexAttribPointer(positionHandle, 2, GLES20.GL_FLOAT, false, 0, solidPositionBuffer)
+        GLES20.glVertexAttribPointer(colorHandle, 4, GLES20.GL_FLOAT, false, 0, solidColorBuffer)
         GLES20.glEnable(GLES20.GL_BLEND)
         GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
-        GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, positions.size / 2)
+        GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, vertexCount)
         GLES20.glDisableVertexAttribArray(positionHandle)
         GLES20.glDisableVertexAttribArray(colorHandle)
         GLES20.glDisable(GLES20.GL_BLEND)
