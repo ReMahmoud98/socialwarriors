@@ -13,6 +13,9 @@ import hashlib
 import json
 import lzma
 import struct
+import os
+import shutil
+import tempfile
 import zlib
 from pathlib import Path
 from typing import Any
@@ -388,17 +391,48 @@ def extract_bytes(raw: bytes, output: Path, source_name: str = "input.swf",
     return manifest
 
 
+def _publish_directory(staging: Path, destination: Path) -> None:
+    if destination.is_symlink() or (destination.exists() and not destination.is_dir()):
+        raise ExtractError("bitmap output must be a real directory, not a symlink or file")
+    backup = None
+    if destination.exists():
+        backup = Path(tempfile.mkdtemp(prefix=f".{destination.name}.backup-", dir=destination.parent))
+        backup.rmdir()
+        os.replace(destination, backup)
+    try:
+        os.replace(staging, destination)
+    except Exception:
+        if backup is not None:
+            os.replace(backup, destination)
+        raise
+    if backup is not None:
+        shutil.rmtree(backup, ignore_errors=True)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("swf", type=Path)
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
+    output = args.output.absolute()
     try:
-        result = extract_bytes(_read_swf_file(args.swf), args.output, args.swf.name)
+        source = args.swf.resolve()
+        destination = output.resolve()
+        if destination == source or destination in source.parents or source in destination.parents:
+            raise ExtractError("SWF input and bitmap output paths must not overlap")
+        raw = _read_swf_file(args.swf)
+        output.parent.mkdir(parents=True, exist_ok=True)
+        staging = Path(tempfile.mkdtemp(prefix=f".{output.name}.staging-", dir=output.parent))
+        try:
+            result = extract_bytes(raw, staging, args.swf.name)
+            _publish_directory(staging, output)
+        finally:
+            if staging.exists():
+                shutil.rmtree(staging, ignore_errors=True)
     except (OSError, ExtractError) as exc:
         parser.error(str(exc))
-    print(f"Extracted {result['bitmap_count']} bitmap tags to {args.output}")
-    print(f"Manifest: {args.output / 'manifest.json'}")
+    print(f"Extracted {result['bitmap_count']} bitmap tags to {output}")
+    print(f"Manifest: {output / 'manifest.json'}")
     return 0
 
 
