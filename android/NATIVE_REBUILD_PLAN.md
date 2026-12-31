@@ -454,3 +454,11 @@ The DefineShape4 line-style fill parser now rejects gradient fills with zero sto
 ### SWF inspector decompression limits
 
 The general SWF inspector now applies explicit compressed-input and decoded-size limits before parsing. CWS inflation is capped at the declared body size plus one byte and validates stream completion and trailing data. ZWS parsing validates the compressed payload length and dictionary size, uses bounded LZMA decompression, and checks completion/trailing data. Synthetic cases cover oversized declared output and CWS output exceeding its declared size. Tests were not run.
+
+### Bounded SWF bitmap-tool input reads
+
+The bitmap extractor's command-line entry point now reads at most the configured SWF input
+limit plus one byte before rejecting oversized files. The in-memory parser retains its
+independent size guard, while the CLI no longer loads an arbitrarily large source file before
+that guard can run. Synthetic tests cover both an input exactly at the limit and an input
+one byte beyond it. Tests and builds were not run for this update.
