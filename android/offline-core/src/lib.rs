@@ -40,6 +40,23 @@ pub struct ResourceDelta {
 }
 
 #[derive(Clone, Debug)]
+pub struct LegacyMapItem {
+    pub index: u64,
+    pub item_id: i64,
+    pub x: i64,
+    pub y: i64,
+    pub timestamp: i64,
+    pub orientation: i64,
+    pub stored_items: Value,
+    pub attributes: Value,
+    pub owner: u8,
+    /// Fields beyond the documented eight-element tuple are retained verbatim.
+    pub extra_fields: Vec<Value>,
+    /// The complete original tuple is retained for lossless downstream migration.
+    pub raw_tuple: Value,
+}
+
+#[derive(Clone, Debug)]
 pub struct LegacySave {
     document: Value,
 }
@@ -213,6 +230,83 @@ impl LegacySave {
             .get("maps")
             .and_then(Value::as_array)
             .map_or(0, Vec::len)
+    }
+
+    /// Return a validated, deterministically ordered view of the original eight-field map tuples.
+    ///
+    /// The complete source tuple, store list, attributes object and any future trailing fields
+    /// remain available on each result so importers do not need to discard unknown legacy data.
+    pub fn map_items(&self, map_index: usize) -> Result<Vec<LegacyMapItem>, String> {
+        let map = self.document
+            .get("maps")
+            .and_then(Value::as_array)
+            .and_then(|maps| maps.get(map_index))
+            .ok_or_else(|| format!("Map {map_index} was not found"))?;
+        let items = map.get("items")
+            .and_then(Value::as_object)
+            .ok_or_else(|| format!("Map {map_index} items must be an object"))?;
+        let mut parsed = Vec::with_capacity(items.len());
+        let mut seen_indices = std::collections::BTreeSet::new();
+
+        for (key, raw_tuple) in items {
+            let index = key.parse::<u64>()
+                .ok()
+                .filter(|value| *value > 0)
+                .ok_or_else(|| format!("Map item key {key:?} is not a positive integer"))?;
+            if !seen_indices.insert(index) {
+                return Err(format!("Map {map_index} contains duplicate numeric item index {index}"));
+            }
+
+            let tuple = raw_tuple.as_array()
+                .ok_or_else(|| format!("Map item {index} must be an array"))?;
+            if tuple.len() < 8 {
+                return Err(format!("Map item {index} tuple has fewer than eight fields"));
+            }
+            let integer = |field: usize, name: &str| -> Result<i64, String> {
+                tuple[field].as_i64()
+                    .ok_or_else(|| format!("Map item {index} {name} must be an integer"))
+            };
+            let item_id = integer(0, "item ID")?;
+            let x = integer(1, "x coordinate")?;
+            let y = integer(2, "y coordinate")?;
+            let timestamp = integer(3, "timestamp")?;
+            let orientation = integer(4, "orientation")?;
+            let owner = integer(7, "owner")?;
+            if item_id <= 0 {
+                return Err(format!("Map item {index} has a non-positive item ID"));
+            }
+            if x < 0 || y < 0 {
+                return Err(format!("Map item {index} has a negative coordinate"));
+            }
+            if !(0..=3).contains(&orientation) {
+                return Err(format!("Map item {index} has an unsupported orientation {orientation}"));
+            }
+            if !(0..=3).contains(&owner) {
+                return Err(format!("Map item {index} has an unknown owner ID {owner}"));
+            }
+            if !tuple[5].is_array() {
+                return Err(format!("Map item {index} stored-items field must be an array"));
+            }
+            if !tuple[6].is_object() {
+                return Err(format!("Map item {index} attributes field must be an object"));
+            }
+
+            parsed.push(LegacyMapItem {
+                index,
+                item_id,
+                x,
+                y,
+                timestamp,
+                orientation,
+                stored_items: tuple[5].clone(),
+                attributes: tuple[6].clone(),
+                owner: owner as u8,
+                extra_fields: tuple.iter().skip(8).cloned().collect(),
+                raw_tuple: raw_tuple.clone(),
+            });
+        }
+        parsed.sort_by_key(|item| item.index);
+        Ok(parsed)
     }
 
     pub fn resource(&self, map_index: usize, name: &str) -> Result<i64, String> {
@@ -537,6 +631,68 @@ fn add_non_negative(container: &mut Value, key: &str, delta: i64) -> Result<(), 
         json!(current.saturating_add(delta).max(0)),
     );
     Ok(())
+}
+
+#[cfg(test)]
+mod legacy_map_item_tests {
+    use super::*;
+
+    #[test]
+    fn reads_real_initial_village_items_and_preserves_source_owners() {
+        let save = LegacySave::from_initial_template(
+            include_str!("../../../villages/initial.json"),
+            "legacy-map-test",
+            1_700_000_000,
+        ).unwrap();
+        let items = save.map_items(0).unwrap();
+
+        assert_eq!(items.len(), 40);
+        assert_eq!(items.first().unwrap().index, 1);
+        assert_eq!(items.first().unwrap().item_id, 26);
+        assert_eq!(items.first().unwrap().owner, 1);
+        assert_eq!(items.iter().filter(|item| item.owner == 1).count(), 20);
+        assert_eq!(items.iter().filter(|item| item.owner == 3).count(), 20);
+        assert_eq!(items.iter().map(|item| item.x).max(), Some(99));
+        assert_eq!(items.iter().map(|item| item.y).max(), Some(92));
+        assert!(items.iter().all(|item| item.raw_tuple.as_array().unwrap().len() == 8));
+    }
+
+    #[test]
+    fn map_item_view_preserves_store_attributes_and_future_tuple_fields() {
+        let source = r#"{
+            "playerInfo":{"pid":"legacy-test"},
+            "privateState":{},
+            "maps":[{"oil":0,"steel":0,"items":{
+                "7":[26,51,41,123,1,[1001],{"life":500},3,"future-field",{"extra":true}]
+            }}]
+        }"#;
+        let save = LegacySave::from_json(source).unwrap();
+        let items = save.map_items(0).unwrap();
+        let item = &items[0];
+
+        assert_eq!(item.item_id, 26);
+        assert_eq!(item.owner, 3);
+        assert_eq!(item.stored_items, json!([1001]));
+        assert_eq!(item.attributes, json!({"life":500}));
+        assert_eq!(item.extra_fields, vec![json!("future-field"), json!({"extra":true})]);
+        assert_eq!(item.raw_tuple, json!([
+            26,51,41,123,1,[1001],{"life":500},3,"future-field",{"extra":true}
+        ]));
+    }
+
+    #[test]
+    fn typed_map_item_view_rejects_unknown_owner_without_rewriting_save() {
+        let source = r#"{
+            "playerInfo":{"pid":"legacy-test"},
+            "privateState":{},
+            "maps":[{"oil":0,"steel":0,"items":{
+                "1":[26,10,10,0,0,[],{},4]
+            }}]
+        }"#;
+        let save = LegacySave::from_json(source).unwrap();
+        assert!(save.map_items(0).unwrap_err().contains("unknown owner ID 4"));
+        assert_eq!(save.as_value()["maps"][0]["items"]["1"][7], 4);
+    }
 }
 
 fn temporary_path(destination: &Path) -> PathBuf {
