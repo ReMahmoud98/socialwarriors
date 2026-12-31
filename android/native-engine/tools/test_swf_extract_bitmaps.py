@@ -4,6 +4,7 @@ import lzma
 import struct
 import tempfile
 import unittest
+from unittest.mock import patch
 import zlib
 from pathlib import Path
 
@@ -113,8 +114,7 @@ class BitmapExtractionTests(unittest.TestCase):
                     raise OSError("synthetic publication failure")
                 return real_replace(source, target)
 
-            with __import__("unittest").mock.patch(
-                    "swf_extract_bitmaps.os.replace", side_effect=fail_staging_replace):
+            with patch("swf_extract_bitmaps.os.replace", side_effect=fail_staging_replace):
                 with self.assertRaises(OSError):
                     _publish_directory(staging, destination)
 
