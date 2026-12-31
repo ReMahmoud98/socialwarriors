@@ -12,6 +12,8 @@ import zlib
 from pathlib import Path
 from typing import Any
 
+from swf_extract_bitmaps import _atomic_write_text
+
 
 MAX_HEADER_PROBE_BYTES = 64
 MAX_DECLARED_SWF_BYTES = 256 * 1024 * 1024
@@ -113,6 +115,15 @@ def classify(path: Path) -> str:
     }.get(suffix, "other")
 
 
+def validate_output_path(root: Path, output: Path) -> Path:
+    root = root.resolve()
+    output = output.absolute()
+    resolved_output = output.resolve()
+    if resolved_output == root or root in resolved_output.parents:
+        raise ValueError("asset inventory output must be outside the source directory")
+    return output
+
+
 def inventory(root: Path, include_hashes: bool) -> dict[str, Any]:
     records: list[dict[str, Any]] = []
     totals: dict[str, dict[str, int]] = {}
@@ -147,9 +158,12 @@ def main() -> int:
     root = args.source.resolve()
     if not root.is_dir():
         parser.error(f"asset source directory does not exist: {root}")
-    report = inventory(root, include_hashes=not args.no_hash)
-    args.output.parent.mkdir(parents=True, exist_ok=True)
-    args.output.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    try:
+        output = validate_output_path(root, args.output)
+        report = inventory(root, include_hashes=not args.no_hash)
+        _atomic_write_text(output, json.dumps(report, indent=2, ensure_ascii=False) + "\n")
+    except (OSError, ValueError) as exc:
+        parser.error(str(exc))
     print(f"Indexed {report['file_count']} files from {root}")
     for kind, values in sorted(report["totals"].items()):
         print(f"{kind:12} {values['files']:5} files  {values['bytes']:12} bytes")
