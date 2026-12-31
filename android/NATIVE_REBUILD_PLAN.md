@@ -514,3 +514,7 @@ The shape extractor and timeline parser now reject repeated character IDs within
 ### Typed legacy map-item extraction for migration
 
 The offline save layer now exposes a validated, deterministically ordered view of original map-item tuples. It reads item ID, coordinates, timestamp, orientation and owner (IDs 0-3), while retaining the complete raw tuple, stored-item array, attributes object, and any trailing future fields. Invalid tuple shapes, non-integer core fields, negative coordinates, invalid orientations, and unknown owner IDs are reported without mutating the original save JSON. A regression test reads the real initial-village fixture (40 map entries, including both owner-1 and owner-3 records) and verifies the exact owner distribution and coordinate range. This is an import foundation, not yet a native-world importer: map-size/expansion semantics, stored-unit interpretation, unknown catalogue entries, terrain/walkability and legacy profile state still require dedicated conversion rules. Tests and builds were not run for this update.
+
+### SWF timeline tag-payload size ceiling
+
+The timeline tag-header parser now enforces the same 64 MiB per-tag payload ceiling as bitmap and shape traversal before parsing nested placement data or strings. A regression test reduces the limit and verifies oversized labels are rejected at the tag boundary. Tests and builds were not run for this update.
