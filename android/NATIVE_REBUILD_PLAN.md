@@ -554,3 +554,7 @@ The batch extractor now canonicalizes source/output paths and rejects any overla
 ### Atomic source inventory manifest publication
 
 The asset inventory CLI now refuses to write its report into the source tree, preventing the generated manifest from becoming an input asset on later runs or overwriting an existing source file. Reports are written with the shared synced atomic text writer, so a failed write does not truncate a previous inventory. Regression coverage checks source-root and child-path rejection. Tests and builds were not run for this update.
+
+### Unified 16 MiB native save ceiling
+
+The Rust save encoder and decoder now enforce the same 16 MiB byte limit already used by Android AtomicFile persistence and the C ABI. Decode checks the input byte count before parsing JSON; encode returns a typed `PayloadTooLarge` error instead of handing Android an oversized save. The FFI maps this condition to a dedicated status so it is distinguishable from other session failures. Regression tests exercise both encoding and pre-parse decoding limits using small injected limits. Tests and builds were not run for this update.
