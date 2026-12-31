@@ -530,3 +530,7 @@ The legacy offline API now exposes the recorded expansion IDs per map and a deri
 ### Atomic shape and timeline manifest writes
 
 The standalone shape and timeline command-line tools now share a synced, sibling-temporary-file writer. Existing manifests are replaced only after the complete UTF-8 JSON is written and fsynced; failed replacements leave the previous file intact, and output symlinks are rejected. Both tools also reject using the input SWF itself as the manifest destination. Regression cases cover successful replacement, rollback after a synthetic rename failure, and symlink destinations. Tests and builds were not run for this update.
+
+### Unit owner ID validation
+
+Unit creation and native save restoration now reject owner IDs outside the same preserved 0–3 player range used by buildings. This protects the existing unit-owner field from malformed state and keeps enemy/neutral ownership available for scenario maps. Regression coverage checks the live spawn path and corrupt-save rejection. Tests and builds were not run for this update.
