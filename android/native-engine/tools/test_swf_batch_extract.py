@@ -171,6 +171,24 @@ class BatchExtractionTests(unittest.TestCase):
             self.assertEqual(catalog["sources"][0]["status"], "error")
             self.assertIn("duplicate SWF character ID 77", catalog["sources"][0]["reason"])
 
+    def test_rejects_overlapping_source_and_output_directories(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            source = root / "source"
+            source.mkdir()
+            original = source / "asset.swf"
+            original.write_bytes(minimal_movie())
+
+            with self.assertRaisesRegex(ValueError, "must not overlap"):
+                extract_batch(source, source, 10, 1024 * 1024, 4 * 1024 * 1024)
+            with self.assertRaisesRegex(ValueError, "must not overlap"):
+                extract_batch(source, source / "generated", 10, 1024 * 1024, 4 * 1024 * 1024)
+            with self.assertRaisesRegex(ValueError, "must not overlap"):
+                extract_batch(source, root, 10, 1024 * 1024, 4 * 1024 * 1024)
+
+            self.assertEqual(original.read_bytes(), minimal_movie())
+            self.assertEqual(sorted(item.name for item in source.iterdir()), ["asset.swf"])
+
     def test_skips_sources_over_configured_size_limit(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary) / "source"
