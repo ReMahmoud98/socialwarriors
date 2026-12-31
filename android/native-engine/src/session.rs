@@ -2,7 +2,7 @@
 
 use crate::{
     advance_simulation_tick, build_render_scene, CatalogError, CombatEvent, EngineError,
-    CollectionResult, GridPoint, NativeCatalog, ResourceBundle, RenderItem, SaveError, World,
+    CollectionResult, GridPoint, NativeCatalog, ResourceBundle, RenderItem, SaveError, World, PLAYER_SELF,
     WorkerProductionJob, WorkerProductionResult,
 };
 use crate::catalog::LevelDefinition;
@@ -281,6 +281,9 @@ impl NativeSession {
         let source_instance = self.world.buildings.get(&instance_id)
             .ok_or(SessionError::Engine(EngineError::BuildingMissing))?
             .clone();
+        if source_instance.owner != PLAYER_SELF {
+            return Err(SessionError::Engine(EngineError::BuildingNotOwned));
+        }
         if source_instance.construction_complete_at > now_unix_seconds {
             return Err(SessionError::Engine(EngineError::BuildingUnderConstruction {
                 remaining_seconds: source_instance.construction_complete_at - now_unix_seconds,
@@ -397,9 +400,20 @@ impl NativeSession {
         position: GridPoint,
         rotation_quadrants: u8,
     ) -> Result<u64, SessionError> {
+        self.seed_building_for_owner(definition_id, position, rotation_quadrants, PLAYER_SELF)
+    }
+
+    /// Seed a preserved map item using its original owner field.
+    pub fn seed_building_for_owner(
+        &mut self,
+        definition_id: i64,
+        position: GridPoint,
+        rotation_quadrants: u8,
+        owner: u8,
+    ) -> Result<u64, SessionError> {
         let definition = self.catalog.buildings.get(&definition_id)
             .ok_or(SessionError::BuildingDefinitionMissing)?;
-        self.world.place_building(definition, position, rotation_quadrants)
+        self.world.place_building_for_owner(definition, position, rotation_quadrants, owner)
             .map_err(SessionError::Engine)
     }
 
@@ -452,6 +466,11 @@ impl NativeSession {
         building_id: u64,
         position: GridPoint,
     ) -> Result<(), SessionError> {
+        let building = self.world.buildings.get(&building_id)
+            .ok_or(SessionError::Engine(EngineError::BuildingMissing))?;
+        if building.owner != PLAYER_SELF {
+            return Err(SessionError::Engine(EngineError::BuildingNotOwned));
+        }
         self.world.move_building(building_id, position)
             .map_err(SessionError::Engine)
     }
@@ -461,6 +480,11 @@ impl NativeSession {
         building_id: u64,
         now_unix_seconds: u64,
     ) -> Result<CollectionResult, SessionError> {
+        if self.world.buildings.get(&building_id)
+            .ok_or(SessionError::Engine(EngineError::BuildingMissing))?.owner != PLAYER_SELF
+        {
+            return Err(SessionError::Engine(EngineError::BuildingNotOwned));
+        }
         self.complete_due_constructions(now_unix_seconds)?;
         let definition_id = self.world.buildings.get(&building_id)
             .ok_or(SessionError::Engine(EngineError::BuildingMissing))?
@@ -506,6 +530,9 @@ impl NativeSession {
 
         let building = self.world.buildings.get(&building_id)
             .ok_or(SessionError::Engine(EngineError::BuildingMissing))?;
+        if building.owner != owner {
+            return Err(SessionError::Engine(EngineError::BuildingNotOwned));
+        }
         let building_definition = self.catalog.buildings.get(&building.definition_id)
             .ok_or(SessionError::BuildingDefinitionMissing)?;
         let resource = building_definition.collect_resource
@@ -633,7 +660,8 @@ impl NativeSession {
             });
         }
         let has_facility = self.world.buildings.values().any(|building| {
-            self.catalog.buildings.get(&building.definition_id).is_some_and(|facility| {
+            building.owner == owner
+                && self.catalog.buildings.get(&building.definition_id).is_some_and(|facility| {
                 facility.min_level <= self.world.level
                     && building.construction_complete_at == 0
                     && facility.trains_unit_ids.contains(&definition_id)
@@ -740,7 +768,8 @@ impl NativeSession {
         let now_unix_seconds = current_unix_seconds();
         self.complete_due_constructions(now_unix_seconds)?;
         let constructing_buildings: Vec<ConstructionStatus> = self.world.buildings.values()
-            .filter(|building| building.construction_complete_at > now_unix_seconds)
+            .filter(|building| building.owner == PLAYER_SELF
+                && building.construction_complete_at > now_unix_seconds)
             .map(|building| ConstructionStatus {
                 instance_id: building.instance_id,
                 remaining_seconds: building.construction_complete_at - now_unix_seconds,
@@ -751,6 +780,7 @@ impl NativeSession {
         // Expose the same cooldown and finite-use rules as collect_building to
         // the host, so UI can show readiness without attempting a mutation.
         let collection_status: Vec<CollectionStatus> = self.world.buildings.values()
+            .filter(|building| building.owner == PLAYER_SELF)
             .filter_map(|building| {
                 let definition = self.catalog.buildings.get(&building.definition_id)?;
                 let resource = definition.collect_resource?;
@@ -773,6 +803,7 @@ impl NativeSession {
                 })
             }).collect();
         let worker_instances: Vec<WorkerStatus> = self.world.units.values()
+            .filter(|unit| unit.owner == PLAYER_SELF)
             .filter_map(|unit| {
                 let definition = self.catalog.units.get(&unit.definition_id)?;
                 definition.is_worker.then_some(WorkerStatus {
@@ -785,6 +816,7 @@ impl NativeSession {
             })
             .collect();
         let worker_production_jobs: Vec<WorkerJobStatus> = self.world.worker_jobs.values()
+            .filter(|job| job.owner == PLAYER_SELF)
             .map(|job| {
                 let remaining_seconds = job.completes_at.saturating_sub(now_unix_seconds);
                 WorkerJobStatus {
@@ -808,6 +840,7 @@ impl NativeSession {
             .get(self.world.level.saturating_sub(1) as usize);
         let next_level = self.catalog.levels.get(self.world.level as usize);
         let mut available_training_units: Vec<i64> = self.world.buildings.values()
+            .filter(|building| building.owner == PLAYER_SELF)
             .filter(|building| building.construction_complete_at == 0)
             .filter_map(|building| self.catalog.buildings.get(&building.definition_id))
             .filter(|definition| definition.min_level <= self.world.level)
@@ -824,6 +857,7 @@ impl NativeSession {
             .map(|definition| definition.id)
             .collect();
         let placed_silos: Vec<SiloStatus> = self.world.buildings.values()
+            .filter(|instance| instance.owner == PLAYER_SELF)
             .filter(|instance| instance.construction_complete_at == 0)
             .filter_map(|instance| {
                 let definition = self.catalog.buildings.get(&instance.definition_id)?;
@@ -838,7 +872,7 @@ impl NativeSession {
             .collect();
         let mut relevant_inventory_item_ids: std::collections::BTreeSet<i64> =
             self.world.inventory.keys().copied().collect();
-        for instance in self.world.buildings.values() {
+        for instance in self.world.buildings.values().filter(|instance| instance.owner == PLAYER_SELF) {
             if let Some(target_id) = self.catalog.buildings.get(&instance.definition_id)
                 .and_then(|definition| definition.upgrade_to)
             {
@@ -855,6 +889,7 @@ impl NativeSession {
                     .map(|definition| (item_id, definition.name.as_str()))
             }).collect();
         let upgrade_options: Vec<UpgradeOption<'_>> = self.world.buildings.values()
+            .filter(|building| building.owner == PLAYER_SELF)
             .filter(|building| building.construction_complete_at == 0)
             .filter_map(|instance| {
                 let source = self.catalog.buildings.get(&instance.definition_id)?;
@@ -892,6 +927,7 @@ impl NativeSession {
             estimated_available: 0,
         };
         for building in self.world.buildings.values()
+            .filter(|building| building.owner == PLAYER_SELF)
             .filter(|building| building.construction_complete_at == 0)
         {
             if let Some(definition) = self.catalog.buildings.get(&building.definition_id) {
@@ -923,7 +959,7 @@ impl NativeSession {
             population.estimated_capacity.saturating_sub(population.used);
 
         let snapshot = SessionSnapshot {
-            schema_version: 11,
+            schema_version: 12,
             tick: self.world.tick,
             width: self.world.width,
             height: self.world.height,
@@ -1066,6 +1102,7 @@ fn validate_worker_production_state(
             || worker.owner != job.owner
             || worker.target_building.is_some()
             || worker.movement_target.is_some()
+            || building.owner != job.owner
             || building.construction_complete_at > job.started_at
             || building_definition.unit_capacity == 0
             || building_definition.collect_resource != Some(job.resource)
