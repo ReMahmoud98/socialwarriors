@@ -17,9 +17,9 @@ native model can import/export the required data safely.
 - Renderer-neutral scene extraction with stable depth ordering and sprite keys.
 - Isometric camera projection, pan/zoom handling, conservative viewport culling, sprite-size validation, and stable draw-command ordering for the future OpenGL ES host.
 - A documented C ABI (`include/social_wars_native_engine.h`) for protocol negotiation, validated camera projection, manifest validation, and atlas layout export.
-- An initial Android host in `../native-host/`: landscape Activity, OpenGL ES 2.0 isometric board preview, pan/pinch zoom, and a JNI bridge that uses the Rust camera projection. This is a host/rendering proof of integration; it does not yet decode original textures or play SWF-derived animation clips.
+- An Android host in `../native-host/` with a landscape Activity, OpenGL ES 2.0 isometric 20×20 world renderer, pan/pinch zoom, a JNI-backed persistent Rust session, and app-private save/restore. It renders a curated set of extracted original sprites, supported vector fills, and nested timelines. This is a source-level playable slice, not yet validated on physical Android devices.
 - Native Rust manifest loaders that validate bitmap IDs, dimensions, provenance hashes, alpha references, safe relative paths, sprite IDs, frame sequences, and placement/removal event structure before the renderer consumes them.
-- A deterministic, padding-aware multi-page texture-atlas layout planner with power-of-two page sizing and per-character source/alpha metadata. Its JSON layout is exposed through the C ABI with a size-query/output-buffer contract. The C ABI also exposes bitmap and animation-manifest validation entry points. Pixel decoding and GPU uploads remain the Android host's responsibility.
+- A deterministic, padding-aware multi-page texture-atlas planner with power-of-two pages and per-character source/alpha metadata. The Android host now decodes selected bitmap assets, builds per-source atlases, validates source hashes, uploads textures, and draws supported bitmap/vector content through GLES2. The C ABI retains manifest validation and atlas-layout export.
 - Import of the original base catalogue and its five ordered preservation patches: 470 building definitions and 429 unit definitions.
 - Versioned native world saves with structural, overlap, bounds, and resource validation.
 - A standard-library asset inventory tool that records hashes and SWF compression/version/frame metadata.
@@ -34,7 +34,7 @@ native model can import/export the required data safely.
 - Synthetic vector shape tests for solid fills, straight contours, quadratic curves, malformed records and source provenance.
 - Synthetic UI asset packaging tests for nested image paths, hashes and path/extension rejection.
 
-This is a domain/simulation layer, not yet a playable renderer or Android application. A small C ABI exposes the protocol version and validated isometric camera projection for a future JNI/OpenGL ES host.
+This is an evolving native gameplay slice, not full Social Wars parity. The Android host and JNI integration are present in source, but the project has not yet passed an authorised compile, emulator run, or physical-device validation.
 
 ## Target architecture
 
@@ -81,21 +81,25 @@ This is a domain/simulation layer, not yet a playable renderer or Android applic
 - [x] Native validation and sprite-ID/frame indexing for extracted animation timelines.
 - [x] Deterministic texture-atlas region layout planning for ES2-compatible pages.
 - [x] SWF vector-shape extraction for DefineShape/2/3/4 and Android solid/gradient/bitmap fill rasterization.
-- [x] Curated 69-source Social Wars runtime sprite package covering resource buildings, defences, factories, hangars, land/air/naval units and tree decorations.
+- [x] Curated 265-source Social Wars runtime sprite package covering the selected original building, defence, factory, hangar, land/air/naval unit and decoration catalogue.
 - [x] Bounded original UI image package with SHA-256 provenance and Android loader.
-- [x] Source-matched 69-image building/unit thumbnail package for native catalogue palettes.
+- [x] Source-matched 264-image building/unit thumbnail package for native catalogue palettes.
 - [x] Bounded original 21-file MP3 audio package with per-file SHA-256 provenance and Android SoundPool/MediaPlayer wrapper.
 - [x] Separate 24-file combat-FX extraction under an fx/ sprite-key prefix, preserving source hashes and character-ID isolation.
-- [ ] Complete asset inventory and SWF-to-native asset conversion pipeline (remaining: bitmap-filled vector rendering, morph shapes, JPEG table repair, full clip/filter semantics, fonts/audio and broader atlas packing).
+- [ ] Complete asset inventory and SWF-to-native asset conversion pipeline (remaining: DefineMorphShape decoding/playback, complete clip/filter semantics, JPEG table repair, full font extraction/playback, broader 862-SWF coverage, and exact animation/depth parity).
 - [x] Initial Android OpenGL ES 2.0 board-preview renderer and pan/pinch camera input.
 - [x] Initial original sprite-texture upload, per-source atlas pages, and root/nested timeline playback for a curated building/unit set.
-- [x] Initial 69-source catalogue-backed runtime sprite loading, world-scene placement and ordered bitmap/vector draws.
-- [ ] Full 862-SWF catalogue coverage, exact animation-state parity, advanced filters/morphs, fonts and audio.
-- [ ] Animation timeline, sprite atlas, and audio mixer.
-- [ ] Native HUD and base editing interface.
+- [x] Initial 265-source catalogue-backed runtime sprite package, with a curated subset loaded into the native scene renderer.
+- [ ] Full 862-SWF catalogue coverage, exact animation-state parity, advanced filters/morphs, fonts, and complete audio coverage.
+- [x] Initial nested animation timeline playback, per-source bitmap atlases, and basic UI/combat audio playback.
+- [ ] Complete animation state mapping, full-catalogue atlas strategy, sound coverage, and audio mixing/parity.
+- [x] Initial native HUD, searchable building/unit palettes, placement, move/attack/collect/upgrade controls, and interface scaling.
+- [ ] Complete native menus and full base-editing/UI parity.
 - [ ] Complete construction/economy/unit/combat rules.
-- [ ] Legacy save/catalogue importer.
-- [ ] Android ARMv7/ARM64 host integration.
+- [x] Original catalogue and ordered compatibility patch import.
+- [ ] Complete legacy profile/map/save conversion into the native world (including expansion semantics, stored items, unknown IDs, and full progression state).
+- [x] Source-level Android host/JNI integration targeting ARMv7 and ARM64.
+- [ ] Compile, emulator validation, and physical-device performance/compatibility validation.
 - [ ] Offline campaign parity and device validation.
 - [ ] Online services and server-authoritative battles.
 
@@ -108,4 +112,4 @@ record their source and permissions.
 
 ### Catalogue-backed collection
 
-Building records now retain the original `collect`, `collect_type`, and `max_collects` values. The session can collect from an existing building, add the correct resource with checked arithmetic, enforce finite per-instance collection counts, and report the reward via C ABI. A zero maximum is treated as unlimited. Per-building collection counts are serialized with a backwards-compatible default for saves created before this field existed. The original `activation` value is enforced from building placement and between later manual collections; `collect_xp` is added to the saved world experience balance. Automatic background production, storage capacities, and level progression remain future work.
+Building records retain the original `collect`, `collect_type`, `max_collects`, and `activation` values. Manual collection uses checked resource arithmetic, finite per-building collection limits, collection cooldowns, and the original `collect_xp`. The native session also imports the original 100-level progression table, grants configured experience for supported player actions, and applies each level reward once. Worker shifts use the source `COLLECT_MINUTES` and `COLLECT_MULTIPLIER` settings, persist across saves, and can be claimed after their completion time. Exact storage-cap enforcement and automatic background production remain open.
