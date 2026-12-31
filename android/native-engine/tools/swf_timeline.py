@@ -9,7 +9,9 @@ import struct
 from pathlib import Path
 from typing import Any
 
-from swf_extract_bitmaps import MAX_DEPTH, MAX_TAGS, _rect_bytes, _swf_body
+from swf_extract_bitmaps import MAX_DEPTH, MAX_TAGS, _read_swf_file, _rect_bytes, _swf_body
+
+MAX_OUTPUT_BYTES = 96 * 1024 * 1024
 
 
 class TimelineError(ValueError):
@@ -304,7 +306,7 @@ def extract_timeline(raw: bytes, source_name: str = "input.swf") -> dict[str, An
     root["frame_count_matches_declared"] = (
         root["frame_count"] == declared_frame_count
     )
-    return {
+    result = {
         "schema_version": 1,
         "frame_rate": frame_rate,
         "declared_frame_count": declared_frame_count,
@@ -316,6 +318,10 @@ def extract_timeline(raw: bytes, source_name: str = "input.swf") -> dict[str, An
         "sprites": sprites,
         "sprite_count": len(sprites),
     }
+    encoded = json.dumps(result, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+    if len(encoded) > MAX_OUTPUT_BYTES:
+        raise TimelineError("timeline manifest exceeds output size limit")
+    return result
 
 
 def main() -> int:
@@ -324,7 +330,7 @@ def main() -> int:
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     try:
-        result = extract_timeline(args.swf.read_bytes(), args.swf.name)
+        result = extract_timeline(_read_swf_file(args.swf), args.swf.name)
     except (OSError, TimelineError, ValueError) as exc:
         parser.error(str(exc))
     args.output.parent.mkdir(parents=True, exist_ok=True)
