@@ -635,7 +635,7 @@ pub unsafe extern "C" fn sw_native_session_save_json(
     let session = unsafe { &*session };
     match session.inner.save_json() {
         Ok(json) => write_ffi_bytes(json.as_bytes(), output, output_capacity),
-        Err(_) => -2,
+        Err(error) => session_error_code(error) as isize,
     }
 }
 
