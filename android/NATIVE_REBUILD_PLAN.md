@@ -518,3 +518,7 @@ The offline save layer now exposes a validated, deterministically ordered view o
 ### SWF timeline tag-payload size ceiling
 
 The timeline tag-header parser now enforces the same 64 MiB per-tag payload ceiling as bitmap and shape traversal before parsing nested placement data or strings. A regression test reduces the limit and verifies oversized labels are rejected at the tag boundary. Tests and builds were not run for this update.
+
+### Full preserved village-map format audit
+
+A source-level audit of all 31 preserved village and quest JSON files covered 12,954 map entries. Every inspected map item uses the original eight-element tuple, with a stored-item array, an attributes object and an owner field; observed owner IDs are 1 and 3, orientation values are 0, 1 and 2, and map coordinates reach 99 on both axes. A regression case now also reads a larger 841-item quest map and checks its 840 player-owned and one neutral item. Native map import remains blocked on source map-size/expansion semantics and a conversion of world coordinates/terrain into the current runtime grid. Tests and builds were not run for this update.
