@@ -166,7 +166,16 @@ static jbyteArray sessionPayload(JNIEnv *env, SWNativeSession *session, bool sna
     const intptr_t required = snapshot
         ? sw_native_session_snapshot_json(session, nullptr, 0)
         : sw_native_session_save_json(session, nullptr, 0);
-    if (required <= 0 || required > 16 * 1024 * 1024) return nullptr;
+    if (required <= 0) {
+        if (!snapshot && required == -43 && !env->ExceptionCheck()) {
+            jclass exceptionClass = env->FindClass("java/lang/IllegalStateException");
+            if (exceptionClass != nullptr) {
+                env->ThrowNew(exceptionClass, "World save exceeds the 16 MiB persistence limit");
+            }
+        }
+        return nullptr;
+    }
+    if (required > 16 * 1024 * 1024) return nullptr;
 
     std::vector<uint8_t> bytes(static_cast<size_t>(required));
     const intptr_t written = snapshot
