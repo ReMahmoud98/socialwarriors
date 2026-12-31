@@ -1,6 +1,7 @@
 """Synthetic tests for SWF timeline extraction."""
 import struct
 import unittest
+from unittest.mock import patch
 
 from swf_timeline import TimelineError, extract_timeline
 
@@ -18,6 +19,11 @@ def movie(tags):
 
 
 class TimelineExtractionTests(unittest.TestCase):
+    def test_rejects_timeline_manifest_above_output_limit(self):
+        with patch("swf_timeline.MAX_OUTPUT_BYTES", 1):
+            with self.assertRaisesRegex(TimelineError, "output size limit"):
+                extract_timeline(movie(tag(1) + tag(0)), "large-manifest.swf")
+
     def test_extracts_root_and_nested_sprite_placements(self):
         nested = (
             tag(26, bytes([0x02]) + struct.pack("<HH", 4, 123))
