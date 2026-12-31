@@ -36,6 +36,38 @@ def directory_size(root: Path) -> int:
     return sum(p.stat().st_size for p in root.rglob("*") if p.is_file())
 
 
+def _publish_directory(staging: Path, destination: Path) -> None:
+    if destination.is_symlink() or (destination.exists() and not destination.is_dir()):
+        raise ValueError("SWF namespace destination must be a real directory")
+    backup = None
+    if destination.exists():
+        backup = Path(tempfile.mkdtemp(prefix=f".{destination.name}.backup-", dir=destination.parent))
+        backup.rmdir()
+        os.replace(destination, backup)
+    try:
+        os.replace(staging, destination)
+    except Exception:
+        if backup is not None:
+            os.replace(backup, destination)
+        raise
+    if backup is not None:
+        shutil.rmtree(backup, ignore_errors=True)
+
+
+def _atomic_write(path: Path, content: str) -> None:
+    fd, temporary = tempfile.mkstemp(prefix=f".{path.name}.staging-", dir=path.parent)
+    temp_path = Path(temporary)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\\n") as stream:
+            stream.write(content)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temp_path, path)
+    finally:
+        if temp_path.exists():
+            temp_path.unlink()
+
+
 def resolve_candidates(source_root: Path, include_list: Path | None) -> list[Path]:
     if include_list is None:
         return sorted(p for p in source_root.rglob("*.swf")
@@ -129,9 +161,7 @@ def extract_batch(source_root: Path, output_root: Path, max_files: int,
             timeline_dir.mkdir(parents=True, exist_ok=True)
             timeline_path = timeline_dir / "manifest.json"
             timeline_path.write_text(timeline_content, encoding="utf-8")
-            if destination.exists():
-                shutil.rmtree(destination)
-            os.replace(staging, destination)
+            _publish_directory(staging, destination)
             used += produced
             records.append({
                 "source": relative, "sprite_key": f"{sprite_key_prefix}/{Path(relative).name}",
@@ -169,8 +199,8 @@ def extract_batch(source_root: Path, output_root: Path, max_files: int,
         "output_limit_bytes": output_limit,
         "sources": records,
     }
-    (output_root / "catalog.json").write_text(
-        json.dumps(result, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    _atomic_write(output_root / "catalog.json",
+                  json.dumps(result, indent=2, ensure_ascii=False) + "\n")
     return result
 
 
