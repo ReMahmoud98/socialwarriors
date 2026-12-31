@@ -34,7 +34,6 @@ pub const LEGACY_PLAYER_ENEMY: i64 = 2;
 pub const LEGACY_PLAYER_NEUTRAL: i64 = 3;
 pub const LEGACY_EXPANSION_GRID_WIDTH: i64 = 10;
 pub const LEGACY_EXPANSION_CELL_SIZE: i64 = 10;
-pub const LEGACY_EXPANSION_TILE_COUNT: i64 = 100;
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, Serialize)]
 pub struct ResourceDelta {
@@ -276,7 +275,7 @@ impl LegacySave {
         let mut result = Vec::with_capacity(values.len());
         for value in values {
             let id = value.as_u64()
-                .filter(|id| (1..=LEGACY_EXPANSION_TILE_COUNT as u64).contains(id))
+                .filter(|id| *id > 0 && *id <= u16::MAX as u64)
                 .ok_or_else(|| format!("Map {map_index} contains an invalid expansion ID"))?;
             if !seen.insert(id) {
                 return Err(format!("Map {map_index} contains duplicate expansion ID {id}"));
@@ -725,7 +724,7 @@ mod legacy_map_item_tests {
         let invalid = r#"{
             "playerInfo":{"pid":"legacy-test"},
             "privateState":{},
-            "maps":[{"oil":0,"steel":0,"expansions":[101],"items":{}}]
+            "maps":[{"oil":0,"steel":0,"expansions":[0],"items":{}}]
         }"#;
         let save = LegacySave::from_json(invalid).unwrap();
         assert!(save.map_expansion_ids(0).unwrap_err().contains("invalid expansion ID"));
