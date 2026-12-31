@@ -574,3 +574,7 @@ The lossless map snapshot now distinguishes a missing `items`/`expansions` field
 ### Atomic legacy resource-delta updates
 
 The offline compatibility adapter now stages all map XP/gold/wood/oil/steel, player cash, and private-state mana changes on a cloned document and commits only when every field update succeeds. Missing fields or positive arithmetic overflow no longer leave earlier balance groups partially changed. Balance arithmetic uses checked addition and retains the original non-negative floor. Regression cases cover cross-scope updates, zero-floor behavior, overflow in the later cash update, and full document rollback. Tests and builds were not run for this update.
+
+### Stale autonomous enemy target repair
+
+Enemy units now validate an existing target against the same ownership rule used for new autonomous target selection. A saved/previous order pointing at an enemy-owned, neutral-owned, or removed building is cleared before the deterministic nearest player-owned target is selected. Owner checks now use the preserved player constants rather than numeric literals. A regression case begins with an enemy unit targeting an enemy-owned building and confirms it reacquires the player-owned building. Tests and builds were not run for this update.
