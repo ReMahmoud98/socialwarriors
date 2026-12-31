@@ -17,6 +17,11 @@ def minimal_movie():
     return b"FWS" + bytes([10]) + struct.pack("<I", len(body) + 8) + body
 
 
+def tiny_jpeg():
+    return (b"\xff\xd8\xff\xc0\x00\x0b\x08"
+            b"\x00\x01\x00\x01\x01\x01\x11\x00\xff\xd9")
+
+
 class BatchExtractionTests(unittest.TestCase):
     def test_source_namespaces_are_stable_and_path_specific(self):
         first = source_key("units/tank.swf")
@@ -92,6 +97,23 @@ class BatchExtractionTests(unittest.TestCase):
             include_list.write_text("../outside.swf\n", encoding="utf-8")
             with self.assertRaises(ValueError):
                 extract_batch(root, output, 10, 1024 * 1024, 4 * 1024 * 1024, include_list)
+
+    def test_skips_bitmap_output_before_exceeding_batch_budget(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary) / "source"
+            output = Path(temporary) / "output"
+            root.mkdir()
+            payload = struct.pack("<H", 7) + tiny_jpeg()
+            body = b"\x00" + struct.pack("<HH", 24 * 256, 1) + tag(21, payload) + tag(0)
+            raw = b"FWS" + bytes([10]) + struct.pack("<I", len(body) + 8) + body
+            (root / "bitmap.swf").write_bytes(raw)
+
+            catalog = extract_batch(root, output, 10, 1024 * 1024, 1)
+
+            self.assertEqual(catalog["extracted_count"], 0)
+            self.assertEqual(catalog["sources"][0]["status"], "skipped")
+            self.assertEqual(catalog["sources"][0]["reason"], "aggregate-output-limit")
+            self.assertFalse((output / catalog["sources"][0]["namespace"]).exists())
 
     def test_skips_sources_over_configured_size_limit(self):
         with tempfile.TemporaryDirectory() as temporary:
