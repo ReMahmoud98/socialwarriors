@@ -546,3 +546,7 @@ A complete ID audit compared all 12,954 map-item tuples across the 31 preserved 
 ### Complete lossless legacy profile view
 
 `LegacySave::profile_snapshot()` now groups the original top-level unknown fields, the complete `playerInfo` object, the complete `privateState` object, and every validated typed map snapshot. Player and private-state fields remain raw JSON by design; unknown profile settings, quest timers, research timestamps, inventory maps, and future keys are not converted or discarded until their gameplay semantics are established. A regression fixture verifies custom root/player/private/map fields survive alongside typed map items. This creates a unified migration input but does not yet translate those raw profile systems into native progression or resource rules. Tests and builds were not run for this update.
+
+### Typed legacy resource-balance snapshot
+
+The legacy adapter now reads the seven preserved balance values together as a typed snapshot: map-scoped XP/gold/wood/oil/steel, player-scoped cash, and private-state mana. It deliberately keeps cash and mana in their original sections rather than pretending mana is a native resource. A regression fixture verifies the source-field mapping and values. Native economy import still needs explicit rules for the relationship between legacy map balances, player-level balances, and the Native resource bundle; the new view only preserves their exact source locations. Tests and builds were not run for this update.
