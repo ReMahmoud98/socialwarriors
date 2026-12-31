@@ -17,7 +17,8 @@ import tempfile
 from pathlib import Path, PurePosixPath
 from typing import Any
 
-from swf_extract_bitmaps import ExtractError, extract_bytes
+from swf_extract_bitmaps import (MAX_OUTPUT_BYTES as MAX_BITMAP_OUTPUT_BYTES,
+                                 ExtractError, _read_swf_file, extract_bytes)
 from swf_extract_shapes import ShapeError, extract_shapes
 from swf_timeline import TimelineError, extract_timeline
 
@@ -69,6 +70,8 @@ def extract_batch(source_root: Path, output_root: Path, max_files: int,
                   max_source_bytes: int, max_output_bytes: int,
                   include_list: Path | None = None,
                   sprite_key_prefix: str = "sprites") -> dict[str, Any]:
+    if max_files < 1 or max_source_bytes < 1 or max_output_bytes < 1:
+        raise ValueError("batch file and byte limits must be positive")
     prefix = PurePosixPath(sprite_key_prefix)
     if (prefix.is_absolute() or not sprite_key_prefix or "\\" in sprite_key_prefix
             or any(part in ("", ".", "..") for part in prefix.parts)):
@@ -92,27 +95,40 @@ def extract_batch(source_root: Path, output_root: Path, max_files: int,
         destination = output_root / key
         staging = Path(tempfile.mkdtemp(prefix=f".{key}.staging-", dir=output_root))
         try:
-            raw = source.read_bytes()
-            bitmap_manifest = extract_bytes(raw, staging / "bitmaps", relative)
+            source_limit = min(max_source_bytes, MAX_SOURCE_BYTES)
+            raw = _read_swf_file(source, source_limit)
+            remaining_output = output_limit - used
+            try:
+                bitmap_manifest = extract_bytes(
+                    raw, staging / "bitmaps", relative,
+                    max_output_bytes=min(remaining_output, MAX_BITMAP_OUTPUT_BYTES),
+                )
+            except ExtractError as exc:
+                if "bitmap extraction output size limit" not in str(exc):
+                    raise
+                records.append({"source": relative, "namespace": key, "status": "skipped",
+                                "reason": "aggregate-output-limit", "bytes": size})
+                continue
             timeline = extract_timeline(raw, relative)
             shapes = extract_shapes(raw, relative)
-            shapes_dir = staging / "shapes"
-            shapes_dir.mkdir(parents=True, exist_ok=True)
-            (shapes_dir / "manifest.json").write_text(
-                json.dumps(shapes, indent=2, ensure_ascii=False) + "\n",
-                encoding="utf-8",
-            )
-            timeline_dir = staging / "timeline"
-            timeline_dir.mkdir(parents=True, exist_ok=True)
-            timeline_path = timeline_dir / "manifest.json"
-            timeline_path.write_text(json.dumps(timeline, indent=2, ensure_ascii=False) + "\n",
-                                     encoding="utf-8")
-            produced = directory_size(staging)
+            shape_content = json.dumps(shapes, indent=2, ensure_ascii=False) + "\n"
+            timeline_content = json.dumps(timeline, indent=2, ensure_ascii=False) + "\n"
+            bitmap_bytes = directory_size(staging)
+            manifest_bytes = (len(shape_content.encode("utf-8"))
+                              + len(timeline_content.encode("utf-8")))
+            produced = bitmap_bytes + manifest_bytes
             if used + produced > output_limit:
                 records.append({"source": relative, "namespace": key, "status": "skipped",
                                 "reason": "aggregate-output-limit", "bytes": size,
                                 "candidate_output_bytes": produced})
                 continue
+            shapes_dir = staging / "shapes"
+            shapes_dir.mkdir(parents=True, exist_ok=True)
+            (shapes_dir / "manifest.json").write_text(shape_content, encoding="utf-8")
+            timeline_dir = staging / "timeline"
+            timeline_dir.mkdir(parents=True, exist_ok=True)
+            timeline_path = timeline_dir / "manifest.json"
+            timeline_path.write_text(timeline_content, encoding="utf-8")
             if destination.exists():
                 shutil.rmtree(destination)
             os.replace(staging, destination)
