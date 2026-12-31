@@ -513,6 +513,9 @@ impl NativeSession {
         if now_unix_seconds == 0 {
             return Err(SessionError::Engine(EngineError::InvalidTimestamp));
         }
+        if owner != PLAYER_SELF {
+            return Err(SessionError::Engine(EngineError::InvalidOwner));
+        }
         self.complete_due_constructions(now_unix_seconds)?;
         let worker = self.world.units.get(&worker_id)
             .ok_or(SessionError::Engine(EngineError::UnitMissing))?;
@@ -650,6 +653,9 @@ impl NativeSession {
     ) -> Result<u64, SessionError> {
         if now_unix_seconds == 0 {
             return Err(SessionError::Engine(EngineError::InvalidTimestamp));
+        }
+        if owner != PLAYER_SELF {
+            return Err(SessionError::Engine(EngineError::InvalidOwner));
         }
         self.complete_due_constructions(now_unix_seconds)?;
         let definition = self.catalog.units.get(&definition_id)
@@ -1313,7 +1319,7 @@ fn advance_level_progression(
 
             let snapshot: serde_json::Value =
                 serde_json::from_slice(&session.snapshot_json().unwrap()).unwrap();
-            assert_eq!(snapshot["schema_version"], 11);
+            assert_eq!(snapshot["schema_version"], 12);
             assert_eq!(snapshot["inventory"]["2"], 1);
             assert_eq!(snapshot["inventory"]["17"], 2);
             assert_eq!(snapshot["inventory_item_names"]["2"], "Wood");
@@ -1330,6 +1336,98 @@ fn advance_level_progression(
             assert_eq!(option["can_afford"], true);
             assert_eq!(option["has_required_inventory"], true);
             assert_eq!(option["worker_assigned_to_source"], false);
+        }
+
+        #[test]
+        fn non_player_buildings_cannot_be_moved_collected_or_upgraded() {
+            let mut session = NativeSession::new(20, 20, rich_resources()).unwrap();
+            session.world.level = 11;
+            let enemy_building = session.seed_building_for_owner(
+                2, GridPoint { x: 2, y: 2 }, 0, crate::PLAYER_ENEMY,
+            ).unwrap();
+            let resources_before = session.world.resources;
+
+            assert!(matches!(
+                session.move_building(enemy_building, GridPoint { x: 5, y: 5 }),
+                Err(SessionError::Engine(EngineError::BuildingNotOwned))
+            ));
+            assert!(matches!(
+                session.collect_building(enemy_building, 1_700_000_000),
+                Err(SessionError::Engine(EngineError::BuildingNotOwned))
+            ));
+            assert!(matches!(
+                session.upgrade_building_at(enemy_building, 1_700_000_000),
+                Err(SessionError::Engine(EngineError::BuildingNotOwned))
+            ));
+            assert_eq!(session.world.resources, resources_before);
+            assert_eq!(session.world.buildings[&enemy_building].position,
+                       GridPoint { x: 2, y: 2 });
+            assert_eq!(session.world.buildings[&enemy_building].definition_id, 2);
+        }
+
+        #[test]
+        fn worker_production_and_training_cannot_use_enemy_buildings() {
+            let mut session = NativeSession::new(20, 20, rich_resources()).unwrap();
+            let enemy_depot = session.seed_building_for_owner(
+                2, GridPoint { x: 2, y: 2 }, 0, crate::PLAYER_ENEMY,
+            ).unwrap();
+            let worker = session.seed_unit(
+                1001, GridPoint { x: 0, y: 0 }, crate::PLAYER_SELF,
+            ).unwrap();
+
+            assert!(matches!(
+                session.assign_worker(worker, enemy_depot, crate::PLAYER_SELF, 0, 1_700_000_000),
+                Err(SessionError::Engine(EngineError::BuildingNotOwned))
+            ));
+
+            session.seed_building_for_owner(
+                30, GridPoint { x: 8, y: 2 }, 0, crate::PLAYER_ENEMY,
+            ).unwrap();
+            assert!(matches!(
+                session.train_unit(1007, GridPoint { x: 10, y: 10 },
+                                   crate::PLAYER_SELF, 1_700_000_001),
+                Err(SessionError::TrainingFacilityMissing(1007))
+            ));
+            assert!(matches!(
+                session.train_unit(1007, GridPoint { x: 10, y: 10 },
+                                   crate::PLAYER_ENEMY, 1_700_000_001),
+                Err(SessionError::Engine(EngineError::InvalidOwner))
+            ));
+            assert!(matches!(
+                session.assign_worker(worker, enemy_depot, crate::PLAYER_ENEMY, 0, 1_700_000_002),
+                Err(SessionError::Engine(EngineError::InvalidOwner))
+            ));
+        }
+
+        #[test]
+        fn player_snapshots_exclude_enemy_and_neutral_storage_and_training() {
+            let mut session = NativeSession::new(30, 30, rich_resources()).unwrap();
+            session.seed_building_for_owner(
+                30, GridPoint { x: 1, y: 1 }, 0, crate::PLAYER_ENEMY,
+            ).unwrap();
+            session.seed_building_for_owner(
+                932, GridPoint { x: 10, y: 1 }, 0, crate::PLAYER_ENEMY,
+            ).unwrap();
+            session.seed_building_for_owner(
+                941, GridPoint { x: 20, y: 1 }, 0, crate::PLAYER_NEUTRAL,
+            ).unwrap();
+
+            let snapshot: serde_json::Value =
+                serde_json::from_slice(&session.snapshot_json().unwrap()).unwrap();
+            assert!(snapshot["available_training_units"].as_array().unwrap().is_empty());
+            assert!(snapshot["storage"]["placed_silos"].as_array().unwrap().is_empty());
+            assert!(snapshot["collection_status"].as_array().unwrap().is_empty());
+        }
+
+        #[test]
+        fn seed_building_rejects_unknown_original_owner_ids() {
+            let mut session = NativeSession::new(12, 12, rich_resources()).unwrap();
+            assert!(matches!(
+                session.seed_building_for_owner(
+                    1, GridPoint { x: 2, y: 2 }, 0, crate::PLAYER_NEUTRAL + 1,
+                ),
+                Err(SessionError::Engine(EngineError::InvalidOwner))
+            ));
         }
 
         #[test]
@@ -1388,7 +1486,7 @@ fn advance_level_progression(
 
             let snapshot: serde_json::Value =
                 serde_json::from_slice(&session.snapshot_json().unwrap()).unwrap();
-            assert_eq!(snapshot["schema_version"], 10);
+            assert_eq!(snapshot["schema_version"], 12);
             assert_eq!(snapshot["tick"], 1);
             assert_eq!(snapshot["items"].as_array().unwrap().len(), 2);
             assert!(building_id > 0 && unit_id > 0);
