@@ -136,9 +136,17 @@ internal class SocialWarsRenderer(
     private var zoom = 0.55f
     private val tileWidth = 64f
     private val tileHeight = 32f
+    private val worldGeometry = FloatGeometry(44_800)
+    private val lightTileColor = floatArrayOf(0.19f, 0.29f, 0.27f, 1f)
+    private val darkTileColor = floatArrayOf(0.22f, 0.32f, 0.30f, 1f)
+    private val gridEdgeColor = floatArrayOf(0.34f, 0.49f, 0.48f, 1f)
+    private lateinit var worldPositionBuffer: FloatBuffer
+    private lateinit var worldColorBuffer: FloatBuffer
 
     override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
         GLES20.glClearColor(0.035f, 0.075f, 0.11f, 1f)
+        worldPositionBuffer = emptyFloatBuffer(15_000)
+        worldColorBuffer = emptyFloatBuffer(30_000)
         program = GLES20.glCreateProgram().also {
             val vertex = compile(GLES20.GL_VERTEX_SHADER, vertexShader)
             val fragment = compile(GLES20.GL_FRAGMENT_SHADER, fragmentShader)
@@ -186,8 +194,9 @@ internal class SocialWarsRenderer(
     override fun onDrawFrame(gl: GL10?) {
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
         if (program == 0) return
-        // Reuse projection arrays and per-grid-point buffers on the ARMv7 render loop.
-        val vertices = FloatGeometry(44_640)
+        // Reuse geometry and direct buffers instead of allocating them every frame.
+        val vertices = worldGeometry
+        vertices.clear()
         val projected = NativeBridge.projectGrid(
             centerX, centerY, zoom, width, height, tileWidth, tileHeight,
             gridWorldX, gridWorldY
@@ -200,9 +209,9 @@ internal class SocialWarsRenderer(
         }
         fun gridPoint(x: Int, y: Int): FloatArray = gridScreenPoints[x * 21 + y]
 
-        val lightTile = floatArrayOf(0.19f, 0.29f, 0.27f, 1f)
-        val darkTile = floatArrayOf(0.22f, 0.32f, 0.30f, 1f)
-        val edge = floatArrayOf(0.34f, 0.49f, 0.48f, 1f)
+        val lightTile = lightTileColor
+        val darkTile = darkTileColor
+        val edge = gridEdgeColor
         for (y in 0 until 20) for (x in 0 until 20) {
             val p0 = gridPoint(x, y)
             val p1 = gridPoint(x + 1, y)
@@ -224,28 +233,15 @@ internal class SocialWarsRenderer(
             marker(vertices, 8f, 5f, 0.78f, 0.48f, 0.24f)
         }
 
-        val packed = vertices.toFloatArray()
-        val positionData = FloatArray(packed.size / 6 * 2)
-        val colorData = FloatArray(packed.size / 6 * 4)
-        var pi = 0
-        var ci = 0
-        var i = 0
-        while (i < packed.size) {
-            positionData[pi++] = packed[i++]
-            positionData[pi++] = packed[i++]
-            colorData[ci++] = packed[i++]
-            colorData[ci++] = packed[i++]
-            colorData[ci++] = packed[i++]
-            colorData[ci++] = packed[i++]
-        }
-        val positions = floatBuffer(positionData)
-        val colors = floatBuffer(colorData)
+        val vertexCount = vertices.size / 6
+        ensureWorldBuffers(vertexCount)
+        vertices.writeSeparate(worldPositionBuffer, worldColorBuffer)
         GLES20.glUseProgram(program)
         GLES20.glEnableVertexAttribArray(positionHandle)
         GLES20.glEnableVertexAttribArray(colorHandle)
-        GLES20.glVertexAttribPointer(positionHandle, 2, GLES20.GL_FLOAT, false, 0, positions)
-        GLES20.glVertexAttribPointer(colorHandle, 4, GLES20.GL_FLOAT, false, 0, colors)
-        GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, positionData.size / 2)
+        GLES20.glVertexAttribPointer(positionHandle, 2, GLES20.GL_FLOAT, false, 0, worldPositionBuffer)
+        GLES20.glVertexAttribPointer(colorHandle, 4, GLES20.GL_FLOAT, false, 0, worldColorBuffer)
+        GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, vertexCount)
         GLES20.glDisableVertexAttribArray(positionHandle)
         if (runtimeSpriteAssets.isNotEmpty()) {
             val now = System.nanoTime()
@@ -1613,18 +1609,32 @@ internal class SocialWarsRenderer(
         val length = kotlin.math.sqrt(dx * dx + dy * dy).coerceAtLeast(0.00001f)
         val ox = -dy / length * 0.0015f
         val oy = dx / length * 0.0015f
-        val p0 = floatArrayOf(a[0] + ox, a[1] + oy)
-        val p1 = floatArrayOf(a[0] - ox, a[1] - oy)
-        val p2 = floatArrayOf(b[0] - ox, b[1] - oy)
-        val p3 = floatArrayOf(b[0] + ox, b[1] + oy)
-        quad(out, p0, p1, p2, p3, color)
+        val p0x = a[0] + ox
+        val p0y = a[1] + oy
+        val p1x = a[0] - ox
+        val p1y = a[1] - oy
+        val p2x = b[0] - ox
+        val p2y = b[1] - oy
+        val p3x = b[0] + ox
+        val p3y = b[1] + oy
+        triangle(out, p0x, p0y, p1x, p1y, p2x, p2y, color)
+        triangle(out, p0x, p0y, p2x, p2y, p3x, p3y, color)
     }
     private fun triangle(out: FloatGeometry, a: FloatArray, b: FloatArray, c: FloatArray, color: FloatArray) {
-        out.add(a[0]); out.add(a[1])
+        triangle(out, a[0], a[1], b[0], b[1], c[0], c[1], color)
+    }
+    private fun triangle(
+        out: FloatGeometry,
+        ax: Float, ay: Float,
+        bx: Float, by: Float,
+        cx: Float, cy: Float,
+        color: FloatArray
+    ) {
+        out.add(ax); out.add(ay)
         out.add(color[0]); out.add(color[1]); out.add(color[2]); out.add(color[3])
-        out.add(b[0]); out.add(b[1])
+        out.add(bx); out.add(by)
         out.add(color[0]); out.add(color[1]); out.add(color[2]); out.add(color[3])
-        out.add(c[0]); out.add(c[1])
+        out.add(cx); out.add(cy)
         out.add(color[0]); out.add(color[1]); out.add(color[2]); out.add(color[3])
     }
     private fun compile(type: Int, source: String): Int {
@@ -1636,7 +1646,22 @@ internal class SocialWarsRenderer(
         check(status[0] == GLES20.GL_TRUE) { GLES20.glGetShaderInfoLog(shader) }
         return shader
     }
-    /** Primitive float accumulator: avoid tens of thousands of boxed Float objects each frame. */
+    private fun emptyFloatBuffer(capacityFloats: Int): FloatBuffer =
+        ByteBuffer.allocateDirect(capacityFloats.coerceAtLeast(1) * 4)
+            .order(ByteOrder.nativeOrder()).asFloatBuffer()
+
+    private fun ensureWorldBuffers(vertexCount: Int) {
+        val requiredPositions = vertexCount * 2
+        val requiredColors = vertexCount * 4
+        if (worldPositionBuffer.capacity() < requiredPositions) {
+            worldPositionBuffer = emptyFloatBuffer(requiredPositions)
+        }
+        if (worldColorBuffer.capacity() < requiredColors) {
+            worldColorBuffer = emptyFloatBuffer(requiredColors)
+        }
+    }
+
+    /** Primitive float accumulator with reusable position/color output buffers. */
     private class FloatGeometry(initialCapacity: Int) {
         private var values = FloatArray(initialCapacity.coerceAtLeast(16))
         var size: Int = 0
@@ -1651,7 +1676,21 @@ internal class SocialWarsRenderer(
 
         fun clear() { size = 0 }
 
-        fun toFloatArray(): FloatArray = values.copyOf(size)
+        fun writeSeparate(positions: FloatBuffer, colors: FloatBuffer) {
+            positions.clear()
+            colors.clear()
+            var index = 0
+            while (index < size) {
+                positions.put(values[index++])
+                positions.put(values[index++])
+                colors.put(values[index++])
+                colors.put(values[index++])
+                colors.put(values[index++])
+                colors.put(values[index++])
+            }
+            positions.flip()
+            colors.flip()
+        }
     }
 
     private fun floatBuffer(data: FloatArray): FloatBuffer =
