@@ -7,7 +7,7 @@ import unittest
 import zlib
 from pathlib import Path
 
-from swf_extract_bitmaps import ExtractError, extract_bytes
+from swf_extract_bitmaps import ExtractError, _read_swf_file, extract_bytes
 
 
 def tag(code, payload=b""):
@@ -42,6 +42,19 @@ def tiny_jpeg():
 
 
 class BitmapExtractionTests(unittest.TestCase):
+    def test_bounded_file_reader_rejects_oversized_input(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / "oversized.swf"
+            source.write_bytes(b"123456")
+            with self.assertRaises(ExtractError):
+                _read_swf_file(source, limit=5)
+
+    def test_bounded_file_reader_preserves_input_at_limit(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / "bounded.swf"
+            source.write_bytes(b"12345")
+            self.assertEqual(_read_swf_file(source, limit=5), b"12345")
+
     def test_extracts_bitmap_from_zws_lzma_movie(self):
         payload = struct.pack("<HBHH", 49, 5, 1, 1) + zlib.compress(bytes((0, 1, 2, 3)))
         with tempfile.TemporaryDirectory() as tmp:
