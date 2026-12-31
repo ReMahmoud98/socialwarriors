@@ -521,7 +521,7 @@ A source-level audit of all 31 preserved village and quest JSON files covered 12
 
 ### Legacy expansion-cell metadata for map conversion
 
-The legacy offline API now exposes the recorded expansion IDs per map and a derived 1-based row-major 10×10 expansion-cell ID for map-item coordinates. The mapping was checked against the initial village: all 20 owner-1 structures map into the recorded expansion set [35, 36, 45, 46]. Expansion lists are validated for unique positive IDs representable by the stored u16 view; coordinates outside the observed 0–99 grid return no derived tile rather than being clamped. This is metadata for importer planning only; it does not yet enforce placement rules or prove the original client’s complete unlock/neighbour logic. Tests and builds were not run for this update.
+The legacy offline API now exposes the recorded expansion IDs per map and a candidate 1-based row-major 10×10 cell ID derived from map-item coordinates (metadata only, not an authoritative placement or unlock rule). The mapping was checked against the initial village: all 20 owner-1 structures map into the recorded expansion set [35, 36, 45, 46]. Expansion lists are validated for unique positive IDs representable by the stored u16 view; coordinates outside the observed 0–99 grid return no derived tile rather than being clamped. This is metadata for importer planning only; it does not yet enforce placement rules or prove the original client’s complete unlock/neighbour logic. Tests and builds were not run for this update.
 
 ### Atomic shape and timeline manifest writes
 
