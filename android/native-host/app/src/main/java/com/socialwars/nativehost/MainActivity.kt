@@ -686,22 +686,49 @@ class MainActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        val workerShiftOptions = listOf(
-            "5د ×0.25" to 0,
-            "1س ×1" to 1,
-            "4س ×2" to 2,
-            "8س ×3" to 3
-        )
-        workerShiftOptions.forEach { (label, optionIndex) ->
-            workerItems.addView(makeButton(label) {
-                val workerId = selectedUnitId
-                if (workerId == null) {
-                    status.text = "حدد عاملاً أولاً من الخريطة"
-                } else {
-                    togglePalette(0)
-                    surface.setWorkerProductionMode(workerId, optionIndex)
+        // Read shift durations and multipliers from the preserved native catalogue.
+        // This keeps the Android controls aligned with source data instead of hardcoded values.
+        val workerShiftOptions = buildList {
+            try {
+                val options = org.json.JSONObject(gameSession.snapshotJson())
+                    .optJSONArray("production_options")
+                if (options != null) {
+                    for (index in 0 until options.length()) {
+                        val option = options.optJSONObject(index) ?: continue
+                        val durationSeconds = option.optLong("duration_seconds", 0L)
+                        val multiplierMilli = option.optInt("multiplier_milli", 0)
+                        if (durationSeconds <= 0L || multiplierMilli <= 0) continue
+
+                        val durationLabel = when {
+                            durationSeconds % 3600L == 0L -> "${durationSeconds / 3600L}س"
+                            durationSeconds % 60L == 0L -> "${durationSeconds / 60L}د"
+                            else -> "${durationSeconds}ث"
+                        }
+                        val multiplierLabel = (multiplierMilli / 1000.0)
+                            .toString().removeSuffix(".0")
+                        add("$durationLabel ×$multiplierLabel" to index)
+                    }
                 }
+            } catch (error: Exception) {
+                status.text = error.message ?: "تعذر تحميل مدد إنتاج العمال"
+            }
+        }
+        if (workerShiftOptions.isEmpty()) {
+            workerItems.addView(makeButton("مدد الإنتاج غير متاحة") {
+                status.text = "تعذر قراءة إعدادات إنتاج العمال من الكتالوج"
             }, weightedParams())
+        } else {
+            workerShiftOptions.forEach { (label, optionIndex) ->
+                workerItems.addView(makeButton(label) {
+                    val workerId = selectedUnitId
+                    if (workerId == null) {
+                        status.text = "حدد عاملاً أولاً من الخريطة"
+                    } else {
+                        togglePalette(0)
+                        surface.setWorkerProductionMode(workerId, optionIndex)
+                    }
+                }, weightedParams())
+            }
         }
         workerItems.addView(makeButton("استلام") {
             val workerId = selectedUnitId
