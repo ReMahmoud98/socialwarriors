@@ -12,6 +12,9 @@ from typing import Any
 from swf_extract_bitmaps import MAX_DEPTH, MAX_TAGS, _read_swf_file, _rect_bytes, _swf_body
 
 MAX_OUTPUT_BYTES = 96 * 1024 * 1024
+MAX_TIMELINE_EVENTS = 250_000
+MAX_TIMELINE_FRAMES = 100_000
+MAX_TIMELINE_SPRITES = 50_000
 
 
 class TimelineError(ValueError):
@@ -242,12 +245,22 @@ def _parse_stream(data: bytes, start: int, end: int, sprite_id: int | None,
     events: list[dict[str, Any]] = []
     pending_label: str | None = None
     offset = start
+
+    def add_event(event: dict[str, Any]) -> None:
+        counter[1] += 1
+        if counter[1] > MAX_TIMELINE_EVENTS:
+            raise TimelineError("SWF timeline event count exceeds safety limit")
+        events.append(event)
+
     while offset < end:
         code, payload_start, payload_end = _tag_header(data, offset, end)
         counter[0] += 1
         if counter[0] > MAX_TAGS:
             raise TimelineError("SWF tag count limit exceeded")
         if code == 39:
+            counter[3] += 1
+            if counter[3] > MAX_TIMELINE_SPRITES:
+                raise TimelineError("SWF nested sprite count exceeds safety limit")
             if payload_end - payload_start < 4:
                 raise TimelineError("truncated DefineSprite header")
             child_id, declared_frames = struct.unpack_from("<HH", data, payload_start)
@@ -259,21 +272,24 @@ def _parse_stream(data: bytes, start: int, end: int, sprite_id: int | None,
             )
             sprites.append(timeline)
         elif code == 4:
-            events.append(_parse_place_object(data, payload_start, payload_end))
+            add_event(_parse_place_object(data, payload_start, payload_end))
         elif code == 5:
-            events.append(_parse_remove_object(data, payload_start, payload_end))
+            add_event(_parse_remove_object(data, payload_start, payload_end))
         elif code == 26:
-            events.append(_parse_place_object2(data, payload_start, payload_end))
+            add_event(_parse_place_object2(data, payload_start, payload_end))
         elif code == 70:
-            events.append(_parse_place_object3(data, payload_start, payload_end))
+            add_event(_parse_place_object3(data, payload_start, payload_end))
         elif code == 28:
             if payload_end - payload_start != 2:
                 raise TimelineError("invalid RemoveObject2 tag length")
             layer = struct.unpack_from("<H", data, payload_start)[0]
-            events.append({"type": "remove", "depth": layer})
+            add_event({"type": "remove", "depth": layer})
         elif code == 43:
             pending_label, _ = _cstring(data, payload_start, payload_end)
         elif code == 1:
+            counter[2] += 1
+            if counter[2] > MAX_TIMELINE_FRAMES:
+                raise TimelineError("SWF timeline frame count exceeds safety limit")
             frames.append({"index": len(frames) + 1, "label": pending_label,
                            "events": events})
             pending_label = None
@@ -301,7 +317,7 @@ def extract_timeline(raw: bytes, source_name: str = "input.swf") -> dict[str, An
     sprites: list[dict[str, Any]] = []
     frame_rate_raw, declared_frame_count = struct.unpack_from("<HH", body, rect)
     frame_rate = frame_rate_raw / 256.0
-    root = _parse_stream(body, rect + 4, len(body), None, 0, sprites, [0])
+    root = _parse_stream(body, rect + 4, len(body), None, 0, sprites, [0, 0, 0, 0])
     root["declared_frame_count"] = declared_frame_count
     root["frame_count_matches_declared"] = (
         root["frame_count"] == declared_frame_count
