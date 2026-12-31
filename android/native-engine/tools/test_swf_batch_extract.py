@@ -4,8 +4,9 @@ import struct
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
-from swf_batch_extract import extract_batch, source_key
+from swf_batch_extract import _publish_directory, extract_batch, source_key
 
 
 def tag(code, payload=b""):
@@ -27,6 +28,44 @@ class BatchExtractionTests(unittest.TestCase):
         first = source_key("units/tank.swf")
         self.assertEqual(first, source_key("units/tank.swf"))
         self.assertNotEqual(first, source_key("buildings/tank.swf"))
+
+    def test_namespace_publish_restores_previous_directory_on_failure(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            destination = root / "namespace"
+            staging = root / "staging"
+            destination.mkdir()
+            staging.mkdir()
+            (destination / "old.txt").write_text("old", encoding="utf-8")
+            (staging / "new.txt").write_text("new", encoding="utf-8")
+            real_replace = __import__("os").replace
+
+            def fail_staging_replace(source, target):
+                if Path(source) == staging:
+                    raise OSError("synthetic publication failure")
+                return real_replace(source, target)
+
+            with patch("swf_batch_extract.os.replace", side_effect=fail_staging_replace):
+                with self.assertRaises(OSError):
+                    _publish_directory(staging, destination)
+
+            self.assertEqual((destination / "old.txt").read_text(encoding="utf-8"), "old")
+            self.assertFalse((destination / "new.txt").exists())
+
+    def test_namespace_publish_replaces_old_directory_on_success(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            destination = root / "namespace"
+            staging = root / "staging"
+            destination.mkdir()
+            staging.mkdir()
+            (destination / "old.txt").write_text("old", encoding="utf-8")
+            (staging / "new.txt").write_text("new", encoding="utf-8")
+
+            _publish_directory(staging, destination)
+
+            self.assertFalse((destination / "old.txt").exists())
+            self.assertEqual((destination / "new.txt").read_text(encoding="utf-8"), "new")
 
     def test_extracts_sources_into_separate_namespaces(self):
         with tempfile.TemporaryDirectory() as temporary:
