@@ -740,6 +740,26 @@ mod legacy_map_item_tests {
     }
 
     #[test]
+    fn typed_map_reader_preserves_ids_without_catalogue_matches() {
+        let source = r#"{
+            "playerInfo":{"pid":"legacy-test"},
+            "privateState":{},
+            "maps":[{"expansions":[],"items":{
+                "1":[302,4,5,0,0,[],{"special":"decor"},3],
+                "2":[5007,8,9,0,2,[],{"event":true},1]
+            }}]
+        }"#;
+        let save = LegacySave::from_json(source).unwrap();
+        let items = save.map_items(0).unwrap();
+        assert_eq!(items.iter().map(|item| item.item_id).collect::<Vec<_>>(),
+                   vec![302, 5007]);
+        assert_eq!(items[0].raw_tuple[6]["special"], "decor");
+        assert_eq!(items[1].raw_tuple[6]["event"], true);
+        assert_eq!(items[0].owner, LEGACY_PLAYER_NEUTRAL as u8);
+        assert_eq!(items[1].owner, LEGACY_PLAYER_SELF as u8);
+    }
+
+    #[test]
     fn map_snapshot_preserves_map_fields_and_separates_typed_items() {
         let source = r#"{
             "playerInfo":{"pid":"legacy-test"},
