@@ -38,7 +38,9 @@ fn validate_world(world: &World) -> Result<(), SaveError> {
         return Err(SaveError::InvalidWorld("zero-sized map".to_owned()));
     }
     for (id, building) in &world.buildings {
-        if *id != building.instance_id || building.footprint_width == 0 || building.footprint_height == 0 {
+        if *id != building.instance_id || building.footprint_width == 0 || building.footprint_height == 0
+            || building.owner > crate::PLAYER_NEUTRAL
+        {
             return Err(SaveError::InvalidWorld(format!("invalid building instance {id}")));
         }
         if building.health == 0
@@ -111,7 +113,9 @@ fn validate_world(world: &World) -> Result<(), SaveError> {
         };
         if *worker_id != job.worker_instance_id
             || worker.owner != job.owner
-            || !world.buildings.contains_key(&job.building_instance_id)
+            || world.buildings.get(&job.building_instance_id)
+                .is_none_or(|building| building.owner != job.owner)
+            || job.owner != crate::PLAYER_SELF
             || job.started_at == 0
             || job.completes_at <= job.started_at
             || job.amount <= 0
@@ -195,14 +199,35 @@ mod tests {
         let mut json: serde_json::Value = serde_json::from_str(&encode(&world).unwrap()).unwrap();
         let buildings = json["world"]["buildings"].as_object_mut().unwrap();
         let building = buildings.values_mut().next().unwrap();
+        building.as_object_mut().unwrap().remove("owner");
         building.as_object_mut().unwrap().remove("collections_used");
         building.as_object_mut().unwrap().remove("last_collected_at");
         json.as_object_mut().unwrap().remove("experience");
         let restored = decode(&json.to_string()).unwrap();
         let restored_building = restored.buildings.values().next().unwrap();
+        assert_eq!(restored_building.owner, crate::PLAYER_SELF);
         assert_eq!(restored_building.collections_used, 0);
         assert_eq!(restored_building.last_collected_at, 0);
         assert_eq!(restored.experience, 0);
+    }
+
+    #[test]
+    fn rejects_building_owner_outside_original_range() {
+        let mut world = World::new(8, 8, ResourceBundle::default()).unwrap();
+        let house = BuildingDefinition {
+            id: 1, name: "House".to_owned(), width: 1, height: 1, max_health: 100,
+            min_level: 1, in_store: false, category_id: 0, subcategory_id: 0,
+            display_order: 0, build_time_seconds: 0,
+            cost: ResourceBundle::default(), sprite_key: "house".to_owned(),
+            experience_reward: 0, trains_unit_ids: Vec::new(), upgrade_to: None,
+            upgrade_inventory_requirements: std::collections::BTreeMap::new(), population: 0,
+            unit_capacity: 0, grants_population: false, raises_population_cap: false,
+            is_silo: false, is_depot: false, collect_amount: 0, collect_resource: None,
+            collect_experience: 0, activation_seconds: 0, max_collects: 0,
+        };
+        let id = world.place_building(&house, GridPoint { x: 1, y: 1 }, 0).unwrap();
+        world.buildings.get_mut(&id).unwrap().owner = crate::PLAYER_NEUTRAL + 1;
+        assert!(matches!(encode(&world), Err(SaveError::InvalidWorld(_))));
     }
 
     #[test]
@@ -228,7 +253,8 @@ mod tests {
         world.buildings.insert(second_id, crate::BuildingInstance {
             instance_id: second_id, definition_id: 1, position: GridPoint { x: 2, y: 2 },
             rotation_quadrants: 0, footprint_width: 2, footprint_height: 2,
-            health: 100, level: 1, collections_used: 0, last_collected_at: 0,
+            health: 100, level: 1, owner: crate::PLAYER_SELF,
+            collections_used: 0, last_collected_at: 0,
             construction_started_at: 0, construction_complete_at: 0,
             construction_xp_pending: false,
         });
