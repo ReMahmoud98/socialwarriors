@@ -1,4 +1,5 @@
 """Tests for bounded, non-following SWF asset inventory probes."""
+import lzma
 import struct
 import tempfile
 import unittest
@@ -17,6 +18,17 @@ from asset_inventory import (
 def cws(body: bytes) -> bytes:
     return (b"CWS" + bytes([10]) + struct.pack("<I", len(body) + 8)
             + zlib.compress(body))
+
+
+def zws(body: bytes) -> bytes:
+    filters = [{"id": lzma.FILTER_LZMA1, "dict_size": 1 << 16,
+                "lc": 3, "lp": 0, "pb": 2}]
+    compressor = lzma.LZMACompressor(format=lzma.FORMAT_RAW, filters=filters)
+    compressed = compressor.compress(body) + compressor.flush()
+    properties = (2 * 5 + 0) * 9 + 3
+    return (b"ZWS" + bytes([10]) + struct.pack("<I", len(body) + 8)
+            + struct.pack("<I", len(compressed)) + bytes([properties])
+            + struct.pack("<I", 1 << 16) + compressed)
 
 
 class AssetInventoryTests(unittest.TestCase):
@@ -50,6 +62,38 @@ class AssetInventoryTests(unittest.TestCase):
             result = swf_header(path)
         self.assertEqual(result["frame_rate"], 24.0)
         self.assertEqual(result["frame_count"], 9)
+
+    def test_zws_header_probe_extracts_frame_metadata_with_bounded_output(self):
+        body = b"\\x00" + struct.pack("<HH", 24 * 256, 23) + b"x" * 200_000
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "compressed.swf"
+            path.write_bytes(zws(body))
+            result = swf_header(path)
+        self.assertEqual(result["compression"], "lzma")
+        self.assertEqual(result["frame_rate"], 24.0)
+        self.assertEqual(result["frame_count"], 23)
+
+    def test_zws_probe_rejects_oversized_dictionary_before_decoder_creation(self):
+        raw = bytearray(zws(b"\\x00" + struct.pack("<HH", 24 * 256, 1)))
+        struct.pack_into("<I", raw, 13, 1 << 30)
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "large-dictionary.swf"
+            path.write_bytes(bytes(raw))
+            with patch("asset_inventory.lzma.LZMADecompressor") as decoder:
+                result = swf_header(path)
+        decoder.assert_not_called()
+        self.assertEqual(result["header_probe_rejected"], "invalid-zws-dictionary-size")
+
+    def test_zws_probe_rejects_compressed_length_mismatch(self):
+        raw = bytearray(zws(b"\\x00" + struct.pack("<HH", 24 * 256, 1)))
+        struct.pack_into("<I", raw, 8, 1)
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "bad-length.swf"
+            path.write_bytes(bytes(raw))
+            with patch("asset_inventory.lzma.LZMADecompressor") as decoder:
+                result = swf_header(path)
+        decoder.assert_not_called()
+        self.assertEqual(result["header_probe_rejected"], "invalid-zws-compressed-length")
 
     def test_rejects_impossible_declared_length_before_decompression(self):
         raw = b"CWS" + bytes([10]) + struct.pack("<I", MAX_DECLARED_SWF_BYTES + 1) + b"x"
