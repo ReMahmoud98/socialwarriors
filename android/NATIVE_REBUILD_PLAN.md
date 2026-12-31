@@ -570,3 +570,7 @@ The original server's `apply_resources` applies map XP/gold/wood/oil/steel, play
 ### Optional legacy map collections are preserved
 
 The lossless map snapshot now distinguishes a missing `items`/`expansions` field from an explicitly present empty collection. Scenario maps that omit these optional fields no longer make `profile_snapshot()` fail, and their exact absence remains represented as `None`; malformed present fields are still rejected. Regression coverage includes both an ordinary empty map and a map omitting both collections. Tests and builds were not run for this update.
+
+### Atomic legacy resource-delta updates
+
+The offline compatibility adapter now stages all map XP/gold/wood/oil/steel, player cash, and private-state mana changes on a cloned document and commits only when every field update succeeds. Missing fields or positive arithmetic overflow no longer leave earlier balance groups partially changed. Balance arithmetic uses checked addition and retains the original non-negative floor. Regression cases cover cross-scope updates, zero-floor behavior, overflow in the later cash update, and full document rollback. Tests and builds were not run for this update.
