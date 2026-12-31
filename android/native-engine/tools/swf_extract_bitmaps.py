@@ -347,17 +347,24 @@ def extract_bytes(raw: bytes, output: Path, source_name: str = "input.swf",
         raise ExtractError("truncated SWF frame header")
     output.mkdir(parents=True, exist_ok=True)
     records: list[dict[str, Any]] = []
+    seen_character_ids: set[int] = set()
     for code, payload, depth in _tags(body, rect + 4):
         if code not in {20, 21, 35, 36, 90}:
             continue
         if code in {20, 36}:
             char_id, width, height, rgba = _lossless_png(payload, code)
+            if char_id in seen_character_ids:
+                raise ExtractError(f"duplicate SWF bitmap character ID {char_id}")
+            seen_character_ids.add(char_id)
             name = f"character_{char_id:05d}.png"
             _write_png(output / name, width, height, rgba, budget)
             record = {"character_id": char_id, "format": "png", "path": name,
                       "width": width, "height": height, "alpha": code == 36}
         else:
             char_id, jpeg, alpha = _jpeg_tag(payload, code)
+            if char_id in seen_character_ids:
+                raise ExtractError(f"duplicate SWF bitmap character ID {char_id}")
+            seen_character_ids.add(char_id)
             name = f"character_{char_id:05d}.jpg"
             budget.write_bytes(output / name, jpeg)
             width, height = _jpeg_dimensions(jpeg)
