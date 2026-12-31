@@ -566,3 +566,7 @@ The SWF tag walker and timeline parser now require the End tag to be the final r
 ### Preserved resource balance behavior from the source server
 
 The original server's `apply_resources` applies map XP/gold/wood/oil/steel, player cash, and private-state mana independently, flooring each balance at zero. This server function contains no upper resource-cap enforcement. The native import layer therefore preserves the source balance locations separately and does not enable a guessed storage ceiling; the exact silo/depot cap remains dependent on client-side behavior that has not yet been recovered.
+
+### Optional legacy map collections are preserved
+
+The lossless map snapshot now distinguishes a missing `items`/`expansions` field from an explicitly present empty collection. Scenario maps that omit these optional fields no longer make `profile_snapshot()` fail, and their exact absence remains represented as `None`; malformed present fields are still rejected. Regression coverage includes both an ordinary empty map and a map omitting both collections. Tests and builds were not run for this update.
