@@ -90,6 +90,15 @@ pub struct LegacyMapSnapshot {
 }
 
 #[derive(Clone, Debug)]
+pub struct LegacyProfileSnapshot {
+    /// Unknown root-level fields retained without interpretation.
+    pub root_metadata: Value,
+    pub player_info: Value,
+    pub private_state: Value,
+    pub maps: Vec<LegacyMapSnapshot>,
+}
+
+#[derive(Clone, Debug)]
 pub struct LegacySave {
     document: Value,
 }
@@ -263,6 +272,39 @@ impl LegacySave {
             .get("maps")
             .and_then(Value::as_array)
             .map_or(0, Vec::len)
+    }
+
+    /// Return every preserved profile section together, without interpreting player/private
+    /// state fields that have not yet been mapped to native gameplay systems.
+    pub fn profile_snapshot(&self) -> Result<LegacyProfileSnapshot, String> {
+        let root = self.document.as_object()
+            .ok_or_else(|| "Save root must be an object".to_owned())?;
+        let player_info = root.get("playerInfo")
+            .filter(|value| value.is_object())
+            .cloned()
+            .ok_or_else(|| "Save is missing playerInfo".to_owned())?;
+        let private_state = root.get("privateState")
+            .filter(|value| value.is_object())
+            .cloned()
+            .ok_or_else(|| "Save is missing privateState".to_owned())?;
+        let maps_value = root.get("maps")
+            .and_then(Value::as_array)
+            .ok_or_else(|| "Save is missing maps".to_owned())?;
+        let maps = (0..maps_value.len())
+            .map(|index| self.map_snapshot(index))
+            .collect::<Result<Vec<_>, _>>()?;
+        let mut root_metadata = Value::Object(root.clone());
+        if let Some(object) = root_metadata.as_object_mut() {
+            object.remove("playerInfo");
+            object.remove("privateState");
+            object.remove("maps");
+        }
+        Ok(LegacyProfileSnapshot {
+            root_metadata,
+            player_info,
+            private_state,
+            maps,
+        })
     }
 
     /// Return a validated, deterministically ordered view of the original eight-field map tuples.
@@ -737,6 +779,30 @@ mod legacy_map_item_tests {
         assert_eq!(expansions, vec![35, 36, 45, 46]);
         assert!(items.iter().filter(|item| item.owner == LEGACY_PLAYER_SELF as u8)
             .all(|item| item.expansion_tile_id().is_some_and(|tile| expansions.contains(&tile))));
+    }
+
+    #[test]
+    fn profile_snapshot_preserves_player_private_root_and_map_state() {
+        let source = r#"{
+            "version":"0.01a",
+            "custom_root_field":{"keep":true},
+            "playerInfo":{"pid":"legacy-test","cash":321,"custom_player":"x"},
+            "privateState":{"mana":17,"questProgress":{"unknown":9}},
+            "maps":[{"oil":4,"steel":5,"gold":6,"wood":7,"xp":8,
+                "expansions":[],"items":{"1":[26,1,2,3,0,[],{"life":10},1]},
+                "future_map":{"token":"preserved"}}]
+        }"#;
+        let save = LegacySave::from_json(source).unwrap();
+        let snapshot = save.profile_snapshot().unwrap();
+
+        assert_eq!(snapshot.root_metadata["custom_root_field"]["keep"], true);
+        assert_eq!(snapshot.player_info["cash"], 321);
+        assert_eq!(snapshot.player_info["custom_player"], "x");
+        assert_eq!(snapshot.private_state["mana"], 17);
+        assert_eq!(snapshot.private_state["questProgress"]["unknown"], 9);
+        assert_eq!(snapshot.maps.len(), 1);
+        assert_eq!(snapshot.maps[0].metadata["future_map"]["token"], "preserved");
+        assert_eq!(snapshot.maps[0].items[0].owner, LEGACY_PLAYER_SELF as u8);
     }
 
     #[test]
