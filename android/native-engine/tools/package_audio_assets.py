@@ -88,6 +88,10 @@ def _publish_directory(staging: Path, destination: Path) -> None:
 def package_assets(source_root: Path, output_root: Path, include_list: Path) -> dict[str, Any]:
     source_root = source_root.resolve()
     output_root = output_root.absolute()
+    resolved_output = output_root.resolve()
+    if (resolved_output == source_root or source_root in resolved_output.parents
+            or resolved_output in source_root.parents):
+        raise AudioAssetError("audio source and output directories must not overlap")
     assets = resolve_assets(source_root, include_list)
     planned_total = 0
     for relative, source in assets:
