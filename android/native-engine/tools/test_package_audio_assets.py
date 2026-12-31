@@ -36,6 +36,42 @@ class AudioPackageTests(unittest.TestCase):
                 with self.assertRaises(AudioAssetError):
                     package_assets(source, root / "output", include)
 
+    def test_failed_package_preserves_previous_output(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            source = root / "source"
+            output = root / "output"
+            source.mkdir()
+            output.mkdir()
+            (output / "previous.txt").write_text("last good package", encoding="utf-8")
+            (source / "too-large.mp3").write_bytes(b"x" * (4 * 1024 * 1024 + 1))
+            include = root / "include.txt"
+            include.write_text("too-large.mp3\\n", encoding="utf-8")
+
+            with self.assertRaises(AudioAssetError):
+                package_assets(source, output, include)
+
+            self.assertEqual((output / "previous.txt").read_text(encoding="utf-8"),
+                             "last good package")
+
+    def test_successful_package_replaces_old_output_as_a_whole(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            source = root / "source"
+            output = root / "output"
+            source.mkdir()
+            output.mkdir()
+            (output / "stale.txt").write_text("stale", encoding="utf-8")
+            (source / "click.mp3").write_bytes(b"mp3-data")
+            include = root / "include.txt"
+            include.write_text("click.mp3\\n", encoding="utf-8")
+
+            package_assets(source, output, include)
+
+            self.assertFalse((output / "stale.txt").exists())
+            self.assertTrue((output / "click.mp3").is_file())
+            self.assertTrue((output / "manifest.json").is_file())
+
     def test_rejects_missing_files(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
