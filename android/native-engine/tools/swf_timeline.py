@@ -245,6 +245,7 @@ def _parse_stream(data: bytes, start: int, end: int, sprite_id: int | None,
     events: list[dict[str, Any]] = []
     pending_label: str | None = None
     offset = start
+    terminated = False
 
     def add_event(event: dict[str, Any]) -> None:
         counter[1] += 1
@@ -295,8 +296,13 @@ def _parse_stream(data: bytes, start: int, end: int, sprite_id: int | None,
             pending_label = None
             events = []
         elif code == 0:
+            if payload_end != payload_start:
+                raise TimelineError("SWF End tag must not contain a payload")
+            terminated = True
             break
         offset = payload_end
+    if not terminated:
+        raise TimelineError("SWF timeline stream is missing its End tag")
     result: dict[str, Any] = {
         "sprite_id": sprite_id,
         "frame_count": len(frames),
