@@ -9,8 +9,8 @@ import struct
 from pathlib import Path
 from typing import Any
 
-from swf_extract_bitmaps import (MAX_DEPTH, MAX_TAGS, MAX_TAG_BYTES, _read_swf_file,
-                                 _rect_bytes, _swf_body)
+from swf_extract_bitmaps import (MAX_DEPTH, MAX_TAGS, MAX_TAG_BYTES, _atomic_write_text,
+                                 _read_swf_file, _rect_bytes, _swf_body)
 
 MAX_OUTPUT_BYTES = 96 * 1024 * 1024
 MAX_TIMELINE_EVENTS = 250_000
@@ -360,12 +360,14 @@ def main() -> int:
     parser.add_argument("swf", type=Path)
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
+    output = args.output.absolute()
     try:
+        if output.resolve() == args.swf.resolve():
+            raise TimelineError("SWF input and timeline manifest output must be different files")
         result = extract_timeline(_read_swf_file(args.swf), args.swf.name)
+        _atomic_write_text(output, json.dumps(result, indent=2, ensure_ascii=False) + "\n")
     except (OSError, TimelineError, ValueError) as exc:
         parser.error(str(exc))
-    args.output.parent.mkdir(parents=True, exist_ok=True)
-    args.output.write_text(json.dumps(result, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     print(f"Indexed {result['root_timeline']['frame_count']} root frames and {result['sprite_count']} sprites")
     print(f"Timeline manifest: {args.output}")
     return 0
