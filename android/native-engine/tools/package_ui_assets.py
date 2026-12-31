@@ -51,10 +51,14 @@ def resolve_assets(source_root: Path, include_list: Path) -> list[tuple[str, Pat
 
 
 def _read_bounded_asset(source: Path, limit: int, relative: str) -> bytes:
+    path_info = source.lstat()
+    if stat.S_ISLNK(path_info.st_mode):
+        raise UiAssetError(f"UI asset became a symlink while packaging: {relative}")
     with source.open("rb") as stream:
         before = os.fstat(stream.fileno())
-        if not stat.S_ISREG(before.st_mode) or before.st_size <= 0 or before.st_size > limit:
-            raise UiAssetError(f"UI asset size is outside limits: {relative}")
+        if ((path_info.st_dev, path_info.st_ino) != (before.st_dev, before.st_ino)
+                or not stat.S_ISREG(before.st_mode) or before.st_size <= 0 or before.st_size > limit):
+            raise UiAssetError(f"UI asset size or identity is invalid: {relative}")
         raw = stream.read(limit + 1)
         after = os.fstat(stream.fileno())
     if (len(raw) != before.st_size or len(raw) > limit
