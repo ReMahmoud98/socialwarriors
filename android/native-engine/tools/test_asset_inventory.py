@@ -78,6 +78,17 @@ class AssetInventoryTests(unittest.TestCase):
             self.assertEqual(result["file_count"], 1)
             self.assertEqual(result["assets"][0]["path"], "real.bin")
 
+    def test_fws_nonzero_rect_width_uses_correct_frame_offset(self):
+        # Nbits=2 and bounds (0, 1, 0, 1) encode a 2-byte RECT.
+        body = bytes((0x10, 0x88)) + struct.pack("<HH", 24 * 256, 13) + b"tail"
+        raw = b"FWS" + bytes([10]) + struct.pack("<I", len(body) + 8) + body
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "rect.swf"
+            path.write_bytes(raw)
+            result = swf_header(path)
+        self.assertEqual(result["frame_rate"], 24.0)
+        self.assertEqual(result["frame_count"], 13)
+
     def test_fws_metadata_is_read_without_decoding_payload(self):
         body = b"\x00" + struct.pack("<HH", 24 * 256, 2) + b"tail"
         raw = b"FWS" + bytes([10]) + struct.pack("<I", len(body) + 8) + body
