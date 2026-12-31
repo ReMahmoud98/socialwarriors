@@ -58,7 +58,7 @@ def _atomic_write(path: Path, content: str) -> None:
     fd, temporary = tempfile.mkstemp(prefix=f".{path.name}.staging-", dir=path.parent)
     temp_path = Path(temporary)
     try:
-        with os.fdopen(fd, "w", encoding="utf-8", newline="\\n") as stream:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as stream:
             stream.write(content)
             stream.flush()
             os.fsync(stream.fileno())
