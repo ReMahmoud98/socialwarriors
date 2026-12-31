@@ -86,6 +86,21 @@ class UiAssetPackageTests(unittest.TestCase):
 
             self.assertEqual((target / "keep.txt").read_text(encoding="utf-8"), "keep")
 
+    def test_rejects_source_directory_as_output(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            source = root / "source"
+            source.mkdir()
+            original = source / "button.png"
+            original.write_bytes(b"original image")
+            include = root / "include.txt"
+            include.write_text("button.png\n", encoding="utf-8")
+
+            with self.assertRaisesRegex(UiAssetError, "must not overlap"):
+                package_assets(source, source, include)
+
+            self.assertEqual(original.read_bytes(), b"original image")
+
     def test_rejects_parent_traversal(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
