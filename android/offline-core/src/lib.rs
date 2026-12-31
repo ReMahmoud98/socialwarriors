@@ -663,6 +663,19 @@ mod legacy_map_item_tests {
     }
 
     #[test]
+    fn reads_larger_quest_map_with_original_mixed_owners() {
+        let save = LegacySave::from_json(
+            include_str!("../../../villages/quest/100000014.json")
+        ).unwrap();
+        let items = save.map_items(0).unwrap();
+
+        assert_eq!(items.len(), 841);
+        assert_eq!(items.iter().filter(|item| item.owner == LEGACY_PLAYER_SELF as u8).count(), 840);
+        assert_eq!(items.iter().filter(|item| item.owner == LEGACY_PLAYER_NEUTRAL as u8).count(), 1);
+        assert!(items.iter().all(|item| item.raw_tuple.as_array().unwrap().len() == 8));
+    }
+
+    #[test]
     fn map_item_view_preserves_store_attributes_and_future_tuple_fields() {
         let source = r#"{
             "playerInfo":{"pid":"legacy-test"},
