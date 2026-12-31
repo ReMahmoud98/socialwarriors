@@ -494,3 +494,7 @@ The native world now persists each building's original map-item owner (0 undecid
 ### SWF End-tag and timeline termination validation
 
 Bitmap/shape tag traversal and timeline decoding now require a valid End tag for the root stream and every nested sprite stream. End tags carrying a payload are rejected rather than silently accepted. This closes the path where truncated/malformed SWF streams could appear to have been completely parsed. Synthetic tests cover missing root End tags, missing nested-sprite End tags, and End tags with illegal payload bytes. Tests and builds were not run for this update.
+
+### SWF inventory RECT offset correction
+
+The bounded asset inventory now computes the SWF frame-header offset using the four signed RECT coordinates exactly once each, matching the shared bitmap/timeline parser. This corrects the prior doubled bit-width calculation for non-zero RECT coordinate widths. A regression test uses a two-byte non-zero-width RECT and verifies the extracted frame rate and declared frame count. Tests and builds were not run for this update.
