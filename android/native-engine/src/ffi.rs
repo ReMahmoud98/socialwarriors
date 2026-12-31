@@ -195,6 +195,8 @@ fn session_error_code(error: SessionError) -> i32 {
         SessionError::Engine(crate::EngineError::UpgradeUnavailable) => -38,
         SessionError::Engine(crate::EngineError::UpgradeCollision) => -39,
         SessionError::Engine(crate::EngineError::BuildingNotPurchasable) => -40,
+        SessionError::Engine(crate::EngineError::BuildingNotOwned) => -41,
+        SessionError::Engine(crate::EngineError::InvalidOwner) => -42,
         _ => -11,
     }
 }
