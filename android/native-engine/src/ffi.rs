@@ -7,6 +7,7 @@ use crate::render::Camera;
 use crate::timeline::TimelineManifest;
 use crate::session::NativeSession;
 use crate::session::SessionError;
+use crate::save::MAX_SAVE_BYTES;
 use crate::{GridPoint, ResourceBundle};
 use crate::ENGINE_PROTOCOL_VERSION;
 
@@ -203,7 +204,7 @@ fn session_error_code(error: SessionError) -> i32 {
 }
 
 fn write_ffi_bytes(data: &[u8], output: *mut u8, output_capacity: usize) -> isize {
-    if data.is_empty() || data.len() > 16 * 1024 * 1024
+    if data.is_empty() || data.len() > MAX_SAVE_BYTES
         || (output.is_null() && output_capacity != 0)
     {
         return -1;
@@ -253,7 +254,7 @@ pub unsafe extern "C" fn sw_native_session_load(
     save_json: *const u8,
     save_len: usize,
 ) -> *mut SWNativeSession {
-    if save_json.is_null() || save_len == 0 || save_len > 16 * 1024 * 1024 {
+    if save_json.is_null() || save_len == 0 || save_len > MAX_SAVE_BYTES {
         return std::ptr::null_mut();
     }
     // SAFETY: input validity is part of this function's C ABI contract.
