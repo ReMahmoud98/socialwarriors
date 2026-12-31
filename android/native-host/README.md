@@ -8,6 +8,7 @@ separate from the preserved Ruffle client and does not replace or delete that fa
 - Landscape Android Activity with an immersive full-screen surface.
 - OpenGL ES 2.0 renderer drawing an isometric 20×20 world from Rust scene snapshots, original SWF bitmaps, and supported vector-shape textures.
 - Pan and pinch-zoom input.
+- Cached 20×20 board geometry with reusable GLES vertex buffers; camera projection is rebuilt only after pan, zoom, or surface resize.
 - JNI bridge for the Rust gameplay session: catalogue building placement, unit training, move/attack orders, simulation ticks, JSON snapshots, and save/restore.
 - Batched world-to-screen projection to avoid one JNI allocation per tile corner.
 - ABI targets: `armeabi-v7a` and `arm64-v8a`.
