@@ -5,7 +5,10 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import shutil
+import stat
+import tempfile
 from pathlib import Path, PurePosixPath
 from typing import Any
 
@@ -46,45 +49,85 @@ def resolve_assets(source_root: Path, include_list: Path) -> list[tuple[str, Pat
     return result
 
 
+def _read_bounded_asset(source: Path, limit: int, relative: str) -> bytes:
+    with source.open("rb") as stream:
+        before = os.fstat(stream.fileno())
+        if not stat.S_ISREG(before.st_mode) or before.st_size <= 0 or before.st_size > limit:
+            raise AudioAssetError(f"audio asset size is outside limits: {relative}")
+        raw = stream.read(limit + 1)
+        after = os.fstat(stream.fileno())
+    if (len(raw) != before.st_size or len(raw) > limit
+            or (before.st_dev, before.st_ino, before.st_size, before.st_mtime_ns)
+            != (after.st_dev, after.st_ino, after.st_size, after.st_mtime_ns)):
+        raise AudioAssetError(f"audio asset changed while packaging: {relative}")
+    return raw
+
+
+def _publish_directory(staging: Path, destination: Path) -> None:
+    if destination.is_symlink() or (destination.exists() and not destination.is_dir()):
+        raise AudioAssetError("audio output must be a real directory, not a symlink or file")
+    backup = None
+    if destination.exists():
+        backup = Path(tempfile.mkdtemp(prefix=f".{destination.name}.backup-", dir=destination.parent))
+        backup.rmdir()
+        os.replace(destination, backup)
+    try:
+        os.replace(staging, destination)
+    except Exception:
+        if backup is not None:
+            os.replace(backup, destination)
+        raise
+    if backup is not None:
+        shutil.rmtree(backup, ignore_errors=True)
+
+
 def package_assets(source_root: Path, output_root: Path, include_list: Path) -> dict[str, Any]:
     source_root = source_root.resolve()
-    output_root.mkdir(parents=True, exist_ok=True)
-    for child in output_root.iterdir():
-        if child.is_dir() and not child.is_symlink():
-            shutil.rmtree(child)
-        else:
-            child.unlink()
-
-    records = []
-    total = 0
-    for relative, source in resolve_assets(source_root, include_list):
+    output_root = output_root.absolute()
+    assets = resolve_assets(source_root, include_list)
+    planned_total = 0
+    for relative, source in assets:
         size = source.stat().st_size
         if size <= 0 or size > MAX_FILE_BYTES:
             raise AudioAssetError(f"audio asset size is outside limits: {relative}")
-        if total + size > MAX_TOTAL_BYTES:
+        planned_total += size
+        if planned_total > MAX_TOTAL_BYTES:
             raise AudioAssetError("curated audio package exceeds aggregate byte limit")
-        raw = source.read_bytes()
-        target = output_root.joinpath(*PurePosixPath(relative).parts)
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_bytes(raw)
-        records.append({
-            "path": relative,
-            "bytes": len(raw),
-            "sha256": hashlib.sha256(raw).hexdigest(),
-            "format": "mp3",
-        })
-        total += len(raw)
 
-    manifest = {
-        "schema_version": 1,
-        "file_count": len(records),
-        "total_bytes": total,
-        "files": records,
-    }
-    (output_root / "manifest.json").write_text(
-        json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
-    )
-    return manifest
+    output_root.parent.mkdir(parents=True, exist_ok=True)
+    staging = Path(tempfile.mkdtemp(prefix=f".{output_root.name}.staging-", dir=output_root.parent))
+    try:
+        records = []
+        total = 0
+        for relative, source in assets:
+            raw = _read_bounded_asset(source, MAX_FILE_BYTES, relative)
+            if total + len(raw) > MAX_TOTAL_BYTES:
+                raise AudioAssetError("curated audio package exceeds aggregate byte limit")
+            target = staging.joinpath(*PurePosixPath(relative).parts)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(raw)
+            records.append({
+                "path": relative,
+                "bytes": len(raw),
+                "sha256": hashlib.sha256(raw).hexdigest(),
+                "format": "mp3",
+            })
+            total += len(raw)
+
+        manifest = {
+            "schema_version": 1,
+            "file_count": len(records),
+            "total_bytes": total,
+            "files": records,
+        }
+        (staging / "manifest.json").write_text(
+            json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+        )
+        _publish_directory(staging, output_root)
+        return manifest
+    finally:
+        if staging.exists():
+            shutil.rmtree(staging, ignore_errors=True)
 
 
 def main() -> int:
