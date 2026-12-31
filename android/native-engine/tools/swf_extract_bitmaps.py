@@ -22,12 +22,27 @@ MAX_DECODED_SWF_BYTES = 256 * 1024 * 1024
 MAX_TAG_BYTES = 64 * 1024 * 1024
 MAX_PIXELS = 16_000_000
 MAX_BITMAP_BYTES = 96 * 1024 * 1024
+MAX_OUTPUT_BYTES = 256 * 1024 * 1024
 MAX_TAGS = 1_000_000
 MAX_DEPTH = 32
 
 
 class ExtractError(ValueError):
     pass
+
+
+class _OutputBudget:
+    def __init__(self, limit: int):
+        if limit < 0:
+            raise ExtractError("bitmap output limit must not be negative")
+        self.limit = limit
+        self.used = 0
+
+    def write_bytes(self, path: Path, data: bytes) -> None:
+        if len(data) > self.limit - self.used:
+            raise ExtractError("bitmap extraction output size limit exceeded")
+        path.write_bytes(data)
+        self.used += len(data)
 
 
 def _bounded_zlib(data: bytes, expected: int, limit: int) -> bytes:
@@ -166,7 +181,8 @@ def _png_chunk(kind: bytes, data: bytes) -> bytes:
     return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data) & 0xffffffff)
 
 
-def _write_png(path: Path, width: int, height: int, rgba: bytes) -> None:
+def _write_png(path: Path, width: int, height: int, rgba: bytes,
+               budget: _OutputBudget) -> None:
     if width <= 0 or height <= 0 or width * height > MAX_PIXELS:
         raise ExtractError("bitmap dimensions exceed safety limits")
     if len(rgba) != width * height * 4 or len(rgba) > MAX_BITMAP_BYTES:
@@ -176,7 +192,7 @@ def _write_png(path: Path, width: int, height: int, rgba: bytes) -> None:
                + _png_chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0))
                + _png_chunk(b"IDAT", zlib.compress(scanlines, 6))
                + _png_chunk(b"IEND", b""))
-    path.write_bytes(encoded)
+    budget.write_bytes(path, encoded)
 
 
 def _lossless_png(payload: bytes, tag_code: int) -> tuple[int, int, int, bytes]:
@@ -311,17 +327,20 @@ def _jpeg_tag(payload: bytes, code: int) -> tuple[int, bytes, bytes | None]:
     return char_id, jpeg, alpha
 
 
-def _alpha_png(path: Path, compressed: bytes, width: int, height: int) -> None:
+def _alpha_png(path: Path, compressed: bytes, width: int, height: int,
+               budget: _OutputBudget) -> None:
     raw = _bounded_zlib(compressed, width * height, MAX_BITMAP_BYTES)
     rows = b"".join(b"\x00" + raw[y * width:(y + 1) * width] for y in range(height))
     data = (b"\x89PNG\r\n\x1a\n"
             + _png_chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 0, 0, 0, 0))
             + _png_chunk(b"IDAT", zlib.compress(rows, 6))
             + _png_chunk(b"IEND", b""))
-    path.write_bytes(data)
+    budget.write_bytes(path, data)
 
 
-def extract_bytes(raw: bytes, output: Path, source_name: str = "input.swf") -> dict[str, Any]:
+def extract_bytes(raw: bytes, output: Path, source_name: str = "input.swf",
+                  max_output_bytes: int = MAX_OUTPUT_BYTES) -> dict[str, Any]:
+    budget = _OutputBudget(max_output_bytes)
     body, compression, version = _swf_body(raw)
     rect = _rect_bytes(body)
     if len(body) < rect + 4:
@@ -334,19 +353,19 @@ def extract_bytes(raw: bytes, output: Path, source_name: str = "input.swf") -> d
         if code in {20, 36}:
             char_id, width, height, rgba = _lossless_png(payload, code)
             name = f"character_{char_id:05d}.png"
-            _write_png(output / name, width, height, rgba)
+            _write_png(output / name, width, height, rgba, budget)
             record = {"character_id": char_id, "format": "png", "path": name,
                       "width": width, "height": height, "alpha": code == 36}
         else:
             char_id, jpeg, alpha = _jpeg_tag(payload, code)
             name = f"character_{char_id:05d}.jpg"
-            (output / name).write_bytes(jpeg)
+            budget.write_bytes(output / name, jpeg)
             width, height = _jpeg_dimensions(jpeg)
             record = {"character_id": char_id, "format": "jpeg", "path": name,
                       "width": width, "height": height, "alpha": alpha is not None}
             if alpha is not None:
                 alpha_name = f"character_{char_id:05d}_alpha.png"
-                _alpha_png(output / alpha_name, alpha, width, height)
+                _alpha_png(output / alpha_name, alpha, width, height, budget)
                 record["alpha_payload"] = alpha_name
                 record["alpha_encoding"] = "grayscale-png"
         record.update({"tag_code": code, "tag_depth": depth,
@@ -357,8 +376,8 @@ def extract_bytes(raw: bytes, output: Path, source_name: str = "input.swf") -> d
                 "source_sha256": hashlib.sha256(raw).hexdigest(),
                 "swf_version": version, "compression": compression,
                 "bitmap_count": len(records), "bitmaps": records}
-    (output / "manifest.json").write_text(
-        json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    manifest_bytes = (json.dumps(manifest, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
+    budget.write_bytes(output / "manifest.json", manifest_bytes)
     return manifest
 
 
