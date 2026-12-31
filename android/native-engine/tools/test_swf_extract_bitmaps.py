@@ -123,6 +123,13 @@ class BitmapExtractionTests(unittest.TestCase):
             with self.assertRaises(ExtractError):
                 extract_bytes(movie(tag(20, payload) + tag(0)), Path(tmp))
 
+    def test_rejects_duplicate_bitmap_character_ids(self):
+        payload = struct.pack("<H", 51) + tiny_jpeg()
+        raw = movie(tag(21, payload) + tag(21, payload) + tag(0))
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaisesRegex(ExtractError, "duplicate SWF bitmap character ID"):
+                extract_bytes(raw, Path(tmp), "duplicate-id.swf")
+
     def test_rejects_invalid_jpeg_dimensions(self):
         payload = struct.pack("<H", 45) + b"not-jpeg"
         with tempfile.TemporaryDirectory() as tmp:
