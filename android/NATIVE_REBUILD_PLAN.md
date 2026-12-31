@@ -550,3 +550,7 @@ A complete ID audit compared all 12,954 map-item tuples across the 31 preserved 
 ### Typed legacy resource-balance snapshot
 
 The legacy adapter now reads the seven preserved balance values together as a typed snapshot: map-scoped XP/gold/wood/oil/steel, player-scoped cash, and private-state mana. It deliberately keeps cash and mana in their original sections rather than pretending mana is a native resource. A regression fixture verifies the source-field mapping and values. Native economy import still needs explicit rules for the relationship between legacy map balances, player-level balances, and the Native resource bundle; the new view only preserves their exact source locations. Tests and builds were not run for this update.
+
+### SWF batch source/output directory isolation
+
+The batch extractor now canonicalizes source/output paths and rejects any overlap: output cannot be the source directory, a descendant of it, or an ancestor containing it. This prevents prior extraction namespaces/catalogues from replacing or mixing with preserved source assets. A regression test covers all three overlapping path forms and verifies the original SWF remains unchanged. Tests and builds were not run for this update.
