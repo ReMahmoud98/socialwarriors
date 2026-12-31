@@ -32,6 +32,9 @@ pub const LEGACY_PLAYER_UNDECIDED: i64 = 0;
 pub const LEGACY_PLAYER_SELF: i64 = 1;
 pub const LEGACY_PLAYER_ENEMY: i64 = 2;
 pub const LEGACY_PLAYER_NEUTRAL: i64 = 3;
+pub const LEGACY_EXPANSION_GRID_WIDTH: i64 = 10;
+pub const LEGACY_EXPANSION_CELL_SIZE: i64 = 10;
+pub const LEGACY_EXPANSION_TILE_COUNT: i64 = 100;
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, Serialize)]
 pub struct ResourceDelta {
@@ -59,6 +62,23 @@ pub struct LegacyMapItem {
     pub extra_fields: Vec<Value>,
     /// The complete original tuple is retained for lossless downstream migration.
     pub raw_tuple: Value,
+}
+
+impl LegacyMapItem {
+    /// Return the source's 1-based row-major 10x10 expansion cell for this coordinate.
+    ///
+    /// Coordinates outside the observed 0..100 source map range return None rather than
+    /// being clamped or assigned to an invented expansion.
+    pub fn expansion_tile_id(&self) -> Option<u16> {
+        if self.x < 0 || self.y < 0
+            || self.x >= LEGACY_EXPANSION_GRID_WIDTH * LEGACY_EXPANSION_CELL_SIZE
+            || self.y >= LEGACY_EXPANSION_GRID_WIDTH * LEGACY_EXPANSION_CELL_SIZE
+        {
+            return None;
+        }
+        Some(((self.y / LEGACY_EXPANSION_CELL_SIZE) * LEGACY_EXPANSION_GRID_WIDTH
+            + (self.x / LEGACY_EXPANSION_CELL_SIZE) + 1) as u16)
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -241,6 +261,32 @@ impl LegacySave {
     ///
     /// The complete source tuple, store list, attributes object and any future trailing fields
     /// remain available on each result so importers do not need to discard unknown legacy data.
+    /// Read the unique source expansion IDs for a map, preserving the distinction between
+    /// an empty list (scenario map) and a missing/malformed expansion field.
+    pub fn map_expansion_ids(&self, map_index: usize) -> Result<Vec<u16>, String> {
+        let map = self.document
+            .get("maps")
+            .and_then(Value::as_array)
+            .and_then(|maps| maps.get(map_index))
+            .ok_or_else(|| format!("Map {map_index} was not found"))?;
+        let values = map.get("expansions")
+            .and_then(Value::as_array)
+            .ok_or_else(|| format!("Map {map_index} expansions must be an array"))?;
+        let mut seen = std::collections::BTreeSet::new();
+        let mut result = Vec::with_capacity(values.len());
+        for value in values {
+            let id = value.as_u64()
+                .filter(|id| (1..=LEGACY_EXPANSION_TILE_COUNT as u64).contains(id))
+                .ok_or_else(|| format!("Map {map_index} contains an invalid expansion ID"))?;
+            if !seen.insert(id) {
+                return Err(format!("Map {map_index} contains duplicate expansion ID {id}"));
+            }
+            result.push(id as u16);
+        }
+        result.sort_unstable();
+        Ok(result)
+    }
+
     pub fn map_items(&self, map_index: usize) -> Result<Vec<LegacyMapItem>, String> {
         let map = self.document
             .get("maps")
@@ -660,6 +706,29 @@ mod legacy_map_item_tests {
         assert_eq!(items.iter().map(|item| item.x).max(), Some(99));
         assert_eq!(items.iter().map(|item| item.y).max(), Some(92));
         assert!(items.iter().all(|item| item.raw_tuple.as_array().unwrap().len() == 8));
+        let expansions = save.map_expansion_ids(0).unwrap();
+        assert_eq!(expansions, vec![35, 36, 45, 46]);
+        assert!(items.iter().filter(|item| item.owner == LEGACY_PLAYER_SELF as u8)
+            .all(|item| item.expansion_tile_id().is_some_and(|tile| expansions.contains(&tile))));
+    }
+
+    #[test]
+    fn expansion_id_reader_rejects_duplicates_and_out_of_range_values() {
+        let duplicate = r#"{
+            "playerInfo":{"pid":"legacy-test"},
+            "privateState":{},
+            "maps":[{"oil":0,"steel":0,"expansions":[35,35],"items":{}}]
+        }"#;
+        let save = LegacySave::from_json(duplicate).unwrap();
+        assert!(save.map_expansion_ids(0).unwrap_err().contains("duplicate expansion ID"));
+
+        let invalid = r#"{
+            "playerInfo":{"pid":"legacy-test"},
+            "privateState":{},
+            "maps":[{"oil":0,"steel":0,"expansions":[101],"items":{}}]
+        }"#;
+        let save = LegacySave::from_json(invalid).unwrap();
+        assert!(save.map_expansion_ids(0).unwrap_err().contains("invalid expansion ID"));
     }
 
     #[test]
