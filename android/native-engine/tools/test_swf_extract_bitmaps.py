@@ -126,9 +126,9 @@ class BitmapExtractionTests(unittest.TestCase):
             path = Path(tmp) / "manifest.json"
             path.write_text("old", encoding="utf-8")
 
-            _atomic_write_text(path, '{"complete":true}\\n')
+            _atomic_write_text(path, '{"complete":true}\n')
 
-            self.assertEqual(path.read_text(encoding="utf-8"), '{"complete":true}\\n')
+            self.assertEqual(path.read_text(encoding="utf-8"), '{"complete":true}\n')
 
     def test_atomic_text_write_preserves_previous_file_on_replace_failure(self):
         with tempfile.TemporaryDirectory() as tmp:
