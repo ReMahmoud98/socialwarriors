@@ -12,6 +12,10 @@ from pathlib import Path
 from typing import Any
 
 
+MAX_HEADER_PROBE_BYTES = 64
+MAX_DECLARED_SWF_BYTES = 256 * 1024 * 1024
+
+
 def swf_header(path: Path) -> dict[str, Any]:
     with path.open("rb") as stream:
         raw = stream.read(64 * 1024)
@@ -21,6 +25,9 @@ def swf_header(path: Path) -> dict[str, Any]:
     if signature not in {"FWS", "CWS", "ZWS"}:
         return {"valid_header": False}
     declared_length = struct.unpack("<I", raw[4:8])[0]
+    if declared_length < 8 or declared_length > MAX_DECLARED_SWF_BYTES:
+        return {"valid_header": True, "declared_uncompressed_bytes": declared_length,
+                "header_probe_rejected": "declared-size-limit"}
     details: dict[str, Any] = {
         "valid_header": True,
         "compression": {"FWS": "none", "CWS": "zlib", "ZWS": "lzma"}[signature],
@@ -28,10 +35,10 @@ def swf_header(path: Path) -> dict[str, Any]:
         "declared_uncompressed_bytes": declared_length,
     }
     if signature == "FWS":
-        body = raw[8:]
+        body = raw[8:8 + MAX_HEADER_PROBE_BYTES]
     elif signature == "CWS":
         try:
-            body = zlib.decompressobj().decompress(raw[8:])
+            body = zlib.decompressobj().decompress(raw[8:], MAX_HEADER_PROBE_BYTES)
         except zlib.error:
             return details
     else:
@@ -80,7 +87,7 @@ def classify(path: Path) -> str:
 def inventory(root: Path, include_hashes: bool) -> dict[str, Any]:
     records: list[dict[str, Any]] = []
     totals: dict[str, dict[str, int]] = {}
-    for path in sorted(p for p in root.rglob("*") if p.is_file()):
+    for path in sorted(p for p in root.rglob("*") if p.is_file() and not p.is_symlink()):
         relative = path.relative_to(root).as_posix()
         kind = classify(path)
         size = path.stat().st_size
