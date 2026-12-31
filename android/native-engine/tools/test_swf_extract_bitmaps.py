@@ -8,8 +8,8 @@ from unittest.mock import patch
 import zlib
 from pathlib import Path
 
-from swf_extract_bitmaps import (ExtractError, _publish_directory, _read_swf_file,
-                                 extract_bytes)
+from swf_extract_bitmaps import (ExtractError, _atomic_write_text, _publish_directory,
+                                 _read_swf_file, extract_bytes)
 
 
 def tag(code, payload=b""):
@@ -120,6 +120,41 @@ class BitmapExtractionTests(unittest.TestCase):
 
             self.assertEqual((destination / "old.txt").read_text(encoding="utf-8"), "old")
             self.assertFalse((destination / "new.txt").exists())
+
+    def test_atomic_text_write_replaces_file_after_complete_write(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "manifest.json"
+            path.write_text("old", encoding="utf-8")
+
+            _atomic_write_text(path, '{"complete":true}\\n')
+
+            self.assertEqual(path.read_text(encoding="utf-8"), '{"complete":true}\\n')
+
+    def test_atomic_text_write_preserves_previous_file_on_replace_failure(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "manifest.json"
+            path.write_text("previous", encoding="utf-8")
+            with patch("swf_extract_bitmaps.os.replace", side_effect=OSError("synthetic rename failure")):
+                with self.assertRaises(OSError):
+                    _atomic_write_text(path, "replacement")
+
+            self.assertEqual(path.read_text(encoding="utf-8"), "previous")
+            self.assertEqual(list(Path(tmp).glob(".manifest.json.staging-*")), [])
+
+    def test_atomic_text_write_rejects_symlink(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            target = root / "target.txt"
+            path = root / "manifest.json"
+            target.write_text("keep", encoding="utf-8")
+            try:
+                path.symlink_to(target)
+            except (OSError, NotImplementedError):
+                self.skipTest("file symlinks are unavailable")
+
+            with self.assertRaisesRegex(ExtractError, "symlink"):
+                _atomic_write_text(path, "replacement")
+            self.assertEqual(target.read_text(encoding="utf-8"), "keep")
 
     def test_extracts_bitmap_from_zws_lzma_movie(self):
         payload = struct.pack("<HBHH", 49, 5, 1, 1) + zlib.compress(bytes((0, 1, 2, 3)))
