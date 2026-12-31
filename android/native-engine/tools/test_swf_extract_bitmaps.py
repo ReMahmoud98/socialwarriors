@@ -136,6 +136,17 @@ class BitmapExtractionTests(unittest.TestCase):
             with self.assertRaises(ExtractError):
                 extract_bytes(bytes(raw), Path(tmp), "oversized-dict.swf")
 
+    def test_rejects_root_stream_without_end_tag(self):
+        payload = struct.pack("<H", 41) + tiny_jpeg()
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaisesRegex(ExtractError, "missing its End tag"):
+                extract_bytes(movie(tag(21, payload)), Path(tmp), "missing-end.swf")
+
+    def test_rejects_end_tag_with_payload(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaisesRegex(ExtractError, "must not contain a payload"):
+                extract_bytes(movie(tag(0, b"x")), Path(tmp), "bad-end.swf")
+
     def test_extracts_jpeg2_and_records_dimensions(self):
         payload = struct.pack("<H", 41) + tiny_jpeg()
         with tempfile.TemporaryDirectory() as tmp:
