@@ -7,7 +7,8 @@ import unittest
 import zlib
 from pathlib import Path
 
-from swf_extract_bitmaps import ExtractError, _read_swf_file, extract_bytes
+from swf_extract_bitmaps import (ExtractError, _publish_directory, _read_swf_file,
+                                 extract_bytes)
 
 
 def tag(code, payload=b""):
@@ -62,6 +63,39 @@ class BitmapExtractionTests(unittest.TestCase):
             with self.assertRaisesRegex(ExtractError, "output size limit"):
                 extract_bytes(raw, Path(tmp), "limited.swf", max_output_bytes=1)
             self.assertFalse((Path(tmp) / "character_00041.jpg").exists())
+
+    def test_atomic_output_replacement_publishes_complete_directory(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            destination = root / "out"
+            staging = root / "staging"
+            destination.mkdir()
+            staging.mkdir()
+            (destination / "old.txt").write_text("old", encoding="utf-8")
+            (staging / "new.txt").write_text("new", encoding="utf-8")
+
+            _publish_directory(staging, destination)
+
+            self.assertFalse((destination / "old.txt").exists())
+            self.assertEqual((destination / "new.txt").read_text(encoding="utf-8"), "new")
+            self.assertFalse(staging.exists())
+
+    def test_atomic_output_rejects_symlink_destination(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            target = root / "target"
+            staging = root / "staging"
+            destination = root / "out"
+            target.mkdir()
+            staging.mkdir()
+            (target / "keep.txt").write_text("keep", encoding="utf-8")
+            try:
+                destination.symlink_to(target, target_is_directory=True)
+            except (OSError, NotImplementedError):
+                self.skipTest("directory symlinks are unavailable")
+            with self.assertRaisesRegex(ExtractError, "symlink"):
+                _publish_directory(staging, destination)
+            self.assertEqual((target / "keep.txt").read_text(encoding="utf-8"), "keep")
 
     def test_extracts_bitmap_from_zws_lzma_movie(self):
         payload = struct.pack("<HBHH", 49, 5, 1, 1) + zlib.compress(bytes((0, 1, 2, 3)))
