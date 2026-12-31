@@ -101,6 +101,7 @@ impl SpriteSize {
 #[derive(Clone, Debug, PartialEq)]
 pub struct DrawCommand {
     pub instance_id: u64,
+    pub owner: u8,
     pub sprite_key: String,
     pub animation: String,
     pub screen_x: f32,
@@ -149,6 +150,7 @@ pub fn build_draw_list(
         let anchor = camera.project(item.world_x, item.world_y)?;
         commands.push(DrawCommand {
             instance_id: item.instance_id,
+            owner: item.owner,
             sprite_key: item.sprite_key.clone(),
             animation: item.animation.clone(),
             screen_x: anchor.x - size.width * camera.zoom * 0.5,
@@ -179,7 +181,7 @@ mod tests {
 
     fn item(id: u64, key: &str, x: f32, y: f32) -> RenderItem {
         RenderItem {
-            instance_id: id, sprite_key: key.to_owned(),
+            instance_id: id, owner: crate::PLAYER_SELF, sprite_key: key.to_owned(),
             world_x: x, world_y: y, footprint_width: 1, footprint_height: 1,
             layer: 0, animation: "idle".to_owned(),
         }
@@ -218,6 +220,31 @@ mod tests {
         assert_eq!(list.iter().map(|draw| draw.instance_id).collect::<Vec<_>>(), vec![1, 2]);
         assert_eq!(list[0].width, 80.0);
         assert_eq!(list[0].height, 100.0);
+    }
+
+    #[test]
+    fn draw_commands_preserve_original_player_ownership() {
+        let mut sizes = BTreeMap::new();
+        sizes.insert("house".to_owned(), SpriteSize {
+            width: 32.0, height: 32.0, anchor_y: 24.0,
+        });
+        let scene = vec![
+            RenderItem {
+                instance_id: 9, owner: crate::PLAYER_NEUTRAL,
+                sprite_key: "house".to_owned(), world_x: 0.0, world_y: 0.0,
+                footprint_width: 1, footprint_height: 1, layer: 0,
+                animation: "idle".to_owned(),
+            },
+            RenderItem {
+                instance_id: 10, owner: crate::PLAYER_ENEMY,
+                sprite_key: "house".to_owned(), world_x: 1.0, world_y: 0.0,
+                footprint_width: 1, footprint_height: 1, layer: 0,
+                animation: "idle".to_owned(),
+            },
+        ];
+        let list = build_draw_list(&scene, camera(), &sizes, 0.0).unwrap();
+        assert_eq!(list.iter().map(|item| item.owner).collect::<Vec<_>>(),
+                   vec![crate::PLAYER_NEUTRAL, crate::PLAYER_ENEMY]);
     }
 
     #[test]
