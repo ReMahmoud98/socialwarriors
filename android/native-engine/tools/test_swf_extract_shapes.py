@@ -3,6 +3,7 @@ import hashlib
 import struct
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 from swf_extract_shapes import (BitReader, ShapeError, extract_shapes, parse_shape,
@@ -138,6 +139,13 @@ class ShapeExtractionTests(unittest.TestCase):
         self.assertEqual(commands[1][0], "Q")
         self.assertEqual(commands[1][1:3], [50, 50])
         self.assertEqual(commands[1][3:5], [100, 0])
+
+    def test_rejects_shape_when_aggregate_edge_budget_is_exceeded(self):
+        with patch("swf_extract_shapes.MAX_TOTAL_EDGES", 2):
+            result = extract_shapes(movie(tag(2, triangle_shape()) + tag(0)), "large-shape.swf")
+        self.assertEqual(result["shape_count"], 0)
+        self.assertEqual(result["unsupported_count"], 1)
+        self.assertIn("edge count exceeds", result["unsupported"][0]["reason"])
 
     def test_rejects_undefined_fill_style_reference(self):
         with self.assertRaisesRegex(ShapeError, "undefined fill style"):
