@@ -554,3 +554,7 @@ The legacy adapter now reads the seven preserved balance values together as a ty
 ### SWF batch source/output directory isolation
 
 The batch extractor now canonicalizes source/output paths and rejects any overlap: output cannot be the source directory, a descendant of it, or an ancestor containing it. This prevents prior extraction namespaces/catalogues from replacing or mixing with preserved source assets. A regression test covers all three overlapping path forms and verifies the original SWF remains unchanged. Tests and builds were not run for this update.
+
+### Atomic source inventory manifest publication
+
+The asset inventory CLI now refuses to write its report into the source tree, preventing the generated manifest from becoming an input asset on later runs or overwriting an existing source file. Reports are written with the shared synced atomic text writer, so a failed write does not truncate a previous inventory. Regression coverage checks source-root and child-path rejection. Tests and builds were not run for this update.
