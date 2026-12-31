@@ -34,6 +34,36 @@ class ExtractError(ValueError):
     pass
 
 
+def _atomic_write_text(path: Path, content: str) -> None:
+    """Replace a UTF-8 text file only after a complete, synced sibling write."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if path.is_symlink():
+        raise ExtractError("output text path must not be a symlink")
+    if path.exists() and not path.is_file():
+        raise ExtractError("output text path must be a regular file")
+    fd, temporary = tempfile.mkstemp(prefix=f".{path.name}.staging-", dir=path.parent)
+    temp_path = Path(temporary)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as stream:
+            stream.write(content)
+            stream.flush()
+            os.fsync(stream.fileno())
+        if path.is_symlink():
+            raise ExtractError("output text path became a symlink during write")
+        os.replace(temp_path, path)
+        try:
+            directory = os.open(path.parent, os.O_RDONLY)
+            try:
+                os.fsync(directory)
+            finally:
+                os.close(directory)
+        except OSError:
+            pass
+    finally:
+        if temp_path.exists():
+            temp_path.unlink()
+
+
 class _OutputBudget:
     def __init__(self, limit: int):
         if limit < 0:
