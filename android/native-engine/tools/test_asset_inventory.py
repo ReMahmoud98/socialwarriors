@@ -11,6 +11,7 @@ from asset_inventory import (
     MAX_DECLARED_SWF_BYTES,
     MAX_HEADER_PROBE_BYTES,
     inventory,
+    validate_output_path,
     swf_header,
 )
 
@@ -104,6 +105,15 @@ class AssetInventoryTests(unittest.TestCase):
                 result = swf_header(path)
         decoder.assert_not_called()
         self.assertEqual(result["header_probe_rejected"], "declared-size-limit")
+
+    def test_rejects_inventory_output_inside_source_directory(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary) / "assets"
+            root.mkdir()
+            with self.assertRaisesRegex(ValueError, "outside the source directory"):
+                validate_output_path(root, root / "inventory.json")
+            with self.assertRaisesRegex(ValueError, "outside the source directory"):
+                validate_output_path(root, root)
 
     def test_inventory_ignores_symlinked_files(self):
         with tempfile.TemporaryDirectory() as temporary:
