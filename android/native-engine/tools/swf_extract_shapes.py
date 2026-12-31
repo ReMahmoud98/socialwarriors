@@ -15,7 +15,7 @@ from collections import defaultdict, deque
 from pathlib import Path
 from typing import Any
 
-from swf_extract_bitmaps import MAX_DEPTH, MAX_TAGS, _rect_bytes, _swf_body, _tags
+from swf_extract_bitmaps import MAX_DEPTH, MAX_TAGS, _read_swf_file, _rect_bytes, _swf_body, _tags
 
 MAX_SHAPES = 100_000
 MAX_EDGES_PER_SHAPE = 250_000
@@ -500,7 +500,7 @@ def main() -> int:
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     try:
-        result = extract_shapes(args.swf.read_bytes(), args.swf.name)
+        result = extract_shapes(_read_swf_file(args.swf), args.swf.name)
     except (OSError, ShapeError, ValueError) as exc:
         parser.error(str(exc))
     args.output.parent.mkdir(parents=True, exist_ok=True)
