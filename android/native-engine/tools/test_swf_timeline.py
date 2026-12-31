@@ -24,6 +24,24 @@ class TimelineExtractionTests(unittest.TestCase):
             with self.assertRaisesRegex(TimelineError, "output size limit"):
                 extract_timeline(movie(tag(1) + tag(0)), "large-manifest.swf")
 
+    def test_rejects_timeline_frame_count_before_manifest_growth(self):
+        with patch("swf_timeline.MAX_TIMELINE_FRAMES", 1):
+            with self.assertRaisesRegex(TimelineError, "frame count exceeds"):
+                extract_timeline(movie(tag(1) + tag(1) + tag(0)))
+
+    def test_rejects_timeline_event_count_before_manifest_growth(self):
+        placement = bytes([0x02]) + struct.pack("<HH", 1, 77)
+        root = tag(26, placement) + tag(26, placement) + tag(1) + tag(0)
+        with patch("swf_timeline.MAX_TIMELINE_EVENTS", 1):
+            with self.assertRaisesRegex(TimelineError, "event count exceeds"):
+                extract_timeline(movie(root))
+
+    def test_rejects_nested_sprite_count_before_manifest_growth(self):
+        sprite = struct.pack("<HH", 99, 1) + tag(1) + tag(0)
+        with patch("swf_timeline.MAX_TIMELINE_SPRITES", 0):
+            with self.assertRaisesRegex(TimelineError, "sprite count exceeds"):
+                extract_timeline(movie(tag(39, sprite) + tag(1) + tag(0)))
+
     def test_extracts_root_and_nested_sprite_placements(self):
         nested = (
             tag(26, bytes([0x02]) + struct.pack("<HH", 4, 123))
