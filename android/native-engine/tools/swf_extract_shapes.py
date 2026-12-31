@@ -18,8 +18,8 @@ from typing import Any
 from swf_extract_bitmaps import MAX_DEPTH, MAX_TAGS, _read_swf_file, _rect_bytes, _swf_body, _tags
 
 MAX_SHAPES = 100_000
-MAX_EDGES_PER_SHAPE = 250_000
-MAX_TOTAL_EDGES = 2_000_000
+MAX_EDGES_PER_SHAPE = 100_000
+MAX_TOTAL_EDGES = 200_000
 MAX_OUTPUT_BYTES = 96 * 1024 * 1024
 SHAPE_TAGS = {2: 1, 22: 2, 32: 3, 83: 4}
 MORPH_SHAPE_TAGS = {46, 84}
@@ -298,7 +298,8 @@ def stitch_edges(edges: list[dict[str, Any]]) -> list[list[list[Any]]]:
     return contours
 
 
-def parse_shape(payload: bytes, tag_code: int) -> dict[str, Any]:
+def parse_shape(payload: bytes, tag_code: int,
+                max_edges: int = MAX_EDGES_PER_SHAPE) -> dict[str, Any]:
     version = SHAPE_TAGS[tag_code]
     if len(payload) < 4:
         raise ShapeError("truncated DefineShape payload")
@@ -361,7 +362,7 @@ def parse_shape(payload: bytes, tag_code: int) -> dict[str, Any]:
                 })
             current = end
             edge_count += 1
-            if edge_count > MAX_EDGES_PER_SHAPE:
+            if edge_count > min(MAX_EDGES_PER_SHAPE, max_edges):
                 raise ShapeError("shape edge count exceeds safety limit")
             continue
 
@@ -463,7 +464,8 @@ def extract_shapes(raw: bytes, source_name: str = "input.swf") -> dict[str, Any]
             })
             continue
         try:
-            shape = parse_shape(payload, code)
+            remaining_edges = MAX_TOTAL_EDGES - total_edges
+            shape = parse_shape(payload, code, remaining_edges)
             total_edges += shape["edge_count"]
             if total_edges > MAX_TOTAL_EDGES:
                 raise ShapeError("SWF total shape edge count exceeds safety limit")
