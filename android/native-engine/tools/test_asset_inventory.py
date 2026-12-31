@@ -1,5 +1,4 @@
 """Tests for bounded, non-following SWF asset inventory probes."""
-import json
 import struct
 import tempfile
 import unittest
@@ -22,12 +21,17 @@ def cws(body: bytes) -> bytes:
 
 class AssetInventoryTests(unittest.TestCase):
     def test_cws_header_probe_caps_inflated_bytes(self):
-        body = b"\\x00" + struct.pack("<HH", 24 * 256, 17)
-        fake_decoder = type(
-            "Decoder",
-            (),
-            {"decompress": lambda self, data, max_length: body},
-        )()
+        body = b"\x00" + struct.pack("<HH", 24 * 256, 17)
+        class FakeDecoder:
+            def __init__(self, result):
+                self.result = result
+                self.max_length = None
+
+            def decompress(self, data, max_length):
+                self.max_length = max_length
+                return self.result
+
+        fake_decoder = FakeDecoder(body)
         raw = b"CWS" + bytes([10]) + struct.pack("<I", 8 + 2_000_000) + b"compressed"
         with tempfile.TemporaryDirectory() as temporary:
             path = Path(temporary) / "large-header.swf"
@@ -36,10 +40,10 @@ class AssetInventoryTests(unittest.TestCase):
                 result = swf_header(path)
         self.assertEqual(result["frame_rate"], 24.0)
         self.assertEqual(result["frame_count"], 17)
-        self.assertEqual(fake_decoder.decompress.__self__, fake_decoder)
+        self.assertEqual(fake_decoder.max_length, MAX_HEADER_PROBE_BYTES)
 
     def test_cws_real_stream_returns_frame_metadata_with_large_tail(self):
-        body = b"\\x00" + struct.pack("<HH", 24 * 256, 9) + (b"x" * 2_000_000)
+        body = b"\x00" + struct.pack("<HH", 24 * 256, 9) + (b"x" * 2_000_000)
         with tempfile.TemporaryDirectory() as temporary:
             path = Path(temporary) / "large-tail.swf"
             path.write_bytes(cws(body))
@@ -75,7 +79,7 @@ class AssetInventoryTests(unittest.TestCase):
             self.assertEqual(result["assets"][0]["path"], "real.bin")
 
     def test_fws_metadata_is_read_without_decoding_payload(self):
-        body = b"\\x00" + struct.pack("<HH", 24 * 256, 2) + b"tail"
+        body = b"\x00" + struct.pack("<HH", 24 * 256, 2) + b"tail"
         raw = b"FWS" + bytes([10]) + struct.pack("<I", len(body) + 8) + body
         with tempfile.TemporaryDirectory() as temporary:
             path = Path(temporary) / "plain.swf"
