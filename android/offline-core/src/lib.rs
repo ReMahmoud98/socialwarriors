@@ -89,6 +89,18 @@ pub struct LegacyMapSnapshot {
     pub items: Vec<LegacyMapItem>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LegacyResourceSnapshot {
+    pub map_index: usize,
+    pub xp: i64,
+    pub gold: i64,
+    pub wood: i64,
+    pub oil: i64,
+    pub steel: i64,
+    pub cash: i64,
+    pub mana: i64,
+}
+
 #[derive(Clone, Debug)]
 pub struct LegacyProfileSnapshot {
     /// Unknown root-level fields retained without interpretation.
@@ -272,6 +284,21 @@ impl LegacySave {
             .get("maps")
             .and_then(Value::as_array)
             .map_or(0, Vec::len)
+    }
+
+    /// Read all seven preserved balance fields without mixing map, player and private-state
+    /// storage locations (cash and mana are intentionally not conflated).
+    pub fn resource_snapshot(&self, map_index: usize) -> Result<LegacyResourceSnapshot, String> {
+        Ok(LegacyResourceSnapshot {
+            map_index,
+            xp: self.resource(map_index, "xp")?,
+            gold: self.resource(map_index, "gold")?,
+            wood: self.resource(map_index, "wood")?,
+            oil: self.resource(map_index, "oil")?,
+            steel: self.resource(map_index, "steel")?,
+            cash: self.resource(map_index, "cash")?,
+            mana: self.resource(map_index, "mana")?,
+        })
     }
 
     /// Return every preserved profile section together, without interpreting player/private
@@ -779,6 +806,22 @@ mod legacy_map_item_tests {
         assert_eq!(expansions, vec![35, 36, 45, 46]);
         assert!(items.iter().filter(|item| item.owner == LEGACY_PLAYER_SELF as u8)
             .all(|item| item.expansion_tile_id().is_some_and(|tile| expansions.contains(&tile))));
+    }
+
+    #[test]
+    fn resource_snapshot_keeps_map_player_and_private_balances_separate() {
+        let source = r#"{
+            "playerInfo":{"pid":"legacy-test","cash":321},
+            "privateState":{"mana":17},
+            "maps":[{"oil":4,"steel":5,"gold":6,"wood":7,"xp":8,
+                "expansions":[],"items":{}}]
+        }"#;
+        let save = LegacySave::from_json(source).unwrap();
+        let resources = save.resource_snapshot(0).unwrap();
+        assert_eq!(resources, LegacyResourceSnapshot {
+            map_index: 0, xp: 8, gold: 6, wood: 7, oil: 4,
+            steel: 5, cash: 321, mana: 17,
+        });
     }
 
     #[test]
