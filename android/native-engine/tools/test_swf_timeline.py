@@ -42,6 +42,12 @@ class TimelineExtractionTests(unittest.TestCase):
             with self.assertRaisesRegex(TimelineError, "sprite count exceeds"):
                 extract_timeline(movie(tag(39, sprite) + tag(1) + tag(0)))
 
+    def test_rejects_duplicate_sprite_character_ids(self):
+        sprite_a = struct.pack("<HH", 99, 1) + tag(1) + tag(0)
+        sprite_b = struct.pack("<HH", 99, 1) + tag(1) + tag(0)
+        with self.assertRaisesRegex(TimelineError, "duplicate SWF sprite character ID"):
+            extract_timeline(movie(tag(39, sprite_a) + tag(39, sprite_b) + tag(1) + tag(0)))
+
     def test_rejects_root_timeline_without_end_tag(self):
         with self.assertRaisesRegex(TimelineError, "missing its End tag"):
             extract_timeline(movie(tag(1)), "missing-end.swf")
