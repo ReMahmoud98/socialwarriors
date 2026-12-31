@@ -502,3 +502,7 @@ The bounded asset inventory now computes the SWF frame-header offset using the f
 ### Bounded ZWS metadata probing
 
 The source asset inventory now reads ZWS LZMA properties and inflates only the first 64 decoded SWF bytes needed to locate frame metadata. It validates the compressed-length field against the actual file size, rejects invalid LZMA properties, and limits the dictionary to 256 MiB before constructing the decoder. Regression tests cover successful ZWS frame metadata extraction, oversized dictionary rejection before decoder creation, and compressed-length mismatch. Tests and builds were not run for this update.
+
+### Ownership-aware scene and autonomous targeting regression coverage
+
+Native regression cases now assert that an owner-2 autonomous unit does not select enemy- or neutral-owned buildings when choosing a target, while the scene packet preserves the original owner values for every rendered structure. Session snapshot coverage also verifies enemy/neutral objects remain visible in the scene while being excluded from player-only silo, collection, and training affordances. Tests and builds were not run for this update.
