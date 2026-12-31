@@ -578,3 +578,15 @@ The offline compatibility adapter now stages all map XP/gold/wood/oil/steel, pla
 ### Stale autonomous enemy target repair
 
 Enemy units now validate an existing target against the same ownership rule used for new autonomous target selection. A saved/previous order pointing at an enemy-owned, neutral-owned, or removed building is cleared before the deterministic nearest player-owned target is selected. Owner checks now use the preserved player constants rather than numeric literals. A regression case begins with an enemy unit targeting an enemy-owned building and confirms it reacquires the player-owned building. Tests and builds were not run for this update.
+
+### 31 December 2026 — source-only maintenance
+
+The following maintenance changes were committed directly to `main` after the latest source review:
+
+- Removed a duplicate `Serialize` derive on the native goal-catalogue snapshot type.
+- Replaced hard-coded Android worker shift labels with values read from the native catalogue's `production_options` snapshot.
+- Reused native Android board geometry and direct GLES position/color buffers across frames; the projected 20×20 board mesh is now rebuilt only after a camera or viewport change.
+- Reused construction-progress geometry and solid-render buffers to reduce recurring per-frame allocations.
+- Refreshed the native-engine and Android-host README status/counts to match the 265 selected runtime sprite sources, 264 source-matched thumbnails, 42 UI/campaign images, 24 combat-FX sources, and 21 audio files.
+
+These are source-level changes only. No Rust compilation, Kotlin/NDK/Gradle build, test suite, emulator run, device validation, or APK packaging was performed. Their runtime behavior and performance impact therefore remain unverified.
