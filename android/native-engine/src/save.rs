@@ -3,6 +3,8 @@
 use crate::{World, ENGINE_PROTOCOL_VERSION};
 use serde::{Deserialize, Serialize};
 
+pub const MAX_SAVE_BYTES: usize = 16 * 1024 * 1024;
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 struct SaveEnvelope {
     schema_version: u32,
@@ -10,15 +12,29 @@ struct SaveEnvelope {
 }
 
 pub fn encode(world: &World) -> Result<String, SaveError> {
+    encode_with_limit(world, MAX_SAVE_BYTES)
+}
+
+fn encode_with_limit(world: &World, limit: usize) -> Result<String, SaveError> {
     validate_world(world)?;
-    serde_json::to_string_pretty(&SaveEnvelope {
+    let encoded = serde_json::to_string_pretty(&SaveEnvelope {
         schema_version: ENGINE_PROTOCOL_VERSION,
         world: world.clone(),
-    })
-    .map_err(|error| SaveError::InvalidJson(error.to_string()))
+    }).map_err(|error| SaveError::InvalidJson(error.to_string()))?;
+    if encoded.len() > limit {
+        return Err(SaveError::PayloadTooLarge { actual: encoded.len(), limit });
+    }
+    Ok(encoded)
 }
 
 pub fn decode(input: &str) -> Result<World, SaveError> {
+    decode_with_limit(input, MAX_SAVE_BYTES)
+}
+
+fn decode_with_limit(input: &str, limit: usize) -> Result<World, SaveError> {
+    if input.len() > limit {
+        return Err(SaveError::PayloadTooLarge { actual: input.len(), limit });
+    }
     let header: serde_json::Value = serde_json::from_str(input)
         .map_err(|error| SaveError::InvalidJson(error.to_string()))?;
     let version = header.get("schema_version").and_then(serde_json::Value::as_u64)
@@ -148,6 +164,7 @@ fn validate_world(world: &World) -> Result<(), SaveError> {
 pub enum SaveError {
     InvalidJson(String),
     UnsupportedVersion(u32),
+    PayloadTooLarge { actual: usize, limit: usize },
     InvalidWorld(String),
 }
 
@@ -162,6 +179,25 @@ impl std::error::Error for SaveError {}
 mod tests {
     use super::*;
     use crate::{BuildingDefinition, GridPoint, ResourceBundle};
+
+
+    #[test]
+    fn encode_rejects_payload_above_android_save_limit() {
+        let world = World::new(8, 8, ResourceBundle::default()).unwrap();
+        assert!(matches!(
+            encode_with_limit(&world, 1),
+            Err(SaveError::PayloadTooLarge { actual, limit: 1 }) if actual > 1
+        ));
+    }
+
+    #[test]
+    fn decode_rejects_oversized_payload_before_json_parsing() {
+        let oversized = "not-json".repeat(8);
+        assert_eq!(
+            decode_with_limit(&oversized, 4),
+            Err(SaveError::PayloadTooLarge { actual: oversized.len(), limit: 4 })
+        );
+    }
 
     #[test]
     fn world_round_trips_through_versioned_save() {
