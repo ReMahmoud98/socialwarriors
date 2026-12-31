@@ -429,7 +429,7 @@ internal class NativeGameSession private constructor(initialHandle: Long) : Auto
 
         fun load(saveJson: ByteArray): NativeGameSession {
             require(saveJson.isNotEmpty() && saveJson.size <= 16 * 1024 * 1024) {
-                "Save data is empty or exceeds the supported size"
+                "Save data is empty or exceeds the 16 MiB persistence limit"
             }
             val handle = NativeBridge.loadSession(saveJson)
             check(handle != 0L) { "Native save could not be restored" }
