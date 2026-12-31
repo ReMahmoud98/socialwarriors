@@ -55,6 +55,14 @@ class BitmapExtractionTests(unittest.TestCase):
             source.write_bytes(b"12345")
             self.assertEqual(_read_swf_file(source, limit=5), b"12345")
 
+    def test_bitmap_output_budget_rejects_write_before_creating_file(self):
+        payload = struct.pack("<H", 41) + tiny_jpeg()
+        raw = movie(tag(21, payload) + tag(0))
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaisesRegex(ExtractError, "output size limit"):
+                extract_bytes(raw, Path(tmp), "limited.swf", max_output_bytes=1)
+            self.assertFalse((Path(tmp) / "character_00041.jpg").exists())
+
     def test_extracts_bitmap_from_zws_lzma_movie(self):
         payload = struct.pack("<HBHH", 49, 5, 1, 1) + zlib.compress(bytes((0, 1, 2, 3)))
         with tempfile.TemporaryDirectory() as tmp:
