@@ -145,6 +145,7 @@ internal class SocialWarsRenderer(
     private lateinit var worldColorBuffer: FloatBuffer
     private lateinit var solidPositionBuffer: FloatBuffer
     private lateinit var solidColorBuffer: FloatBuffer
+    private var gridGeometryDirty = true
 
     override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
         GLES20.glClearColor(0.035f, 0.075f, 0.11f, 1f)
@@ -152,6 +153,7 @@ internal class SocialWarsRenderer(
         worldColorBuffer = emptyFloatBuffer(30_000)
         solidPositionBuffer = emptyFloatBuffer(4_096)
         solidColorBuffer = emptyFloatBuffer(8_192)
+        gridGeometryDirty = true
         program = GLES20.glCreateProgram().also {
             val vertex = compile(GLES20.GL_VERTEX_SHADER, vertexShader)
             val fragment = compile(GLES20.GL_FRAGMENT_SHADER, fragmentShader)
@@ -193,54 +195,58 @@ internal class SocialWarsRenderer(
     override fun onSurfaceChanged(gl: GL10?, w: Int, h: Int) {
         width = max(1, w)
         height = max(1, h)
+        gridGeometryDirty = true
         GLES20.glViewport(0, 0, width, height)
     }
 
     override fun onDrawFrame(gl: GL10?) {
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
         if (program == 0) return
-        // Reuse geometry and direct buffers instead of allocating them every frame.
-        val vertices = worldGeometry
-        vertices.clear()
-        val projected = NativeBridge.projectGrid(
-            centerX, centerY, zoom, width, height, tileWidth, tileHeight,
-            gridWorldX, gridWorldY
-        ) ?: return
-        for (index in gridScreenPoints.indices) {
-            val source = index * 2
-            val point = gridScreenPoints[index]
-            point[0] = projected[source] / width * 2f - 1f
-            point[1] = 1f - projected[source + 1] / height * 2f
-        }
-        fun gridPoint(x: Int, y: Int): FloatArray = gridScreenPoints[x * 21 + y]
+        // The static board geometry changes only when the camera or viewport changes.
+        if (gridGeometryDirty) {
+            val vertices = worldGeometry
+            vertices.clear()
+            val projected = NativeBridge.projectGrid(
+                centerX, centerY, zoom, width, height, tileWidth, tileHeight,
+                gridWorldX, gridWorldY
+            ) ?: return
+            for (index in gridScreenPoints.indices) {
+                val source = index * 2
+                val point = gridScreenPoints[index]
+                point[0] = projected[source] / width * 2f - 1f
+                point[1] = 1f - projected[source + 1] / height * 2f
+            }
+            fun gridPoint(x: Int, y: Int): FloatArray = gridScreenPoints[x * 21 + y]
 
-        val lightTile = lightTileColor
-        val darkTile = darkTileColor
-        val edge = gridEdgeColor
-        for (y in 0 until 20) for (x in 0 until 20) {
-            val p0 = gridPoint(x, y)
-            val p1 = gridPoint(x + 1, y)
-            val p2 = gridPoint(x + 1, y + 1)
-            val p3 = gridPoint(x, y + 1)
-            quad(vertices, p0, p1, p2, p3, if ((x + y) % 2 == 0) lightTile else darkTile)
-        }
-        // Draw each shared grid edge once instead of drawing all four edges for every tile.
-        for (y in 0..20) for (x in 0 until 20) {
-            line(vertices, gridPoint(x, y), gridPoint(x + 1, y), edge)
-        }
-        for (x in 0..20) for (y in 0 until 20) {
-            line(vertices, gridPoint(x, y), gridPoint(x, y + 1), edge)
-        }
+            for (y in 0 until 20) for (x in 0 until 20) {
+                val p0 = gridPoint(x, y)
+                val p1 = gridPoint(x + 1, y)
+                val p2 = gridPoint(x + 1, y + 1)
+                val p3 = gridPoint(x, y + 1)
+                quad(
+                    vertices, p0, p1, p2, p3,
+                    if ((x + y) % 2 == 0) lightTileColor else darkTileColor
+                )
+            }
+            // Draw each shared grid edge once instead of drawing all four edges for every tile.
+            for (y in 0..20) for (x in 0 until 20) {
+                line(vertices, gridPoint(x, y), gridPoint(x + 1, y), gridEdgeColor)
+            }
+            for (x in 0..20) for (y in 0 until 20) {
+                line(vertices, gridPoint(x, y), gridPoint(x, y + 1), gridEdgeColor)
+            }
 
-        // Prefer actual SWF-extracted bitmap sprites when the asset package is present.
-        if (runtimeSpriteAssets.isEmpty() && (atlasTextures.isEmpty() || atlasRegions.isEmpty())) {
-            marker(vertices, 3f, 3f, 0.48f, 0.67f, 0.72f)
-            marker(vertices, 8f, 5f, 0.78f, 0.48f, 0.24f)
-        }
+            // Prefer actual SWF-extracted bitmap sprites when the asset package is present.
+            if (runtimeSpriteAssets.isEmpty() && (atlasTextures.isEmpty() || atlasRegions.isEmpty())) {
+                marker(vertices, 3f, 3f, 0.48f, 0.67f, 0.72f)
+                marker(vertices, 8f, 5f, 0.78f, 0.48f, 0.24f)
+            }
 
-        val vertexCount = vertices.size / 6
-        ensureWorldBuffers(vertexCount)
-        vertices.writeSeparate(worldPositionBuffer, worldColorBuffer)
+            ensureWorldBuffers(vertices.size / 6)
+            vertices.writeSeparate(worldPositionBuffer, worldColorBuffer)
+            gridGeometryDirty = false
+        }
+        val vertexCount = worldGeometry.size / 6
         GLES20.glUseProgram(program)
         GLES20.glEnableVertexAttribArray(positionHandle)
         GLES20.glEnableVertexAttribArray(colorHandle)
@@ -1553,8 +1559,10 @@ internal class SocialWarsRenderer(
     }
 
     fun panBy(dx: Float, dy: Float) {
+        if (!dx.isFinite() || !dy.isFinite() || (dx == 0f && dy == 0f)) return
         centerX -= (dx / tileWidth + dy / tileHeight) / (2f * zoom)
         centerY -= (dy / tileHeight - dx / tileWidth) / (2f * zoom)
+        gridGeometryDirty = true
     }
 
     fun zoomBy(factor: Float) {
@@ -1579,6 +1587,7 @@ internal class SocialWarsRenderer(
         val newIsoY = (screenY - height * 0.5f) / (tileHeight * zoom * 0.5f)
         centerX = anchorWorldX - (newIsoX + newIsoY) * 0.5f
         centerY = anchorWorldY - (newIsoY - newIsoX) * 0.5f
+        gridGeometryDirty = true
     }
 
     private fun project(x: Float, y: Float): FloatArray? {
