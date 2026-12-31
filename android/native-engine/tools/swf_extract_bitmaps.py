@@ -152,6 +152,7 @@ def _tags(body: bytes, start: int):
         nonlocal count
         if depth > MAX_DEPTH:
             raise ExtractError("nested sprite depth limit exceeded")
+        terminated = False
         while offset < end:
             if end - offset < 2:
                 raise ExtractError("truncated tag header")
@@ -169,6 +170,8 @@ def _tags(body: bytes, start: int):
             if count > MAX_TAGS:
                 raise ExtractError("SWF tag count limit exceeded")
             payload = body[offset:offset + length]
+            if code == 0 and length != 0:
+                raise ExtractError("SWF End tag must not contain a payload")
             yield code, payload, depth
             if code == 39:
                 if length < 4:
@@ -176,7 +179,10 @@ def _tags(body: bytes, start: int):
                 yield from walk(offset + 4, offset + length, depth + 1)
             offset += length
             if code == 0:
-                return
+                terminated = True
+                break
+        if not terminated:
+            raise ExtractError("SWF tag stream is missing its End tag")
     yield from walk(start, len(body), 0)
 
 
