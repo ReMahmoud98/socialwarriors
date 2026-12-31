@@ -534,3 +534,7 @@ The standalone shape and timeline command-line tools now share a synced, sibling
 ### Unit owner ID validation
 
 Unit creation and native save restoration now reject owner IDs outside the same preserved 0–3 player range used by buildings. This protects the existing unit-owner field from malformed state and keeps enemy/neutral ownership available for scenario maps. Regression coverage checks the live spawn path and corrupt-save rejection. Tests and builds were not run for this update.
+
+### Lossless typed legacy map snapshots
+
+The offline save adapter now exposes a combined map snapshot containing (1) the full original map-level JSON fields except the separately parsed `items` object, (2) validated unique expansion IDs, and (3) numerically sorted typed map items with the complete raw tuple retained. This keeps map resources, world IDs, level/XP, stores, mission state, future map keys and other unknown map metadata available to later conversion code without inventing field semantics. A synthetic regression case verifies unknown map metadata survives the typed extraction and that the item dictionary is separated into typed records. This still does not convert a legacy map into the runtime world; coordinate size, expansion unlocks, occupancy, terrain, stored-item interpretation and catalogue-ID mapping remain separate source-parity tasks. Tests and builds were not run for this update.
