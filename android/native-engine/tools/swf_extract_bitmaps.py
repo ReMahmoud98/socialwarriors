@@ -209,6 +209,8 @@ def _tags(body: bytes, start: int):
                 yield from walk(offset + 4, offset + length, depth + 1)
             offset += length
             if code == 0:
+                if offset != end:
+                    raise ExtractError("SWF tag stream contains bytes after its End tag")
                 terminated = True
                 break
         if not terminated:
