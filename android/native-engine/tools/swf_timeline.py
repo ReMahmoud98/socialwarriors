@@ -9,7 +9,8 @@ import struct
 from pathlib import Path
 from typing import Any
 
-from swf_extract_bitmaps import MAX_DEPTH, MAX_TAGS, _read_swf_file, _rect_bytes, _swf_body
+from swf_extract_bitmaps import (MAX_DEPTH, MAX_TAGS, MAX_TAG_BYTES, _read_swf_file,
+                                 _rect_bytes, _swf_body)
 
 MAX_OUTPUT_BYTES = 96 * 1024 * 1024
 MAX_TIMELINE_EVENTS = 250_000
@@ -105,6 +106,8 @@ def _tag_header(data: bytes, offset: int, end: int) -> tuple[int, int, int]:
             raise TimelineError("truncated SWF long tag header")
         length = struct.unpack_from("<I", data, offset)[0]
         offset += 4
+    if length > MAX_TAG_BYTES:
+        raise TimelineError("SWF tag length exceeds safety limit")
     payload_end = offset + length
     if payload_end > end:
         raise TimelineError("SWF tag exceeds its containing stream")
