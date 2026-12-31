@@ -464,6 +464,9 @@ impl World {
     }
 
     pub fn spawn_unit(&mut self, definition: &UnitDefinition, position: GridPoint, owner: u8) -> Result<u64, EngineError> {
+        if owner > PLAYER_NEUTRAL {
+            return Err(EngineError::InvalidOwner);
+        }
         if position.x < 0 || position.y < 0 || position.x >= self.width as i32 || position.y >= self.height as i32 {
             return Err(EngineError::OutOfBounds);
         }
@@ -950,6 +953,18 @@ mod tests {
         assert_eq!(world.resources.gold, 80);
         assert_eq!(world.place_building(&house, GridPoint { x: 2, y: 2 }, 0), Err(EngineError::Occupied));
         assert_eq!(world.place_building(&house, GridPoint { x: 9, y: 9 }, 0), Err(EngineError::OutOfBounds));
+    }
+
+    #[test]
+    fn spawning_units_rejects_unknown_original_owner_ids() {
+        let mut world = World::new(8, 8, ResourceBundle::default()).unwrap();
+        let definition = unit(1001, 0, 1);
+        assert_eq!(
+            world.spawn_unit(
+                &definition, GridPoint { x: 1, y: 1 }, PLAYER_NEUTRAL + 1,
+            ),
+            Err(EngineError::InvalidOwner)
+        );
     }
 
     #[test]
