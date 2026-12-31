@@ -405,6 +405,8 @@ internal class NativeGameSession private constructor(initialHandle: Long) : Auto
             -38 -> "هذا المبنى لا يملك ترقية متاحة"
             -39 -> "مساحة الترقية تتعارض مع مبنى أو وحدة أخرى"
             -40 -> "هذا التعريف غير موجود في متجر البناء الأصلي"
+            -41 -> "هذا المبنى ليس مملوكاً للاعب"
+            -42 -> "معرّف مالك المبنى غير صالح"
             else -> "native engine error ($status)"
         }
         throw NativeGameCommandException(operation, reason, status)
