@@ -38,7 +38,7 @@ class UiAssetPackageTests(unittest.TestCase):
             (output / "previous.txt").write_text("last good package", encoding="utf-8")
             (source / "too-large.png").write_bytes(b"x" * (8 * 1024 * 1024 + 1))
             include = root / "include.txt"
-            include.write_text("too-large.png\\n", encoding="utf-8")
+            include.write_text("too-large.png\n", encoding="utf-8")
 
             with self.assertRaises(UiAssetError):
                 package_assets(source, output, include)
@@ -56,7 +56,7 @@ class UiAssetPackageTests(unittest.TestCase):
             (output / "stale.txt").write_text("stale", encoding="utf-8")
             (source / "button.png").write_bytes(b"png-data")
             include = root / "include.txt"
-            include.write_text("button.png\\n", encoding="utf-8")
+            include.write_text("button.png\n", encoding="utf-8")
 
             package_assets(source, output, include)
 
@@ -79,7 +79,7 @@ class UiAssetPackageTests(unittest.TestCase):
                 self.skipTest("directory symlinks are unavailable")
             (source / "button.png").write_bytes(b"png")
             include = root / "include.txt"
-            include.write_text("button.png\\n", encoding="utf-8")
+            include.write_text("button.png\n", encoding="utf-8")
 
             with self.assertRaises(UiAssetError):
                 package_assets(source, output, include)
