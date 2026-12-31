@@ -558,3 +558,11 @@ The asset inventory CLI now refuses to write its report into the source tree, pr
 ### Unified 16 MiB native save ceiling
 
 The Rust save encoder and decoder now enforce the same 16 MiB byte limit already used by Android AtomicFile persistence and the C ABI. Decode checks the input byte count before parsing JSON; encode returns a typed `PayloadTooLarge` error instead of handing Android an oversized save. The FFI maps this condition to a dedicated status, and JNI translates it into a specific Android `IllegalStateException` rather than an unexplained null payload. Regression tests exercise both encoding and pre-parse decoding limits using small injected limits. Tests and builds were not run for this update.
+
+### SWF stream termination is exact
+
+The SWF tag walker and timeline parser now require the End tag to be the final record in each containing stream. Bytes after End are rejected for the root movie and nested sprites instead of being silently ignored. Regression tests cover trailing bytes in root bitmap/timeline streams and inside nested sprite streams. Tests and builds were not run for this update.
+
+### Preserved resource balance behavior from the source server
+
+The original server's `apply_resources` applies map XP/gold/wood/oil/steel, player cash, and private-state mana independently, flooring each balance at zero. This server function contains no upper resource-cap enforcement. The native import layer therefore preserves the source balance locations separately and does not enable a guessed storage ceiling; the exact silo/depot cap remains dependent on client-side behavior that has not yet been recovered.
