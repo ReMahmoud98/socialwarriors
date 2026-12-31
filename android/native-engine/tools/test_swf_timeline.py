@@ -48,6 +48,11 @@ class TimelineExtractionTests(unittest.TestCase):
         with self.assertRaisesRegex(TimelineError, "duplicate SWF sprite character ID"):
             extract_timeline(movie(tag(39, sprite_a) + tag(39, sprite_b) + tag(1) + tag(0)))
 
+    def test_rejects_tag_above_shared_payload_limit(self):
+        with patch("swf_timeline.MAX_TAG_BYTES", 1):
+            with self.assertRaisesRegex(TimelineError, "tag length exceeds safety limit"):
+                extract_timeline(movie(tag(43, b"label") + tag(1) + tag(0)))
+
     def test_rejects_root_timeline_without_end_tag(self):
         with self.assertRaisesRegex(TimelineError, "missing its End tag"):
             extract_timeline(movie(tag(1)), "missing-end.swf")
