@@ -598,3 +598,9 @@ The native player-command boundary now verifies unit ownership before accepting 
 The Android isometric camera now clamps its center using the actual viewport and zoom extents after pan, zoom, and surface resize, preventing gestures from moving the playable map completely off-screen.
 
 The regression tests were added as source only and were not run. No Rust/Kotlin/NDK/Gradle compilation, emulator run, physical-device validation, or APK build was performed.
+
+### 1 January 2027 — animated renderer allocation reduction
+
+The native GLES2 renderer now reuses one bounded timeline geometry accumulator and one direct vertex buffer across animated sprite batches. It writes transformed sprite vertices directly, avoiding per-sprite corner/position arrays and intermediate packed-array copies. Vector-shape timeline instances reuse the same direct buffer. Timeline batch page/color state is compared in primitive fields rather than allocating a batch-key object for each sprite. The batch remains capped at 500 display-list instances per timeline frame.
+
+This is a source-level allocation reduction only; frame-time, garbage-collection, and visual results remain unmeasured until an authorised Android runtime validation.
