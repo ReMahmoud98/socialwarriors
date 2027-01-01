@@ -122,7 +122,7 @@ the world checksum, and Goal 31 progress; older saves default to an empty name.
 
 Goal rewards are checked against explicit native gameplay metrics rather than broad keyword guesses.
 Supported objectives read source catalogue IDs/properties for farms, decorations, wonders, and training facilities,
-and farm worker assignments, and use persisted lifetime counters for resource collections, completed player training, harvested trees, group moves, and combat results.
+include real worker assignments to farms, and use persisted lifetime counters for resource collections, completed player training, harvested trees, group moves, and combat results.
 Objectives that require absent online/social mechanics, Gold Mine/Gold Vein objects, or unavailable legacy entities remain unavailable instead of being granted
 for unrelated actions. The lifetime counters are serde-defaulted for older saves and included in
 the deterministic world checksum. This keeps resource spending from erasing historical quest
