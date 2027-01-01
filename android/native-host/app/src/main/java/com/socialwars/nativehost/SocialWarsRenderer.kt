@@ -196,6 +196,7 @@ internal class SocialWarsRenderer(
     override fun onSurfaceChanged(gl: GL10?, w: Int, h: Int) {
         width = max(1, w)
         height = max(1, h)
+        clampCameraCenter()
         gridGeometryDirty = true
         GLES20.glViewport(0, 0, width, height)
     }
@@ -1562,9 +1563,12 @@ internal class SocialWarsRenderer(
 
     fun panBy(dx: Float, dy: Float) {
         if (!dx.isFinite() || !dy.isFinite() || (dx == 0f && dy == 0f)) return
+        val previousX = centerX
+        val previousY = centerY
         centerX -= (dx / tileWidth + dy / tileHeight) / (2f * zoom)
         centerY -= (dy / tileHeight - dx / tileWidth) / (2f * zoom)
-        gridGeometryDirty = true
+        clampCameraCenter()
+        if (centerX != previousX || centerY != previousY) gridGeometryDirty = true
     }
 
     fun zoomBy(factor: Float) {
@@ -1589,7 +1593,24 @@ internal class SocialWarsRenderer(
         val newIsoY = (screenY - height * 0.5f) / (tileHeight * zoom * 0.5f)
         centerX = anchorWorldX - (newIsoX + newIsoY) * 0.5f
         centerY = anchorWorldY - (newIsoY - newIsoX) * 0.5f
+        clampCameraCenter()
         gridGeometryDirty = true
+    }
+
+    /** Keep a small portion of the world visible so gestures cannot strand the camera off-map. */
+    private fun clampCameraCenter() {
+        if (width <= 0 || height <= 0 || zoom <= 0f || !zoom.isFinite()) return
+        val visibleHalfExtent = (
+            width.toFloat() / (tileWidth * zoom) +
+                height.toFloat() / (tileHeight * zoom)
+            ) * 0.5f
+        val margin = 1.5f
+        val minCenterX = margin - visibleHalfExtent
+        val maxCenterX = 20f - margin + visibleHalfExtent
+        val minCenterY = margin - visibleHalfExtent
+        val maxCenterY = 20f - margin + visibleHalfExtent
+        centerX = centerX.coerceIn(minCenterX, maxCenterX)
+        centerY = centerY.coerceIn(minCenterY, maxCenterY)
     }
 
     private fun project(x: Float, y: Float): FloatArray? {
