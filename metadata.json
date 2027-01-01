@@ -1,0 +1,8 @@
+{
+  "name": "Social Wars",
+  "description": "Preserved Web edition of the classic Social Wars strategy game, featuring the 20x20 isometric empire builder, authentic buildings, unit training, worker assignments, resource harvesting, combat simulation, sound effects, and campaign missions.",
+  "permissions": [],
+  "capabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

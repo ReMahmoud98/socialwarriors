@@ -283,7 +283,6 @@ Java_com_socialwars_nativehost_NativeBridge_moveBuilding(
     );
 }
 
-extern "C" JNIEXPORT jint JNICALL
 extern "C" JNIEXPORT jlong JNICALL
 Java_com_socialwars_nativehost_NativeBridge_spawnUnit(
     JNIEnv *, jclass, jlong handle, jlong definitionId, jint x, jint y, jint owner) {
@@ -475,3 +474,167 @@ Java_com_socialwars_nativehost_NativeBridge_snapshotSession(
     JNIEnv *env, jclass, jlong handle) {
     return sessionPayload(env, sessionFromHandle(handle), true);
 }
+
+extern "C" JNIEXPORT jlong JNICALL
+Java_com_socialwars_nativehost_NativeBridge_loadLegacySession(
+    JNIEnv *env, jclass, jbyteArray saveJson) {
+    if (saveJson == nullptr) return 0;
+    const jsize length = env->GetArrayLength(saveJson);
+    if (length <= 0 || length > 16 * 1024 * 1024) return 0;
+    jbyte *bytes = env->GetByteArrayElements(saveJson, nullptr);
+    if (bytes == nullptr) return 0;
+
+    SWNativeSession *session = sw_native_session_load_legacy(
+        reinterpret_cast<const uint8_t *>(bytes), static_cast<uintptr_t>(length)
+    );
+    env->ReleaseByteArrayElements(saveJson, bytes, JNI_ABORT);
+    return handleFromSession(session);
+}
+
+extern "C" JNIEXPORT jlong JNICALL
+Java_com_socialwars_nativehost_NativeBridge_collectAllReady(
+    JNIEnv *, jclass, jlong handle, jlong nowUnixSeconds) {
+    SWNativeSession *session = sessionFromHandle(handle);
+    if (session == nullptr || nowUnixSeconds <= 0) return -1;
+    uint32_t collectedCount = 0;
+    const int32_t status = sw_native_session_collect_all_ready(
+        session, static_cast<uint64_t>(nowUnixSeconds), &collectedCount
+    );
+    return status == 0 ? static_cast<jlong>(collectedCount) : static_cast<jlong>(status);
+}
+
+extern "C" JNIEXPORT jint JNICALL
+Java_com_socialwars_nativehost_NativeBridge_buyInventoryItem(
+    JNIEnv *, jclass, jlong handle, jlong itemId, jint quantity) {
+    SWNativeSession *session = sessionFromHandle(handle);
+    if (session == nullptr || itemId <= 0 || quantity <= 0) return -1;
+    return sw_native_session_buy_inventory_item(
+        session, static_cast<int64_t>(itemId), static_cast<uint32_t>(quantity)
+    );
+}
+
+extern "C" JNIEXPORT jlong JNICALL
+Java_com_socialwars_nativehost_NativeBridge_enqueueTraining(
+    JNIEnv *, jclass, jlong handle, jlong definitionId, jint x, jint y,
+    jint owner, jlong nowUnixSeconds) {
+    SWNativeSession *session = sessionFromHandle(handle);
+    if (session == nullptr || owner < 0 || owner > 255 || nowUnixSeconds <= 0) return -1;
+    uint64_t queueId = 0;
+    const int32_t status = sw_native_session_enqueue_training(
+        session, static_cast<int64_t>(definitionId), x, y,
+        static_cast<uint8_t>(owner), static_cast<uint64_t>(nowUnixSeconds),
+        &queueId
+    );
+    return status == 0 ? static_cast<jlong>(queueId) : static_cast<jlong>(status);
+}
+
+extern "C" JNIEXPORT jint JNICALL
+Java_com_socialwars_nativehost_NativeBridge_cancelTraining(
+    JNIEnv *, jclass, jlong handle, jlong queueId) {
+    SWNativeSession *session = sessionFromHandle(handle);
+    if (session == nullptr || queueId <= 0) return -1;
+    return sw_native_session_cancel_training(session, static_cast<uint64_t>(queueId));
+}
+
+extern "C" JNIEXPORT jint JNICALL
+Java_com_socialwars_nativehost_NativeBridge_orderAttackUnit(
+    JNIEnv *, jclass, jlong handle, jlong unitId, jlong targetUnitId) {
+    SWNativeSession *session = sessionFromHandle(handle);
+    if (session == nullptr || unitId <= 0 || targetUnitId <= 0) return -1;
+    return sw_native_session_order_attack_unit(
+        session, static_cast<uint64_t>(unitId), static_cast<uint64_t>(targetUnitId)
+    );
+}
+
+extern "C" JNIEXPORT jint JNICALL
+Java_com_socialwars_nativehost_NativeBridge_startResearch(
+    JNIEnv *env, jclass, jlong handle, jbyteArray techIdUtf8, jlong nowUnixSeconds) {
+    SWNativeSession *session = sessionFromHandle(handle);
+    if (session == nullptr || techIdUtf8 == nullptr || nowUnixSeconds <= 0) return -1;
+    const jsize length = env->GetArrayLength(techIdUtf8);
+    if (length <= 0 || length > 1024) return -1;
+    jbyte *bytes = env->GetByteArrayElements(techIdUtf8, nullptr);
+    if (bytes == nullptr) return -1;
+    const int32_t status = sw_native_session_start_research(
+        session,
+        reinterpret_cast<const uint8_t *>(bytes),
+        static_cast<uintptr_t>(length),
+        static_cast<uint64_t>(nowUnixSeconds)
+    );
+    env->ReleaseByteArrayElements(techIdUtf8, bytes, JNI_ABORT);
+    return static_cast<jint>(status);
+}
+
+extern "C" JNIEXPORT jint JNICALL
+Java_com_socialwars_nativehost_NativeBridge_startCampaign(
+    JNIEnv *, jclass, jlong handle, jint stageId, jlong nowUnixSeconds) {
+    SWNativeSession *session = sessionFromHandle(handle);
+    if (session == nullptr || stageId <= 0 || nowUnixSeconds <= 0) return -1;
+    return sw_native_session_start_campaign(
+        session, static_cast<uint32_t>(stageId), static_cast<uint64_t>(nowUnixSeconds)
+    );
+}
+
+extern "C" JNIEXPORT jint JNICALL
+Java_com_socialwars_nativehost_NativeBridge_finishCampaign(
+    JNIEnv *, jclass, jlong handle, jlong nowUnixSeconds) {
+    SWNativeSession *session = sessionFromHandle(handle);
+    if (session == nullptr || nowUnixSeconds <= 0) return -1;
+    uint8_t rewardGranted = 0;
+    const int32_t status = sw_native_session_finish_campaign(
+        session, static_cast<uint64_t>(nowUnixSeconds), &rewardGranted
+    );
+    if (status != 0) return static_cast<jint>(status);
+    return rewardGranted != 0 ? 1 : 0;
+}
+
+extern "C" JNIEXPORT jlong JNICALL
+Java_com_socialwars_nativehost_NativeBridge_claimGoal(
+    JNIEnv *, jclass, jlong handle, jlong goalId) {
+    SWNativeSession *session = sessionFromHandle(handle);
+    if (session == nullptr || goalId <= 0) return -1;
+    int64_t reward = 0;
+    const int32_t status = sw_native_session_claim_goal(
+        session, static_cast<int64_t>(goalId), &reward
+    );
+    return status == 0 ? static_cast<jlong>(reward) : static_cast<jlong>(status);
+}
+
+extern "C" JNIEXPORT jlong JNICALL
+Java_com_socialwars_nativehost_NativeBridge_worldChecksum(
+    JNIEnv *, jclass, jlong handle) {
+    SWNativeSession *session = sessionFromHandle(handle);
+    if (session == nullptr) return 0;
+    return static_cast<jlong>(sw_native_session_world_checksum(session));
+}
+
+extern "C" JNIEXPORT jlongArray JNICALL
+Java_com_socialwars_nativehost_NativeBridge_applyCommandJson(
+    JNIEnv *env, jclass, jlong handle, jbyteArray commandJson) {
+    SWNativeSession *session = sessionFromHandle(handle);
+    jlong values[2] = { -1, 0 };
+    if (session != nullptr && commandJson != nullptr) {
+        const jsize length = env->GetArrayLength(commandJson);
+        if (length > 0 && length <= 1024 * 1024) {
+            jbyte *bytes = env->GetByteArrayElements(commandJson, nullptr);
+            if (bytes != nullptr) {
+                uint64_t checksumAfter = 0;
+                const int32_t status = sw_native_session_apply_command_json(
+                    session,
+                    reinterpret_cast<const uint8_t *>(bytes),
+                    static_cast<uintptr_t>(length),
+                    &checksumAfter
+                );
+                env->ReleaseByteArrayElements(commandJson, bytes, JNI_ABORT);
+                values[0] = static_cast<jlong>(status);
+                values[1] = static_cast<jlong>(checksumAfter);
+            }
+        }
+    }
+    jlongArray result = env->NewLongArray(2);
+    if (result == nullptr) return nullptr;
+    env->SetLongArrayRegion(result, 0, 2, values);
+    if (env->ExceptionCheck()) return nullptr;
+    return result;
+}
+

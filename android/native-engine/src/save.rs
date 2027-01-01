@@ -1,6 +1,6 @@
 //! Versioned persistence for the native world model.
 
-use crate::{World, ENGINE_PROTOCOL_VERSION};
+use crate::{World, ENGINE_PROTOCOL_VERSION, MIN_SUPPORTED_SAVE_VERSION};
 use serde::{Deserialize, Serialize};
 
 pub const MAX_SAVE_BYTES: usize = 16 * 1024 * 1024;
@@ -40,7 +40,7 @@ fn decode_with_limit(input: &str, limit: usize) -> Result<World, SaveError> {
     let version = header.get("schema_version").and_then(serde_json::Value::as_u64)
         .and_then(|value| u32::try_from(value).ok())
         .ok_or_else(|| SaveError::InvalidJson("missing or invalid schema_version".to_owned()))?;
-    if version != ENGINE_PROTOCOL_VERSION {
+    if !(MIN_SUPPORTED_SAVE_VERSION..=ENGINE_PROTOCOL_VERSION).contains(&version) {
         return Err(SaveError::UnsupportedVersion(version));
     }
     let envelope: SaveEnvelope = serde_json::from_value(header)
@@ -153,6 +153,16 @@ fn validate_world(world: &World) -> Result<(), SaveError> {
     {
         return Err(SaveError::InvalidWorld("negative resource balance".to_owned()));
     }
+    for item in &world.training_queue {
+        if item.queue_id == 0 || item.owner > crate::PLAYER_NEUTRAL || item.started_at == 0 {
+            return Err(SaveError::InvalidWorld("invalid training queue entry".to_owned()));
+        }
+    }
+    if let Some(job) = &world.active_research {
+        if job.tech_id.trim().is_empty() || job.started_at == 0 || job.completes_at < job.started_at {
+            return Err(SaveError::InvalidWorld("invalid active research job".to_owned()));
+        }
+    }
     let max_id = world.buildings.keys().chain(world.units.keys()).copied().max().unwrap_or(0);
     if world.next_instance_id <= max_id {
         return Err(SaveError::InvalidWorld("next instance ID is not monotonic".to_owned()));
@@ -211,7 +221,7 @@ mod tests {
             upgrade_inventory_requirements: std::collections::BTreeMap::new(), population: 0,
             unit_capacity: 0, grants_population: false, raises_population_cap: false,
             is_silo: false, is_depot: false, collect_amount: 0, collect_resource: None, collect_experience: 0,
-            activation_seconds: 0, max_collects: 0,
+            activation_seconds: 0, max_collects: 0, attack_damage: 0, attack_range: 0,
         };
         world.place_building(&house, GridPoint { x: 2, y: 3 }, 0).unwrap();
         world.advance_tick().unwrap();
@@ -221,7 +231,7 @@ mod tests {
     }
 
     #[test]
-    fn restores_older_building_records_without_collection_counters() {
+    fn restores_older_v1_saves_and_upgrades_to_current_version() {
         let mut world = World::new(8, 8, ResourceBundle::default()).unwrap();
         let house = BuildingDefinition {
             id: 1, name: "House".to_owned(), width: 1, height: 1, max_health: 100, min_level: 1, in_store: false, category_id: 0, subcategory_id: 0, display_order: 0, build_time_seconds: 0,
@@ -230,10 +240,11 @@ mod tests {
             upgrade_inventory_requirements: std::collections::BTreeMap::new(), population: 0,
             unit_capacity: 0, grants_population: false, raises_population_cap: false,
             is_silo: false, is_depot: false, collect_amount: 0, collect_resource: None, collect_experience: 0,
-            activation_seconds: 0, max_collects: 0,
+            activation_seconds: 0, max_collects: 0, attack_damage: 0, attack_range: 0,
         };
         world.place_building(&house, GridPoint { x: 1, y: 1 }, 0).unwrap();
         let mut json: serde_json::Value = serde_json::from_str(&encode(&world).unwrap()).unwrap();
+        json["schema_version"] = serde_json::json!(1);
         let buildings = json["world"]["buildings"].as_object_mut().unwrap();
         let building = buildings.values_mut().next().unwrap();
         building.as_object_mut().unwrap().remove("owner");
@@ -261,6 +272,7 @@ mod tests {
             unit_capacity: 0, grants_population: false, raises_population_cap: false,
             is_silo: false, is_depot: false, collect_amount: 0, collect_resource: None,
             collect_experience: 0, activation_seconds: 0, max_collects: 0,
+            attack_damage: 0, attack_range: 0,
         };
         let id = world.place_building(&house, GridPoint { x: 1, y: 1 }, 0).unwrap();
         world.buildings.get_mut(&id).unwrap().owner = crate::PLAYER_NEUTRAL + 1;
@@ -273,8 +285,8 @@ mod tests {
         world.units.insert(1, crate::UnitInstance {
             instance_id: 1, definition_id: 1001,
             position: GridPoint { x: 1, y: 1 }, health: 50,
-            target_building: None, movement_target: None,
-            owner: crate::PLAYER_NEUTRAL + 1,
+            target_building: None, target_unit: None, movement_target: None,
+            attack_cooldown: 0, owner: crate::PLAYER_NEUTRAL + 1,
         });
         world.next_instance_id = 2;
         assert!(matches!(encode(&world), Err(SaveError::InvalidWorld(_))));
@@ -296,7 +308,7 @@ mod tests {
             upgrade_inventory_requirements: std::collections::BTreeMap::new(), population: 0,
             unit_capacity: 0, grants_population: false, raises_population_cap: false,
             is_silo: false, is_depot: false, collect_amount: 0, collect_resource: None, collect_experience: 0,
-            activation_seconds: 0, max_collects: 0,
+            activation_seconds: 0, max_collects: 0, attack_damage: 0, attack_range: 0,
         };
         world.place_building(&house, GridPoint { x: 1, y: 1 }, 0).unwrap();
         let second_id = world.next_instance_id;
@@ -306,7 +318,7 @@ mod tests {
             health: 100, level: 1, owner: crate::PLAYER_SELF,
             collections_used: 0, last_collected_at: 0,
             construction_started_at: 0, construction_complete_at: 0,
-            construction_xp_pending: false,
+            construction_xp_pending: false, attack_cooldown: 0,
         });
         world.next_instance_id += 1;
         assert!(matches!(encode(&world), Err(SaveError::InvalidWorld(_))));

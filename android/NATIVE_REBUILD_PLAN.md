@@ -654,3 +654,36 @@ A source-only regression case fills the level-one allowance, confirms the native
 A completed worker shift now verifies the live worker still exists, retains its assigned owner and harvesting role, and that its original production building still exists, remains owned by the same player, and still has the resource-production capability recorded by the job. A removed worker or destroyed depot can no longer yield a completed reward during the interval before normal simulation cleanup. Rejected claims do not credit resources or consume the saved job; the normal simulation cleanup continues to remove orphaned jobs.
 
 Source-only regression coverage exercises both the removed-depot and removed-worker cases. Tests and builds were not run.
+
+### Native gameplay completion across Rust core, C ABI/JNI, OpenGL ES 2.0, and Android UI
+
+The remaining native gameplay pillars were implemented across `android/native-engine`, `android/native-host/app/src/main/cpp`, and `android/native-host/app/src/main/java/com/socialwars/nativehost`:
+
+1. **Economy, Storage Caps, Timed Training Queue & Batch Collect**:
+   - Added storage cap tracking and silo bonus computation (`storage_limits()`, `storage_caps_active` enforced cleanly via `checked_add_capped` with cash uncapped).
+   - Added elapsed offline/wall-clock settlement (`settle_timers`), timed `TrainingQueueItem` enqueueing/cancellation (`enqueue_training`, `cancel_training`) with resource refunds, and atomic batch collection (`collect_all_ready`) across completed buildings and ready worker shifts.
+   - Added Cash Store inventory item purchases (`buy_inventory_item`) and one-time quest/goal gold claiming (`claim_goal`).
+
+2. **Combat, Unit Domains, Defensive Turrets & Smarter AI**:
+   - Added `UnitDomain` (`Ground`, `Air`, `Naval`) parsed from catalogue properties, allowing Air units to fly over building footprints while Ground/Naval units use `find_path_for_domain` with deadlock-avoiding transient step-aside routing.
+   - Added unit-vs-unit combat (`order_attack_unit`, `resolve_unit_attack_with_stats`), autonomous guard/hostile targeting for combat units, and defensive turret/bunker auto-fire (`building.attack_damage` / `attack_range`) emitting combat events (`attacker_is_building`, `target_is_unit`, `target_destroyed`).
+
+3. **Offline Campaigns & Missions (`src/campaign.rs`)**:
+   - Implemented 6 offline campaign stages (`1..=6`) with enemy bases/garrisons mapped on campaign grids (18×18 to 22×22), level unlock gates, home-empire snapshot backup/restoration (`ActiveCampaignState`), live victory/defeat tracking, and non-repeatable first-clear resource/XP rewards (`start_campaign`, `finish_campaign`).
+   - Note: The 6 offline stage enemy layouts and progression curve are native-engine definitions aligned with `config/main.json` building/unit IDs.
+
+4. **Research Lab & Upgrades (`src/research.rs`)**:
+   - Implemented an 8-technology Research Lab tree (`damage_1`, `damage_2`, `armor_1`, `armor_2`, `range_1`, `training_1`, `turrets_1`, `elite_doctrine`) with prerequisites, minimum levels, costs, durations, XP rewards, and live stat scaling for unit damage, health, attack range, training speed, and turret damage (`start_research`).
+   - Note: The 8-tech Research Lab tree is a native-engine definition aligned with native simulation combat/training multipliers.
+
+5. **Persistence v2, Legacy 8-Tuple Import (`src/legacy_import.rs`) & Multiplayer Command Envelope**:
+   - Bumped `ENGINE_PROTOCOL_VERSION` to `2` while keeping `MIN_SUPPORTED_SAVE_VERSION = 1` for backward compatibility, persisting training queues, research jobs/completions, campaign progress/backup, goal claims, command sequence, and storage-cap state.
+   - Added native legacy save import (`Session::from_legacy_json` and `sw_session_load_legacy`) supporting Flash/`offline-core` 8-tuple map items (`buildings`, `units`, `owner` preservation, map balances, `cash`, `inventory`, `expansions`), exposed via Android `ACTION_OPEN_DOCUMENT` / JSON paste import.
+   - Added sequenced `CommandEnvelope` / `CommandReceipt` verification (`apply_verified_command_json`) with replay protection and deterministic 64-bit FNV-1a `world_checksum()`.
+
+6. **OpenGL ES 2.0 Rendering & Native Android UI**:
+   - Added isometric depth sorting (`worldX + worldY`, `worldY`, `layer`, `instanceId`), dynamic campaign grid resizing (`4..=64`), Air unit vertical lift + ground shadows, unit/building HP bars, enemy/neutral footprint borders, turret/death FX & SFX, and a 2-step building placement footprint preview overlay (preview/rotate/confirm/cancel).
+   - Added UI dialogs and controls for Campaigns + active battle banner, Research Lab, Training Queue toggle + management, Batch Collect (`تحصيل الكل`), Cash Inventory Store purchases, Goals claiming, Storage cap HUD formatting (`current/limit`), and Legacy Save Import.
+
+Source-only verification status: all Rust, C header, C++ JNI, and Android Kotlin edits were cross-checked at the source level; **no `cargo test`, Gradle compilation, emulator run, or APK build was executed**, in accordance with project constraints.
+

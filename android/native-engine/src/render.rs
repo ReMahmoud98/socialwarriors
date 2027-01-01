@@ -110,6 +110,9 @@ pub struct DrawCommand {
     pub height: f32,
     pub depth: f32,
     pub layer: i16,
+    pub health: u32,
+    pub max_health: u32,
+    pub domain: u8,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -157,8 +160,11 @@ pub fn build_draw_list(
             screen_y: anchor.y - size.anchor_y * camera.zoom,
             width: size.width * camera.zoom,
             height: size.height * camera.zoom,
-            depth: item.world_y + item.world_x * 0.0001,
+            depth: item.world_x + item.world_y,
             layer: item.layer,
+            health: item.health,
+            max_health: item.max_health,
+            domain: item.domain,
         });
     }
     commands.sort_by(|a, b| a.depth.total_cmp(&b.depth)
@@ -184,6 +190,7 @@ mod tests {
             instance_id: id, owner: crate::PLAYER_SELF, sprite_key: key.to_owned(),
             world_x: x, world_y: y, footprint_width: 1, footprint_height: 1,
             layer: 0, animation: "idle".to_owned(),
+            health: 100, max_health: 100, domain: 0,
         }
     }
 
@@ -234,12 +241,14 @@ mod tests {
                 sprite_key: "house".to_owned(), world_x: 0.0, world_y: 0.0,
                 footprint_width: 1, footprint_height: 1, layer: 0,
                 animation: "idle".to_owned(),
+                health: 100, max_health: 100, domain: 0,
             },
             RenderItem {
                 instance_id: 10, owner: crate::PLAYER_ENEMY,
                 sprite_key: "house".to_owned(), world_x: 1.0, world_y: 0.0,
                 footprint_width: 1, footprint_height: 1, layer: 0,
                 animation: "idle".to_owned(),
+                health: 100, max_health: 100, domain: 0,
             },
         ];
         let list = build_draw_list(&scene, camera(), &sizes, 0.0).unwrap();

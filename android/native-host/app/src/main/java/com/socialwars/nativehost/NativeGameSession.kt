@@ -79,6 +79,26 @@ internal class NativeGameSession private constructor(initialHandle: Long) : Auto
         }
     }
 
+    private val buildingFootprints: Map<Long, Pair<Int, Int>> by lazy(
+        LazyThreadSafetyMode.SYNCHRONIZED
+    ) {
+        val root = org.json.JSONObject(catalogJson())
+        val buildings = root.optJSONArray("buildings") ?: return@lazy emptyMap()
+        buildMap(buildings.length()) {
+            for (index in 0 until buildings.length()) {
+                val entry = buildings.optJSONObject(index) ?: continue
+                val id = entry.optLong("id", -1L)
+                if (id <= 0L) continue
+                val w = entry.optInt("width", 1).coerceAtLeast(1)
+                val h = entry.optInt("height", 1).coerceAtLeast(1)
+                put(id, w to h)
+            }
+        }
+    }
+
+    fun buildingFootprint(definitionId: Long): Pair<Int, Int>? =
+        buildingFootprints[definitionId]
+
     private fun checkedHandle(): Long {
         check(handle != 0L) { "Native game session is closed" }
         return handle
@@ -277,6 +297,112 @@ internal class NativeGameSession private constructor(initialHandle: Long) : Auto
     }
 
     @Synchronized
+    fun collectAllReady(): Int {
+        val nowUnixSeconds = System.currentTimeMillis() / 1_000L
+        val result = NativeBridge.collectAllReady(checkedHandle(), nowUnixSeconds)
+        if (result >= 0L) return result.toInt()
+        checkStatus(result.toInt(), "collect all resources")
+        return 0
+    }
+
+    @Synchronized
+    fun buyInventoryItem(itemId: Long, quantity: Int) {
+        require(itemId > 0L && quantity > 0) { "Inventory item ID and quantity must be positive" }
+        checkStatus(
+            NativeBridge.buyInventoryItem(checkedHandle(), itemId, quantity),
+            "buy inventory item"
+        )
+    }
+
+    @Synchronized
+    fun enqueueTraining(
+        definitionId: Long,
+        x: Int,
+        y: Int,
+        owner: Int = 1
+    ): Long {
+        val nowUnixSeconds = System.currentTimeMillis() / 1_000L
+        val result = NativeBridge.enqueueTraining(
+            checkedHandle(), definitionId, x, y, owner, nowUnixSeconds
+        )
+        return checkedInstanceId(result, "enqueue unit training")
+    }
+
+    @Synchronized
+    fun cancelTraining(queueId: Long) {
+        require(queueId > 0L) { "Training queue ID must be positive" }
+        checkStatus(
+            NativeBridge.cancelTraining(checkedHandle(), queueId),
+            "cancel training queue"
+        )
+    }
+
+    @Synchronized
+    fun orderAttackUnit(unitId: Long, targetUnitId: Long) {
+        checkStatus(
+            NativeBridge.orderAttackUnit(checkedHandle(), unitId, targetUnitId),
+            "attack unit"
+        )
+    }
+
+    @Synchronized
+    fun startResearch(techId: String) {
+        require(techId.isNotBlank()) { "Research tech ID must not be blank" }
+        val nowUnixSeconds = System.currentTimeMillis() / 1_000L
+        checkStatus(
+            NativeBridge.startResearch(
+                checkedHandle(),
+                techId.toByteArray(Charsets.UTF_8),
+                nowUnixSeconds
+            ),
+            "start research"
+        )
+    }
+
+    @Synchronized
+    fun startCampaign(stageId: Int) {
+        require(stageId > 0) { "Campaign stage ID must be positive" }
+        val nowUnixSeconds = System.currentTimeMillis() / 1_000L
+        checkStatus(
+            NativeBridge.startCampaign(checkedHandle(), stageId, nowUnixSeconds),
+            "start campaign"
+        )
+    }
+
+    @Synchronized
+    fun finishCampaign(): Boolean {
+        val nowUnixSeconds = System.currentTimeMillis() / 1_000L
+        val result = NativeBridge.finishCampaign(checkedHandle(), nowUnixSeconds)
+        if (result < 0) {
+            checkStatus(result, "finish campaign")
+        }
+        return result > 0
+    }
+
+    @Synchronized
+    fun claimGoal(goalId: Long): Long {
+        require(goalId > 0L) { "Goal ID must be positive" }
+        val result = NativeBridge.claimGoal(checkedHandle(), goalId)
+        if (result < 0L) {
+            checkStatus(result.toInt(), "claim goal reward")
+        }
+        return result
+    }
+
+    @Synchronized
+    fun worldChecksum(): Long = NativeBridge.worldChecksum(checkedHandle())
+
+    @Synchronized
+    fun applyCommandJson(commandJson: String): Long {
+        val values = NativeBridge.applyCommandJson(
+            checkedHandle(), commandJson.toByteArray(Charsets.UTF_8)
+        ) ?: throw IllegalStateException("Verified command result is unavailable")
+        require(values.size == 2) { "Verified command result has an invalid shape" }
+        checkStatus(values[0].toInt(), "verified command")
+        return values[1]
+    }
+
+    @Synchronized
     fun canTrainUnit(definitionId: Long): Boolean {
         if (definitionId <= 0L) return false
         val available = org.json.JSONObject(snapshotJson())
@@ -431,8 +557,15 @@ internal class NativeGameSession private constructor(initialHandle: Long) : Auto
             -42 -> "معرّف مالك المبنى غير صالح"
             -43 -> "ملف الحفظ تجاوز الحد الأقصى البالغ 16 MiB"
             -44 -> "هذه الوحدة لا تنتمي إلى اللاعب"
-            -45 -> "لا يمكن مهاجمة مبنى تابع لك"
+            -45 -> "لا يمكن مهاجمة مبنى أو وحدة تابعة لك"
             -46 -> "وصل عدد السكان إلى الحد المتاح؛ طوّر المساكن أو ارفع السعة السكانية أولاً"
+            -47 -> "وصل المخزن للحد الأقصى للموارد؛ طوّر أو ابنِ مستودعاً إضافياً (Silo) لزيادة السعة"
+            -48 -> "أمر اللعب غير صالح أو مكرر"
+            -49 -> "البحث غير متاح حالياً أو مكتمل بالفعل أو هناك بحث جارٍ"
+            -50 -> "المرحلة مغلقة أو هناك معركة حملة نشطة بالفعل"
+            -51 -> "المهمة غير موجودة أو تم استلام مكافأتها مسبقاً"
+            -52 -> "طابور التدريب ممتلئ أو العنصر غير موجود"
+            -53 -> "تعذر قراءة ملف الحفظ القديم؛ تأكد من صحة تنسيق JSON"
             else -> "native engine error ($status)"
         }
         throw NativeGameCommandException(operation, reason, status)
@@ -458,6 +591,15 @@ internal class NativeGameSession private constructor(initialHandle: Long) : Auto
             }
             val handle = NativeBridge.loadSession(saveJson)
             check(handle != 0L) { "Native save could not be restored" }
+            return NativeGameSession(handle)
+        }
+
+        fun loadLegacy(saveJson: ByteArray): NativeGameSession {
+            require(saveJson.isNotEmpty() && saveJson.size <= 16 * 1024 * 1024) {
+                "Legacy save data is empty or exceeds the 16 MiB persistence limit"
+            }
+            val handle = NativeBridge.loadLegacySession(saveJson)
+            check(handle != 0L) { "تعذر استيراد ملف الحفظ القديم إلى المحرك الأصلي" }
             return NativeGameSession(handle)
         }
     }

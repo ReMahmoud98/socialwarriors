@@ -1,11 +1,20 @@
 //! High-level native gameplay session shared by the C ABI and Android host.
 
 use crate::{
-    advance_simulation_tick, build_render_scene, CatalogError, CombatEvent, EngineError,
-    CollectionResult, GridPoint, NativeCatalog, ResourceBundle, RenderItem, SaveError, World, PLAYER_SELF,
+    advance_simulation_tick_full, build_render_scene_with_research, CatalogError, CombatEvent,
+    CollectionResult, EngineError, GridPoint, NativeCatalog, ResourceBundle, ResourceKind,
+    RenderItem, SaveError, TrainingQueueItem, UnitDomain, World, PLAYER_ENEMY, PLAYER_SELF,
     WorkerProductionJob, WorkerProductionResult,
 };
 use crate::catalog::LevelDefinition;
+use crate::campaign::{self, ActiveCampaignState, CampaignBattleOutcome};
+use crate::legacy_import::{
+    self, CommandEnvelope, CommandReceipt, LegacyImportReport, VerifiedCommandKind,
+};
+use crate::research::{
+    self, ACADEMY_DEFINITION_ID, COMMAND_CENTER_DEFINITION_ID, RESEARCH_LAB_DEFINITION_ID,
+    ResearchBonusSummary, ResearchJob,
+};
 use serde::Serialize;
 
 const MAX_PATH_EXPANSIONS_PER_TICK: usize = 4096;
@@ -90,6 +99,8 @@ struct BuildingCatalogEntry<'a> {
     height: u16,
     cost: crate::ResourceBundle,
     sprite_key: &'a str,
+    attack_damage: u32,
+    attack_range: u16,
 }
 
 #[derive(Serialize)]
@@ -103,6 +114,7 @@ struct UnitCatalogEntry<'a> {
     move_per_tick: u16,
     cost: crate::ResourceBundle,
     sprite_key: &'a str,
+    domain: u8,
 }
 
 #[derive(Serialize)]
@@ -140,6 +152,78 @@ struct StorageSnapshot<'a> {
     limit_per_level_silo: f64,
     depot_limits: &'a std::collections::BTreeMap<String, Vec<i64>>,
     placed_silos: &'a [SiloStatus],
+    effective_limits: crate::ResourceBundle,
+    caps_active: bool,
+}
+
+#[derive(Serialize)]
+struct TrainingQueueEntry {
+    queue_id: u64,
+    definition_id: i64,
+    name: String,
+    spawn_position: GridPoint,
+    remaining_seconds: u64,
+    total_seconds: u64,
+}
+
+#[derive(Serialize)]
+struct ResearchTechStatus {
+    id: String,
+    name: String,
+    description: String,
+    min_level: u16,
+    prerequisite_ids: Vec<String>,
+    duration_seconds: u64,
+    cost: ResourceBundle,
+    required_inventory: std::collections::BTreeMap<i64, u32>,
+    experience_reward: u64,
+    completed: bool,
+    active: bool,
+    remaining_seconds: u64,
+    unlocked: bool,
+    can_afford: bool,
+}
+
+#[derive(Serialize)]
+struct ResearchSnapshot {
+    bonuses: ResearchBonusSummary,
+    active_tech_id: Option<String>,
+    active_remaining_seconds: u64,
+    techs: Vec<ResearchTechStatus>,
+}
+
+#[derive(Serialize)]
+struct CampaignStageStatus {
+    id: u32,
+    title: String,
+    description: String,
+    min_level: u16,
+    prerequisite_stage_id: Option<u32>,
+    unlocked: bool,
+    completed: bool,
+    reward_claimed: bool,
+    reward_resources: ResourceBundle,
+    reward_experience: u64,
+}
+
+#[derive(Serialize)]
+struct ActiveCampaignSnapshot {
+    stage_id: u32,
+    title: String,
+    outcome: &'static str,
+    enemy_buildings_left: usize,
+    enemy_units_left: usize,
+    player_units_left: usize,
+}
+
+#[derive(Serialize)]
+struct GoalStatus {
+    id: i64,
+    title: String,
+    hint: String,
+    description: String,
+    reward: i64,
+    claimed: bool,
 }
 
 #[derive(Serialize)]
@@ -181,6 +265,12 @@ struct SessionSnapshot<'a> {
     population: PopulationSnapshot,
     upgrade_options: &'a [UpgradeOption<'a>],
     storage: StorageSnapshot<'a>,
+    training_queue: Vec<TrainingQueueEntry>,
+    research: ResearchSnapshot,
+    campaigns: Vec<CampaignStageStatus>,
+    active_campaign: Option<ActiveCampaignSnapshot>,
+    goals: Vec<GoalStatus>,
+    world_checksum: String,
     items: &'a [RenderItem],
     combat_events: &'a [CombatEvent],
 }
@@ -192,7 +282,12 @@ impl NativeSession {
         resources: ResourceBundle,
     ) -> Result<Self, SessionError> {
         let catalog = NativeCatalog::preserved_154().map_err(SessionError::Catalog)?;
-        let world = World::new(width, height, resources).map_err(SessionError::Engine)?;
+        let mut world = World::new(width, height, resources).map_err(SessionError::Engine)?;
+        let base = &catalog.storage.base_resource_limits;
+        world.storage_caps_active = resources.gold <= base.gold
+            && resources.wood <= base.wood
+            && resources.oil <= base.oil
+            && resources.steel <= base.steel;
         Ok(Self { world, catalog, last_combat_events: Vec::new() })
     }
 
@@ -215,13 +310,37 @@ impl NativeSession {
         validate_worker_production_state(&world, &catalog)?;
         validate_inventory_state(&world, &catalog)?;
         let mut session = Self { world, catalog, last_combat_events: Vec::new() };
-        // Settle construction timers that elapsed while the game was closed.
-        // Completion and XP are committed atomically by the shared settlement path.
+        // Settle construction, research, and training timers that elapsed while the game was closed.
         let now_unix_seconds = current_unix_seconds();
         if now_unix_seconds > 0 {
-            session.complete_due_constructions(now_unix_seconds)?;
+            session.complete_due_timers(now_unix_seconds)?;
+            session.world.last_active_unix_seconds = now_unix_seconds;
         }
         Ok(session)
+    }
+
+    /// Import an original Flash/offline-core JSON village save into a validated NativeSession.
+    pub fn import_legacy_save(
+        raw_json: &str,
+    ) -> Result<(Self, LegacyImportReport), SessionError> {
+        let catalog = NativeCatalog::preserved_154().map_err(SessionError::Catalog)?;
+        let (mut world, report) = legacy_import::import_legacy_save_to_world(raw_json, &catalog)
+            .map_err(SessionError::LegacyImport)?;
+        let limits = calculate_effective_storage_limits(&world, &catalog);
+        world.storage_caps_active = world.resources.gold <= limits.gold
+            && world.resources.wood <= limits.wood
+            && world.resources.oil <= limits.oil
+            && world.resources.steel <= limits.steel;
+        let session = Self { world, catalog, last_combat_events: Vec::new() };
+        Ok((session, report))
+    }
+
+    pub fn set_storage_caps_active(&mut self, active: bool) {
+        self.world.storage_caps_active = active;
+    }
+
+    pub fn world_checksum(&self) -> u64 {
+        legacy_import::world_state_checksum(&self.world)
     }
 
     /// Grant catalogue inventory from a validated quest, collection, or reward transaction.
@@ -236,6 +355,29 @@ impl NativeSession {
         let next = current.checked_add(quantity)
             .ok_or(SessionError::Engine(EngineError::InventoryAmountOverflow))?;
         self.world.inventory.insert(item_id, next);
+        Ok(())
+    }
+
+    /// Purchase a catalogue inventory item from the native store using Cash.
+    pub fn buy_inventory_item(&mut self, item_id: i64, quantity: u32) -> Result<(), SessionError> {
+        if item_id <= 0 || quantity == 0 {
+            return Err(SessionError::Engine(EngineError::InvalidInventoryItem));
+        }
+        let def = self.catalog.inventory_items.get(&item_id)
+            .ok_or(SessionError::Engine(EngineError::InvalidInventoryItem))?;
+        if def.cash_price <= 0 {
+            return Err(SessionError::Engine(EngineError::InvalidInventoryItem));
+        }
+        let total_cash = def.cash_price.checked_mul(quantity as i64)
+            .ok_or(SessionError::Engine(EngineError::ResourceOverflow))?;
+        let cost = ResourceBundle { cash: total_cash, ..Default::default() };
+        let next_resources = self.world.resources.checked_sub(cost)
+            .ok_or(SessionError::Engine(EngineError::InsufficientResources))?;
+        let current = self.world.inventory.get(&item_id).copied().unwrap_or(0);
+        let next_qty = current.checked_add(quantity)
+            .ok_or(SessionError::Engine(EngineError::InventoryAmountOverflow))?;
+        self.world.resources = next_resources;
+        self.world.inventory.insert(item_id, next_qty);
         Ok(())
     }
 
@@ -491,13 +633,69 @@ impl NativeSession {
             .definition_id;
         let definition = self.catalog.buildings.get(&definition_id)
             .ok_or(SessionError::BuildingDefinitionMissing)?;
+        let storage_limit = self.effective_limit_for(definition.collect_resource);
         // Apply collection, XP, level changes, and level-up rewards atomically.
         let mut next_world = self.world.clone();
-        let result = next_world.collect_building(building_id, definition, now_unix_seconds)
-            .map_err(SessionError::Engine)?;
+        let result = next_world.collect_building_with_limit(
+            building_id, definition, now_unix_seconds, storage_limit,
+        ).map_err(SessionError::Engine)?;
         advance_level_progression(&mut next_world, &self.catalog.levels)?;
         self.world = next_world;
         Ok(result)
+    }
+
+    /// Collect all ready player buildings and completed worker production shifts in one pass.
+    pub fn collect_all_ready(&mut self, now_unix_seconds: u64) -> Result<(u32, ResourceBundle), SessionError> {
+        if now_unix_seconds == 0 {
+            return Err(SessionError::Engine(EngineError::InvalidTimestamp));
+        }
+        self.complete_due_timers(now_unix_seconds)?;
+        let building_ids: Vec<u64> = self.world.buildings.values()
+            .filter(|b| b.owner == PLAYER_SELF && b.construction_complete_at == 0)
+            .map(|b| b.instance_id)
+            .collect();
+        let mut collected_count = 0u32;
+        let mut gained = ResourceBundle::default();
+        for building_id in building_ids {
+            if let Ok(result) = self.collect_building(building_id, now_unix_seconds) {
+                collected_count += 1;
+                match result.resource {
+                    ResourceKind::Gold => gained.gold += result.amount,
+                    ResourceKind::Cash => gained.cash += result.amount,
+                    ResourceKind::Wood => gained.wood += result.amount,
+                    ResourceKind::Oil => gained.oil += result.amount,
+                    ResourceKind::Steel => gained.steel += result.amount,
+                }
+            }
+        }
+        let worker_ids: Vec<u64> = self.world.worker_jobs.keys().copied().collect();
+        for worker_id in worker_ids {
+            if let Ok(result) = self.claim_worker_production(worker_id, now_unix_seconds) {
+                collected_count += 1;
+                match result.resource {
+                    ResourceKind::Gold => gained.gold += result.amount,
+                    ResourceKind::Cash => gained.cash += result.amount,
+                    ResourceKind::Wood => gained.wood += result.amount,
+                    ResourceKind::Oil => gained.oil += result.amount,
+                    ResourceKind::Steel => gained.steel += result.amount,
+                }
+            }
+        }
+        Ok((collected_count, gained))
+    }
+
+    fn effective_limit_for(&self, resource: Option<ResourceKind>) -> Option<i64> {
+        if !self.world.storage_caps_active {
+            return None;
+        }
+        let limits = calculate_effective_storage_limits(&self.world, &self.catalog);
+        match resource? {
+            ResourceKind::Gold => Some(limits.gold),
+            ResourceKind::Wood => Some(limits.wood),
+            ResourceKind::Oil => Some(limits.oil),
+            ResourceKind::Steel => Some(limits.steel),
+            ResourceKind::Cash => None,
+        }
     }
 
     /// Assign one owned worker to a completed resource depot for a source-configured shift.
@@ -633,13 +831,14 @@ impl NativeSession {
                 remaining_seconds: job.completes_at - now_unix_seconds,
             }));
         }
-        let next_resources = self.world.resources
-            .checked_add_collection(job.resource, job.amount)
-            .ok_or(SessionError::Engine(EngineError::ResourceOverflow))?;
+        let storage_limit = self.effective_limit_for(Some(job.resource));
+        let (next_resources, granted_amount) = self.world.resources
+            .checked_add_capped(job.resource, job.amount, storage_limit)
+            .map_err(SessionError::Engine)?;
         self.world.resources = next_resources;
         self.world.worker_jobs.remove(&worker_id);
         Ok(WorkerProductionResult {
-            amount: job.amount,
+            amount: granted_amount,
             resource: job.resource,
             worker_instance_id: worker_id,
             building_instance_id: job.building_instance_id,
@@ -708,19 +907,122 @@ impl NativeSession {
         // Population is enforced by the authoritative simulation, not only by the
         // Android palette. Use the same capacity calculation exposed in snapshots.
         let population = calculate_population_snapshot(&self.world, &self.catalog);
-        let required_population = population.used.saturating_add(definition.population as u64);
+        let queued_pop: u64 = self.world.training_queue.iter()
+            .map(|entry| entry.population_reserved as u64)
+            .sum();
+        let required_population = population.used
+            .saturating_add(queued_pop)
+            .saturating_add(definition.population as u64);
         if required_population > population.estimated_capacity {
             return Err(SessionError::Engine(EngineError::PopulationLimitReached));
         }
 
+        let bonuses = research::compute_research_bonuses(&self.world.completed_research);
+        let max_hp = bonuses.scale_unit_hp(definition.max_health);
         let mut next_world = self.world.clone();
-        let instance_id = next_world.spawn_unit(definition, position, owner)
+        let instance_id = next_world.spawn_unit_with_hp(definition, position, owner, max_hp)
             .map_err(SessionError::Engine)?;
         grant_experience(
             &mut next_world, definition.experience_reward, &self.catalog.levels,
         )?;
         self.world = next_world;
         Ok(instance_id)
+    }
+
+    /// Queue a unit for timed training inside a completed training facility.
+    pub fn enqueue_unit_training(
+        &mut self,
+        definition_id: i64,
+        position: GridPoint,
+        owner: u8,
+        now_unix_seconds: u64,
+    ) -> Result<u64, SessionError> {
+        if now_unix_seconds == 0 {
+            return Err(SessionError::Engine(EngineError::InvalidTimestamp));
+        }
+        if owner != PLAYER_SELF {
+            return Err(SessionError::Engine(EngineError::InvalidOwner));
+        }
+        if self.world.training_queue.len() >= 12 {
+            return Err(SessionError::TrainingQueueFull);
+        }
+        self.complete_due_timers(now_unix_seconds)?;
+        let definition = self.catalog.units.get(&definition_id)
+            .ok_or(SessionError::UnitDefinitionMissing)?;
+        if definition.min_level > self.world.level {
+            return Err(SessionError::UnitLevelLocked {
+                required: definition.min_level, current: self.world.level,
+            });
+        }
+        let has_facility = self.world.buildings.values().any(|building| {
+            building.owner == owner
+                && self.catalog.buildings.get(&building.definition_id).is_some_and(|facility| {
+                    facility.min_level <= self.world.level
+                        && building.construction_complete_at == 0
+                        && facility.trains_unit_ids.contains(&definition_id)
+                })
+        });
+        if !has_facility {
+            return Err(SessionError::TrainingFacilityMissing(definition_id));
+        }
+        if position.x < 0 || position.y < 0
+            || position.x >= self.world.width as i32
+            || position.y >= self.world.height as i32
+        {
+            return Err(SessionError::Engine(EngineError::OutOfBounds));
+        }
+        let population = calculate_population_snapshot(&self.world, &self.catalog);
+        let queued_pop: u64 = self.world.training_queue.iter()
+            .map(|entry| entry.population_reserved as u64)
+            .sum();
+        let required_population = population.used
+            .saturating_add(queued_pop)
+            .saturating_add(definition.population as u64);
+        if required_population > population.estimated_capacity {
+            return Err(SessionError::Engine(EngineError::PopulationLimitReached));
+        }
+
+        let next_resources = self.world.resources.checked_sub(definition.cost)
+            .ok_or(SessionError::Engine(EngineError::InsufficientResources))?;
+        let bonuses = research::compute_research_bonuses(&self.world.completed_research);
+        let base_secs = ((definition.population.max(1) as u64) * 5).clamp(5, 45);
+        let reduction = bonuses.training_speed_bonus_pct.min(75) as u64;
+        let duration = ((base_secs * (100 - reduction)) / 100).max(2);
+        let queue_start = self.world.training_queue.last()
+            .map(|last| last.completes_at.max(now_unix_seconds))
+            .unwrap_or(now_unix_seconds);
+        let completes_at = queue_start.checked_add(duration)
+            .ok_or(SessionError::Engine(EngineError::TimeOverflow))?;
+
+        let queue_id = self.world.next_instance_id;
+        self.world.next_instance_id = queue_id.checked_add(1)
+            .ok_or(SessionError::Engine(EngineError::IdExhausted))?;
+        self.world.resources = next_resources;
+        self.world.training_queue.push(TrainingQueueItem {
+            queue_id,
+            definition_id,
+            spawn_position: position,
+            owner,
+            started_at: queue_start,
+            completes_at,
+            population_reserved: definition.population,
+        });
+        Ok(queue_id)
+    }
+
+    pub fn cancel_training_queue_item(&mut self, queue_id: u64) -> Result<(), SessionError> {
+        let index = self.world.training_queue.iter()
+            .position(|entry| entry.queue_id == queue_id)
+            .ok_or(SessionError::TrainingQueueItemMissing)?;
+        let item = self.world.training_queue.remove(index);
+        if let Some(def) = self.catalog.units.get(&item.definition_id) {
+            self.world.resources.gold = self.world.resources.gold.saturating_add(def.cost.gold);
+            self.world.resources.cash = self.world.resources.cash.saturating_add(def.cost.cash);
+            self.world.resources.wood = self.world.resources.wood.saturating_add(def.cost.wood);
+            self.world.resources.oil = self.world.resources.oil.saturating_add(def.cost.oil);
+            self.world.resources.steel = self.world.resources.steel.saturating_add(def.cost.steel);
+        }
+        Ok(())
     }
 
     pub fn order_unit_move(
@@ -760,14 +1062,339 @@ impl NativeSession {
         self.world.order_unit_attack(unit_id, target_building_id).map_err(SessionError::Engine)
     }
 
+    pub fn order_unit_attack_unit(
+        &mut self,
+        unit_id: u64,
+        target_unit_id: u64,
+    ) -> Result<(), SessionError> {
+        let unit = self.world.units.get(&unit_id)
+            .ok_or(SessionError::Engine(EngineError::UnitMissing))?;
+        if unit.owner != PLAYER_SELF {
+            return Err(SessionError::Engine(EngineError::UnitNotOwned));
+        }
+        if self.world.worker_jobs.contains_key(&unit_id) {
+            return Err(SessionError::Engine(EngineError::WorkerAlreadyAssigned));
+        }
+        let target = self.world.units.get(&target_unit_id)
+            .ok_or(SessionError::Engine(EngineError::TargetMissing))?;
+        if target.owner == unit.owner {
+            return Err(SessionError::Engine(EngineError::FriendlyTarget));
+        }
+        self.world.order_unit_attack_unit(unit_id, target_unit_id).map_err(SessionError::Engine)
+    }
+
+    /// Start researching a Research Lab upgrade.
+    pub fn start_research(&mut self, tech_id: &str, now_unix_seconds: u64) -> Result<(), SessionError> {
+        if now_unix_seconds == 0 {
+            return Err(SessionError::Engine(EngineError::InvalidTimestamp));
+        }
+        self.complete_due_timers(now_unix_seconds)?;
+        if self.world.active_research.is_some() {
+            return Err(SessionError::ResearchActive);
+        }
+        let tech = research::find_research_tech(tech_id)
+            .ok_or(SessionError::ResearchUnavailable)?;
+        if self.world.completed_research.contains(&tech.id) {
+            return Err(SessionError::ResearchAlreadyCompleted);
+        }
+        if tech.min_level > self.world.level {
+            return Err(SessionError::BuildingLevelLocked {
+                required: tech.min_level, current: self.world.level,
+            });
+        }
+        if !tech.prerequisite_ids.iter().all(|req| self.world.completed_research.contains(req)) {
+            return Err(SessionError::ResearchUnavailable);
+        }
+        let has_lab = self.world.buildings.values().any(|b| {
+            b.owner == PLAYER_SELF
+                && b.construction_complete_at == 0
+                && (b.definition_id == RESEARCH_LAB_DEFINITION_ID
+                    || (!tech.requires_dedicated_lab
+                        && (b.definition_id == COMMAND_CENTER_DEFINITION_ID
+                            || b.definition_id == ACADEMY_DEFINITION_ID)))
+        });
+        if !has_lab {
+            return Err(SessionError::ResearchUnavailable);
+        }
+        let next_resources = self.world.resources.checked_sub(tech.cost)
+            .ok_or(SessionError::Engine(EngineError::InsufficientResources))?;
+        for (item_id, required) in &tech.required_inventory {
+            let have = self.world.inventory.get(item_id).copied().unwrap_or(0);
+            if have < *required {
+                return Err(SessionError::Engine(EngineError::InsufficientInventoryItems));
+            }
+        }
+        let completes_at = now_unix_seconds.checked_add(tech.duration_seconds)
+            .ok_or(SessionError::Engine(EngineError::TimeOverflow))?;
+        self.world.resources = next_resources;
+        for (item_id, required) in &tech.required_inventory {
+            let rem = self.world.inventory.get(item_id).copied().unwrap_or(0) - *required;
+            if rem == 0 {
+                self.world.inventory.remove(item_id);
+            } else {
+                self.world.inventory.insert(*item_id, rem);
+            }
+        }
+        self.world.active_research = Some(ResearchJob {
+            tech_id: tech.id,
+            started_at: now_unix_seconds,
+            completes_at,
+        });
+        Ok(())
+    }
+
+    /// Launch an offline campaign mission while safely backing up the player's home empire.
+    pub fn start_campaign(&mut self, stage_id: u32, now_unix_seconds: u64) -> Result<(), SessionError> {
+        if now_unix_seconds == 0 {
+            return Err(SessionError::Engine(EngineError::InvalidTimestamp));
+        }
+        if self.world.active_campaign.is_some() {
+            return Err(SessionError::CampaignActive);
+        }
+        self.complete_due_timers(now_unix_seconds)?;
+        let stage = campaign::find_campaign_stage(stage_id)
+            .ok_or(SessionError::CampaignLocked)?;
+        if !campaign::is_stage_unlocked(&stage, self.world.level, &self.world.completed_campaigns) {
+            return Err(SessionError::CampaignLocked);
+        }
+        let player_squad: Vec<crate::UnitInstance> = self.world.units.values()
+            .filter(|unit| unit.owner == PLAYER_SELF && !self.world.worker_jobs.contains_key(&unit.instance_id))
+            .filter(|unit| {
+                self.catalog.units.get(&unit.definition_id).is_some_and(|def| !def.is_worker && def.damage > 0)
+            })
+            .cloned()
+            .collect();
+        if player_squad.is_empty() {
+            return Err(SessionError::Engine(EngineError::UnitMissing));
+        }
+
+        let backup = ActiveCampaignState {
+            stage_id,
+            started_at: now_unix_seconds,
+            outcome: CampaignBattleOutcome::Ongoing,
+            reward_claimed: false,
+            home_width: self.world.width,
+            home_height: self.world.height,
+            home_buildings: std::mem::take(&mut self.world.buildings),
+            home_units: std::mem::take(&mut self.world.units),
+            home_worker_jobs: std::mem::take(&mut self.world.worker_jobs),
+            home_training_queue: std::mem::take(&mut self.world.training_queue),
+            home_next_instance_id: self.world.next_instance_id,
+            home_tick: self.world.tick,
+        };
+        let saved_resources = self.world.resources;
+        self.world.width = stage.map_width;
+        self.world.height = stage.map_height;
+        self.world.next_instance_id = 1;
+        self.world.tick = 0;
+
+        for placed in &stage.enemy_buildings {
+            if let Some(def) = self.catalog.buildings.get(&placed.definition_id) {
+                let id = self.world.next_instance_id;
+                self.world.next_instance_id += 1;
+                let rotated = placed.rotation_quadrants % 2 == 1;
+                let (w, h) = if rotated { (def.height, def.width) } else { (def.width, def.height) };
+                self.world.buildings.insert(id, crate::BuildingInstance {
+                    instance_id: id,
+                    definition_id: def.id,
+                    position: placed.position,
+                    rotation_quadrants: placed.rotation_quadrants % 4,
+                    footprint_width: w,
+                    footprint_height: h,
+                    health: def.max_health,
+                    level: 1,
+                    owner: PLAYER_ENEMY,
+                    collections_used: 0,
+                    last_collected_at: 0,
+                    construction_started_at: 0,
+                    construction_complete_at: 0,
+                    construction_xp_pending: false,
+                    attack_cooldown: 0,
+                });
+            }
+        }
+        for enemy_unit in &stage.enemy_units {
+            if let Some(def) = self.catalog.units.get(&enemy_unit.definition_id) {
+                let id = self.world.next_instance_id;
+                self.world.next_instance_id += 1;
+                self.world.units.insert(id, crate::UnitInstance {
+                    instance_id: id,
+                    definition_id: def.id,
+                    position: enemy_unit.position,
+                    health: def.max_health,
+                    target_building: None,
+                    target_unit: None,
+                    movement_target: None,
+                    attack_cooldown: 0,
+                    owner: PLAYER_ENEMY,
+                });
+            }
+        }
+        // Deploy player squad onto clear cells in the left deploy zone.
+        for (idx, mut unit) in player_squad.into_iter().enumerate() {
+            let spawn_pos = stage.deploy_zone.get(idx).copied().unwrap_or_else(|| {
+                let y = (idx as i32) % (stage.map_height as i32);
+                let x = (idx as i32) / (stage.map_height as i32);
+                GridPoint { x: x.min(stage.map_width as i32 - 1), y }
+            });
+            let id = self.world.next_instance_id;
+            self.world.next_instance_id += 1;
+            unit.instance_id = id;
+            unit.position = spawn_pos;
+            unit.target_building = None;
+            unit.target_unit = None;
+            unit.movement_target = None;
+            unit.attack_cooldown = 0;
+            self.world.units.insert(id, unit);
+        }
+        self.world.resources = saved_resources;
+        self.world.active_campaign = Some(backup);
+        self.last_combat_events.clear();
+        Ok(())
+    }
+
+    /// Exit the active campaign, restore the player's home empire, and deliver first-clear rewards on Victory.
+    /// Returns `true` when rewards were newly granted, or `false` on retreat/defeat/replay.
+    pub fn finish_campaign(&mut self, now_unix_seconds: u64) -> Result<bool, SessionError> {
+        if now_unix_seconds == 0 {
+            return Err(SessionError::Engine(EngineError::InvalidTimestamp));
+        }
+        let active = self.world.active_campaign.take()
+            .ok_or(SessionError::CampaignNotActive)?;
+        self.world.width = active.home_width;
+        self.world.height = active.home_height;
+        self.world.buildings = active.home_buildings;
+        self.world.units = active.home_units;
+        self.world.worker_jobs = active.home_worker_jobs;
+        self.world.training_queue = active.home_training_queue;
+        self.world.next_instance_id = active.home_next_instance_id;
+        self.world.tick = active.home_tick;
+        self.last_combat_events.clear();
+
+        let mut granted_reward = false;
+        if active.outcome == CampaignBattleOutcome::Victory {
+            self.world.completed_campaigns.insert(active.stage_id);
+            if !self.world.claimed_campaigns.contains(&active.stage_id) {
+                self.world.claimed_campaigns.insert(active.stage_id);
+                if let Some(stage) = campaign::find_campaign_stage(active.stage_id) {
+                    let reward = stage.reward_resources;
+                    for (kind, amount) in [
+                        (ResourceKind::Gold, reward.gold),
+                        (ResourceKind::Cash, reward.cash),
+                        (ResourceKind::Wood, reward.wood),
+                        (ResourceKind::Oil, reward.oil),
+                        (ResourceKind::Steel, reward.steel),
+                    ] {
+                        if amount > 0 {
+                            let limit = self.effective_limit_for(Some(kind));
+                            if let Ok((next_res, _)) = self.world.resources.checked_add_capped(kind, amount, limit) {
+                                self.world.resources = next_res;
+                            }
+                        }
+                    }
+                    grant_experience(&mut self.world, stage.reward_experience, &self.catalog.levels)?;
+                    for (item_id, qty) in stage.reward_inventory {
+                        if qty > 0 && self.catalog.inventory_items.contains_key(&item_id) {
+                            let cur = self.world.inventory.get(&item_id).copied().unwrap_or(0);
+                            self.world.inventory.insert(item_id, cur.saturating_add(qty));
+                        }
+                    }
+                    granted_reward = true;
+                }
+            }
+        }
+        self.complete_due_timers(now_unix_seconds)?;
+        Ok(granted_reward)
+    }
+
+    /// Claim a one-time catalogue goal gold reward, guarded against duplicate claims.
+    pub fn claim_goal(&mut self, goal_id: i64) -> Result<i64, SessionError> {
+        let goal = self.catalog.goals.iter().find(|entry| entry.id == goal_id)
+            .ok_or(SessionError::GoalMissing)?
+            .clone();
+        if self.world.claimed_goals.contains(&goal_id) {
+            return Err(SessionError::GoalAlreadyClaimed);
+        }
+        if goal.reward > 0 {
+            let limit = self.effective_limit_for(Some(ResourceKind::Gold));
+            let (next_res, _granted) = self.world.resources
+                .checked_add_capped(ResourceKind::Gold, goal.reward, limit)
+                .map_err(SessionError::Engine)?;
+            self.world.resources = next_res;
+        }
+        self.world.claimed_goals.insert(goal_id);
+        Ok(goal.reward)
+    }
+
+    /// Execute a verified, sequenced command envelope and return pre/post state checksums.
+    pub fn apply_verified_command_json(
+        &mut self,
+        command_json: &str,
+    ) -> Result<CommandReceipt, SessionError> {
+        let envelope: CommandEnvelope = serde_json::from_str(command_json)
+            .map_err(SessionError::SnapshotJson)?;
+        if envelope.seq != self.world.command_seq.saturating_add(1) {
+            return Err(SessionError::Engine(EngineError::InvalidCommand));
+        }
+        let checksum_before = self.world_checksum();
+        match envelope.command {
+            VerifiedCommandKind::PlaceBuilding { definition_id, x, y, rotation, timestamp } => {
+                self.place_building_at(definition_id, GridPoint { x, y }, rotation, timestamp)?;
+            }
+            VerifiedCommandKind::MoveBuilding { building_id, x, y } => {
+                self.move_building(building_id, GridPoint { x, y })?;
+            }
+            VerifiedCommandKind::CollectBuilding { building_id, timestamp } => {
+                self.collect_building(building_id, timestamp)?;
+            }
+            VerifiedCommandKind::CollectAllReady { timestamp } => {
+                self.collect_all_ready(timestamp)?;
+            }
+            VerifiedCommandKind::TrainUnit { definition_id, x, y, timestamp } => {
+                self.train_unit(definition_id, GridPoint { x, y }, PLAYER_SELF, timestamp)?;
+            }
+            VerifiedCommandKind::OrderMove { unit_id, x, y } => {
+                self.order_unit_move(unit_id, GridPoint { x, y })?;
+            }
+            VerifiedCommandKind::OrderAttackBuilding { unit_id, target_building_id } => {
+                self.order_unit_attack(unit_id, target_building_id)?;
+            }
+            VerifiedCommandKind::OrderAttackUnit { unit_id, target_unit_id } => {
+                self.order_unit_attack_unit(unit_id, target_unit_id)?;
+            }
+            VerifiedCommandKind::StartResearch { tech_id, timestamp } => {
+                self.start_research(&tech_id, timestamp)?;
+            }
+            VerifiedCommandKind::StartCampaign { stage_id, timestamp } => {
+                self.start_campaign(stage_id, timestamp)?;
+            }
+            VerifiedCommandKind::ClaimGoal { goal_id } => {
+                self.claim_goal(goal_id)?;
+            }
+            VerifiedCommandKind::AdvanceTick => {
+                self.advance_tick()?;
+            }
+        }
+        self.world.command_seq = envelope.seq;
+        let checksum_after = self.world_checksum();
+        Ok(CommandReceipt {
+            seq: envelope.seq,
+            checksum_before,
+            checksum_after,
+        })
+    }
+
     pub fn advance_tick(&mut self) -> Result<&[CombatEvent], SessionError> {
         // Resolve the entire simulation tick on a private copy. Pathfinding or combat
         // failures must not leave earlier unit movements, removals, or tick increments
         // committed while later units in the same tick failed to resolve.
         let mut next_world = self.world.clone();
-        let combat_events = advance_simulation_tick(
+        let bonuses = research::compute_research_bonuses(&next_world.completed_research);
+        let combat_events = advance_simulation_tick_full(
             &mut next_world,
+            &self.catalog.buildings,
             &self.catalog.units,
+            bonuses,
             MAX_PATH_EXPANSIONS_PER_TICK,
         ).map_err(SessionError::Engine)?;
 
@@ -781,6 +1408,20 @@ impl NativeSession {
             live_workers.contains(worker_id)
                 && live_buildings.contains(&job.building_instance_id)
         });
+
+        // Evaluate win/loss conditions when inside an active offline campaign.
+        if let Some(active) = next_world.active_campaign.as_mut() {
+            let enemies_left = next_world.buildings.values()
+                .filter(|b| b.owner == PLAYER_ENEMY).count()
+                + next_world.units.values().filter(|u| u.owner == PLAYER_ENEMY).count();
+            let players_left = next_world.units.values()
+                .filter(|u| u.owner == PLAYER_SELF).count();
+            if enemies_left == 0 {
+                active.outcome = CampaignBattleOutcome::Victory;
+            } else if players_left == 0 {
+                active.outcome = CampaignBattleOutcome::Defeat;
+            }
+        }
 
         self.world = next_world;
         self.last_combat_events = combat_events;
@@ -826,13 +1467,91 @@ impl NativeSession {
         Ok(())
     }
 
+    fn complete_due_timers(&mut self, now_unix_seconds: u64) -> Result<(), SessionError> {
+        self.complete_due_constructions(now_unix_seconds)?;
+        self.complete_due_research(now_unix_seconds)?;
+        self.complete_due_training_queue(now_unix_seconds)?;
+        Ok(())
+    }
+
+    fn complete_due_research(&mut self, now_unix_seconds: u64) -> Result<(), SessionError> {
+        if now_unix_seconds == 0 {
+            return Err(SessionError::Engine(EngineError::InvalidTimestamp));
+        }
+        let Some(job) = self.world.active_research.clone() else {
+            return Ok(());
+        };
+        if job.completes_at > now_unix_seconds {
+            return Ok(());
+        }
+        self.world.active_research = None;
+        self.world.completed_research.insert(job.tech_id.clone());
+        if let Some(tech) = research::find_research_tech(&job.tech_id) {
+            grant_experience(&mut self.world, tech.experience_reward, &self.catalog.levels)?;
+            if tech.unit_hp_bonus_pct > 0 {
+                let bonuses = research::compute_research_bonuses(&self.world.completed_research);
+                for unit in self.world.units.values_mut().filter(|u| u.owner == PLAYER_SELF) {
+                    if let Some(def) = self.catalog.units.get(&unit.definition_id) {
+                        let new_max = bonuses.scale_unit_hp(def.max_health);
+                        if new_max > unit.health {
+                            let boost = ((def.max_health as u64 * tech.unit_hp_bonus_pct as u64) + 50) / 100;
+                            unit.health = unit.health.saturating_add(boost as u32).min(new_max);
+                        }
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn complete_due_training_queue(&mut self, now_unix_seconds: u64) -> Result<(), SessionError> {
+        if now_unix_seconds == 0 {
+            return Err(SessionError::Engine(EngineError::InvalidTimestamp));
+        }
+        if self.world.active_campaign.is_some() {
+            return Ok(());
+        }
+        let mut remaining = Vec::with_capacity(self.world.training_queue.len());
+        let queue = std::mem::take(&mut self.world.training_queue);
+        let bonuses = research::compute_research_bonuses(&self.world.completed_research);
+        for item in queue {
+            if item.completes_at <= now_unix_seconds {
+                if let Some(def) = self.catalog.units.get(&item.definition_id) {
+                    if let Some(spawn_pt) = find_clear_spawn_near(&self.world, item.spawn_position, def.domain) {
+                        let id = self.world.next_instance_id;
+                        self.world.next_instance_id = id.checked_add(1)
+                            .ok_or(SessionError::Engine(EngineError::IdExhausted))?;
+                        let hp = bonuses.scale_unit_hp(def.max_health);
+                        self.world.units.insert(id, crate::UnitInstance {
+                            instance_id: id,
+                            definition_id: def.id,
+                            position: spawn_pt,
+                            health: hp,
+                            target_building: None,
+                            target_unit: None,
+                            movement_target: None,
+                            attack_cooldown: 0,
+                            owner: item.owner,
+                        });
+                        grant_experience(&mut self.world, def.experience_reward, &self.catalog.levels)?;
+                        continue;
+                    }
+                }
+            }
+            remaining.push(item);
+        }
+        self.world.training_queue = remaining;
+        Ok(())
+    }
+
     pub fn save_json(&self) -> Result<String, SessionError> {
         crate::encode_save(&self.world).map_err(SessionError::Save)
     }
 
     pub fn snapshot_json(&mut self) -> Result<Vec<u8>, SessionError> {
         let now_unix_seconds = current_unix_seconds();
-        self.complete_due_constructions(now_unix_seconds)?;
+        self.complete_due_timers(now_unix_seconds)?;
+        self.world.last_active_unix_seconds = now_unix_seconds;
         let constructing_buildings: Vec<ConstructionStatus> = self.world.buildings.values()
             .filter(|building| building.owner == PLAYER_SELF
                 && building.construction_complete_at > now_unix_seconds)
@@ -897,10 +1616,12 @@ impl NativeSession {
                     ready: remaining_seconds == 0,
                 }
             }).collect();
-        let items = build_render_scene(
+        let bonuses = research::compute_research_bonuses(&self.world.completed_research);
+        let items = build_render_scene_with_research(
             &self.world,
             &self.catalog.buildings,
             &self.catalog.units,
+            bonuses,
         );
         let current_level = self.catalog.levels
             .get(self.world.level.saturating_sub(1) as usize);
@@ -982,6 +1703,107 @@ impl NativeSession {
             })
             .collect();
         let population = calculate_population_snapshot(&self.world, &self.catalog);
+        let effective_limits = calculate_effective_storage_limits(&self.world, &self.catalog);
+        let training_queue: Vec<TrainingQueueEntry> = self.world.training_queue.iter()
+            .map(|entry| TrainingQueueEntry {
+                queue_id: entry.queue_id,
+                definition_id: entry.definition_id,
+                name: self.catalog.units.get(&entry.definition_id)
+                    .map(|u| u.name.clone())
+                    .unwrap_or_else(|| format!("Unit {}", entry.definition_id)),
+                spawn_position: entry.spawn_position,
+                remaining_seconds: entry.completes_at.saturating_sub(now_unix_seconds),
+                total_seconds: entry.completes_at.saturating_sub(entry.started_at),
+            })
+            .collect();
+        let research_techs: Vec<ResearchTechStatus> = research::research_catalog().into_iter()
+            .map(|tech| {
+                let completed = self.world.completed_research.contains(&tech.id);
+                let active_job = self.world.active_research.as_ref()
+                    .filter(|job| job.tech_id == tech.id);
+                let active = active_job.is_some();
+                let remaining_seconds = active_job
+                    .map(|job| job.completes_at.saturating_sub(now_unix_seconds))
+                    .unwrap_or(0);
+                let prereqs_met = tech.prerequisite_ids.iter()
+                    .all(|req| self.world.completed_research.contains(req));
+                let has_lab = self.world.buildings.values().any(|b| {
+                    b.owner == PLAYER_SELF && b.construction_complete_at == 0
+                        && (b.definition_id == RESEARCH_LAB_DEFINITION_ID
+                            || (!tech.requires_dedicated_lab
+                                && (b.definition_id == COMMAND_CENTER_DEFINITION_ID
+                                    || b.definition_id == ACADEMY_DEFINITION_ID)))
+                });
+                let has_inv = tech.required_inventory.iter().all(|(id, req)| {
+                    self.world.inventory.get(id).copied().unwrap_or(0) >= *req
+                });
+                let unlocked = !completed && prereqs_met && has_lab && self.world.level >= tech.min_level;
+                let can_afford = self.world.resources.can_afford(tech.cost) && has_inv;
+                ResearchTechStatus {
+                    id: tech.id,
+                    name: tech.name,
+                    description: tech.description,
+                    min_level: tech.min_level,
+                    prerequisite_ids: tech.prerequisite_ids,
+                    duration_seconds: tech.duration_seconds,
+                    cost: tech.cost,
+                    required_inventory: tech.required_inventory,
+                    experience_reward: tech.experience_reward,
+                    completed,
+                    active,
+                    remaining_seconds,
+                    unlocked,
+                    can_afford,
+                }
+            })
+            .collect();
+        let active_tech_id = self.world.active_research.as_ref().map(|j| j.tech_id.clone());
+        let active_remaining_seconds = self.world.active_research.as_ref()
+            .map(|j| j.completes_at.saturating_sub(now_unix_seconds))
+            .unwrap_or(0);
+        let campaigns: Vec<CampaignStageStatus> = campaign::campaign_catalog().into_iter()
+            .map(|stage| CampaignStageStatus {
+                unlocked: campaign::is_stage_unlocked(&stage, self.world.level, &self.world.completed_campaigns),
+                completed: self.world.completed_campaigns.contains(&stage.id),
+                reward_claimed: self.world.claimed_campaigns.contains(&stage.id),
+                id: stage.id,
+                title: stage.title,
+                description: stage.description,
+                min_level: stage.min_level,
+                prerequisite_stage_id: stage.prerequisite_stage_id,
+                reward_resources: stage.reward_resources,
+                reward_experience: stage.reward_experience,
+            })
+            .collect();
+        let active_campaign = self.world.active_campaign.as_ref().map(|active| {
+            let title = campaign::find_campaign_stage(active.stage_id)
+                .map(|s| s.title)
+                .unwrap_or_else(|| format!("Stage {}", active.stage_id));
+            let outcome = match active.outcome {
+                CampaignBattleOutcome::Ongoing => "ongoing",
+                CampaignBattleOutcome::Victory => "victory",
+                CampaignBattleOutcome::Defeat => "defeat",
+            };
+            ActiveCampaignSnapshot {
+                stage_id: active.stage_id,
+                title,
+                outcome,
+                enemy_buildings_left: self.world.buildings.values().filter(|b| b.owner == PLAYER_ENEMY).count(),
+                enemy_units_left: self.world.units.values().filter(|u| u.owner == PLAYER_ENEMY).count(),
+                player_units_left: self.world.units.values().filter(|u| u.owner == PLAYER_SELF).count(),
+            }
+        });
+        let goals: Vec<GoalStatus> = self.catalog.goals.iter()
+            .map(|goal| GoalStatus {
+                id: goal.id,
+                title: goal.title.clone(),
+                hint: goal.hint.clone(),
+                description: goal.description.clone(),
+                reward: goal.reward,
+                claimed: self.world.claimed_goals.contains(&goal.id),
+            })
+            .collect();
+        let world_checksum = format!("{:016x}", self.world_checksum());
 
         let snapshot = SessionSnapshot {
             schema_version: 12,
@@ -1011,7 +1833,20 @@ impl NativeSession {
                 limit_per_level_silo: self.catalog.storage.limit_per_level_silo,
                 depot_limits: &self.catalog.storage.depot_limits,
                 placed_silos: &placed_silos,
+                effective_limits,
+                caps_active: self.world.storage_caps_active,
             },
+            training_queue,
+            research: ResearchSnapshot {
+                bonuses,
+                active_tech_id,
+                active_remaining_seconds,
+                techs: research_techs,
+            },
+            campaigns,
+            active_campaign,
+            goals,
+            world_checksum,
             items: &items,
             combat_events: &self.last_combat_events,
         };
@@ -1041,6 +1876,8 @@ impl NativeSession {
                 height: definition.height,
                 cost: definition.cost,
                 sprite_key: definition.sprite_key.as_str(),
+                attack_damage: definition.attack_damage,
+                attack_range: definition.attack_range,
             }).collect();
         let units = self.catalog.units.values()
             .map(|definition| UnitCatalogEntry {
@@ -1053,6 +1890,7 @@ impl NativeSession {
                 move_per_tick: definition.move_per_tick,
                 cost: definition.cost,
                 sprite_key: definition.sprite_key.as_str(),
+                domain: definition.domain.ffi_code(),
             }).collect();
         let inventory_items = self.catalog.inventory_items.values()
             .map(|definition| InventoryCatalogEntry {
@@ -1082,6 +1920,67 @@ impl NativeSession {
     }
 
     pub fn tick(&self) -> u64 { self.world.tick }
+}
+
+fn calculate_effective_storage_limits(
+    world: &World,
+    catalog: &NativeCatalog,
+) -> ResourceBundle {
+    let mut limits = catalog.storage.base_resource_limits;
+    for building in world.buildings.values()
+        .filter(|b| b.owner == PLAYER_SELF && b.construction_complete_at == 0)
+    {
+        if let Some(def) = catalog.buildings.get(&building.definition_id) {
+            if def.is_silo && def.population > 0 {
+                let scale = 1.0 + catalog.storage.limit_per_level_silo * (building.level.saturating_sub(1) as f64);
+                let bonus = ((def.population as f64) * scale).round() as i64;
+                limits.gold = limits.gold.saturating_add(bonus);
+                limits.wood = limits.wood.saturating_add(bonus);
+                limits.oil = limits.oil.saturating_add(bonus);
+                limits.steel = limits.steel.saturating_add(bonus);
+            }
+        }
+    }
+    limits
+}
+
+fn find_clear_spawn_near(
+    world: &World,
+    origin: GridPoint,
+    domain: UnitDomain,
+) -> Option<GridPoint> {
+    let is_clear = |p: GridPoint| -> bool {
+        if p.x < 0 || p.y < 0 || p.x >= world.width as i32 || p.y >= world.height as i32 {
+            return false;
+        }
+        let blocked_building = domain != UnitDomain::Air
+            && world.buildings.values().any(|b| {
+                p.x >= b.position.x && p.y >= b.position.y
+                    && p.x < b.position.x + b.footprint_width as i32
+                    && p.y < b.position.y + b.footprint_height as i32
+            });
+        let blocked_unit = world.units.values().any(|u| {
+            u.position == p || u.movement_target == Some(p)
+        });
+        !blocked_building && !blocked_unit
+    };
+    if is_clear(origin) {
+        return Some(origin);
+    }
+    for radius in 1..=6_i32 {
+        for dy in -radius..=radius {
+            for dx in -radius..=radius {
+                if dx.abs() != radius && dy.abs() != radius {
+                    continue;
+                }
+                let pt = GridPoint { x: origin.x + dx, y: origin.y + dy };
+                if is_clear(pt) {
+                    return Some(pt);
+                }
+            }
+        }
+    }
+    None
 }
 
 fn validate_inventory_state(
@@ -1662,6 +2561,7 @@ fn advance_level_progression(
                     construction_started_at: 0,
                     construction_complete_at: 0,
                     construction_xp_pending: false,
+                    attack_cooldown: 0,
                 });
             }
             session.world.next_instance_id = 7;
@@ -2097,6 +2997,131 @@ fn advance_level_progression(
                 serde_json::from_slice(&restored.snapshot_json().unwrap()).unwrap();
             assert_eq!(snapshot["items"].as_array().unwrap().len(), 2);
         }
+
+        #[test]
+        fn storage_caps_clamp_collections_and_expand_with_completed_silos() {
+            let mut session = NativeSession::new(
+                20, 20, ResourceBundle { gold: 10_000, cash: 500, wood: 19_900, oil: 5_000, steel: 5_000 },
+            ).unwrap();
+            assert!(session.world.storage_caps_active);
+            let now = 1_700_000_000_u64;
+            let factory = session.place_building_at(2, GridPoint { x: 2, y: 2 }, 0, now - 10).unwrap();
+            // Wood started at 19_900 - 50 cost = 19_850; cap is 20_000.
+            let first = session.collect_building(factory, now).unwrap();
+            assert_eq!(first.amount, 150);
+            assert_eq!(session.world.resources.wood, 20_000);
+            // Further collection is rejected once the storage cap is reached.
+            assert!(matches!(
+                session.collect_building(factory, now + 5),
+                Err(SessionError::Engine(EngineError::StorageLimitReached { resource: ResourceKind::Wood, limit: 20_000 }))
+            ));
+            // Adding a silo raises storage cap by 20_000 -> 40_000.
+            session.seed_building(932, GridPoint { x: 8, y: 2 }, 0).unwrap();
+            let second = session.collect_building(factory, now + 6).unwrap();
+            assert_eq!(second.amount, 150);
+            assert_eq!(session.world.resources.wood, 20_150);
+        }
+
+        #[test]
+        fn research_lab_applies_unit_stat_bonuses_and_training_queue_completes() {
+            let mut session = NativeSession::new(20, 20, rich_resources()).unwrap();
+            session.seed_building(26, GridPoint { x: 2, y: 2 }, 0).unwrap();
+            session.seed_building(30, GridPoint { x: 8, y: 2 }, 0).unwrap();
+            let now = 1_700_000_000_u64;
+
+            session.start_research("armor_1", now).unwrap();
+            assert!(matches!(
+                session.start_research("weapons_1", now + 1),
+                Err(SessionError::ResearchActive)
+            ));
+            let queue_id = session.enqueue_unit_training(1007, GridPoint { x: 6, y: 6 }, PLAYER_SELF, now + 5).unwrap();
+            assert!(queue_id > 0);
+
+            // Settle both research (+15% unit HP) and training queue completion via snapshot/save.
+            session.complete_due_timers(now + 40).unwrap();
+            assert!(session.world.completed_research.contains("armor_1"));
+            assert!(session.world.training_queue.is_empty());
+            assert_eq!(session.world.units.len(), 1);
+            let soldier_def = &session.catalog.units[&1007];
+            let spawned = session.world.units.values().next().unwrap();
+            let expected_hp = research::compute_research_bonuses(&session.world.completed_research)
+                .scale_unit_hp(soldier_def.max_health);
+            assert_eq!(spawned.health, expected_hp);
+        }
+
+        #[test]
+        fn campaign_battle_grants_first_clear_reward_once_and_restores_home() {
+            let mut session = NativeSession::new(20, 20, rich_resources()).unwrap();
+            let home_house = session.seed_building(1, GridPoint { x: 2, y: 2 }, 0).unwrap();
+            let soldier = session.seed_unit(1007, GridPoint { x: 6, y: 6 }, PLAYER_SELF).unwrap();
+            let now = 1_700_000_000_u64;
+
+            session.start_campaign(1, now).unwrap();
+            assert!(session.world.active_campaign.is_some());
+            assert!(!session.world.buildings.contains_key(&home_house));
+            assert!(soldier > 0);
+
+            // Eliminate enemies to win stage 1.
+            session.world.buildings.retain(|_, b| b.owner != PLAYER_ENEMY);
+            session.world.units.retain(|_, u| u.owner != PLAYER_ENEMY);
+            session.advance_tick().unwrap();
+            assert_eq!(
+                session.world.active_campaign.as_ref().unwrap().outcome,
+                CampaignBattleOutcome::Victory
+            );
+
+            let gold_before = session.world.resources.gold;
+            assert!(session.finish_campaign(now + 10).unwrap());
+            assert!(session.world.buildings.contains_key(&home_house));
+            assert_eq!(session.world.resources.gold, gold_before + 1_200);
+
+            // Replaying stage 1 will not grant the first-clear reward twice.
+            session.start_campaign(1, now + 20).unwrap();
+            session.world.buildings.retain(|_, b| b.owner != PLAYER_ENEMY);
+            session.world.units.retain(|_, u| u.owner != PLAYER_ENEMY);
+            session.advance_tick().unwrap();
+            assert!(!session.finish_campaign(now + 30).unwrap());
+            assert_eq!(session.world.resources.gold, gold_before + 1_200);
+        }
+
+        #[test]
+        fn goals_store_import_and_verified_commands_prevent_duplicates() {
+            let mut session = NativeSession::new(20, 20, rich_resources()).unwrap();
+            let first_goal_id = session.catalog.goals.first().unwrap().id;
+            let gold_before = session.world.resources.gold;
+            let reward = session.claim_goal(first_goal_id).unwrap();
+            assert_eq!(session.world.resources.gold, gold_before + reward);
+            assert!(matches!(session.claim_goal(first_goal_id), Err(SessionError::GoalAlreadyClaimed)));
+
+            session.buy_inventory_item(2, 3).unwrap();
+            assert_eq!(session.world.inventory.get(&2), Some(&3));
+
+            let envelope = serde_json::json!({
+                "seq": 1,
+                "command": { "type": "advance_tick" }
+            }).to_string();
+            let receipt = session.apply_verified_command_json(&envelope).unwrap();
+            assert_eq!(receipt.seq, 1);
+            assert_ne!(receipt.checksum_before, receipt.checksum_after);
+            assert!(matches!(
+                session.apply_verified_command_json(&envelope),
+                Err(SessionError::Engine(EngineError::InvalidCommand))
+            ));
+
+            let legacy = r#"{
+                "playerInfo": {"default_map": 0, "cash": 55},
+                "privateState": {"inventoryItems": {"2": 4}},
+                "maps": [{
+                    "gold": 1200, "wood": 600, "oil": 300, "steel": 400, "xp": 50,
+                    "items": [[1, 2, 2, 0, 0, 0, {}, 1], [1007, 8, 8, 0, 0, 0, {}, 1]]
+                }]
+            }"#;
+            let (imported, report) = NativeSession::import_legacy_save(legacy).unwrap();
+            assert_eq!(report.imported_buildings, 1);
+            assert_eq!(report.imported_units, 1);
+            assert_eq!(imported.world.resources.cash, 55);
+            assert_eq!(imported.world.inventory.get(&2), Some(&4));
+        }
     }
 
 
@@ -2114,6 +3139,17 @@ pub enum SessionError {
     TrainingFacilityMissing(i64),
     InvalidWorkerProductionState(u64),
     InvalidInventoryState(i64),
+    ResearchUnavailable,
+    ResearchActive,
+    ResearchAlreadyCompleted,
+    CampaignLocked,
+    CampaignActive,
+    CampaignNotActive,
+    GoalMissing,
+    GoalAlreadyClaimed,
+    TrainingQueueFull,
+    TrainingQueueItemMissing,
+    LegacyImport(String),
 }
 
 impl std::fmt::Display for SessionError {

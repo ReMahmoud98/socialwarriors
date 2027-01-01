@@ -9,16 +9,20 @@ use std::collections::{BTreeMap, BTreeSet, BinaryHeap};
 
 pub mod assets;
 pub mod atlas;
+pub mod campaign;
 pub mod catalog;
 pub mod ffi;
+pub mod legacy_import;
 pub mod render;
+pub mod research;
 pub mod save;
 pub mod session;
 pub mod timeline;
 pub use catalog::{CatalogError, NativeCatalog};
 pub use save::{decode as decode_save, encode as encode_save, SaveError};
 
-pub const ENGINE_PROTOCOL_VERSION: u32 = 1;
+pub const MIN_SUPPORTED_SAVE_VERSION: u32 = 1;
+pub const ENGINE_PROTOCOL_VERSION: u32 = 2;
 
 /// Player identifiers used by the preserved Social Wars map-item tuple.
 pub const PLAYER_UNDECIDED: u8 = 0;
@@ -105,6 +109,61 @@ impl ResourceBundle {
         *balance = balance.checked_add(amount)?;
         Some(next)
     }
+
+    /// Add resources without losing existing balance when positive, clamping only when
+    /// storage enforcement is enabled (`limit > 0`). Cash is never clamped by resource silos.
+    pub fn checked_add_capped(
+        self,
+        resource: ResourceKind,
+        amount: i64,
+        limit: Option<i64>,
+    ) -> Result<(Self, i64), EngineError> {
+        if amount <= 0 {
+            return Err(EngineError::NothingToCollect);
+        }
+        let mut next = self;
+        let balance = match resource {
+            ResourceKind::Gold => &mut next.gold,
+            ResourceKind::Cash => &mut next.cash,
+            ResourceKind::Wood => &mut next.wood,
+            ResourceKind::Oil => &mut next.oil,
+            ResourceKind::Steel => &mut next.steel,
+        };
+        let granted = match (resource, limit) {
+            (ResourceKind::Cash, _) | (_, None) => amount,
+            (_, Some(cap)) => {
+                if *balance >= cap {
+                    return Err(EngineError::StorageLimitReached {
+                        resource,
+                        limit: cap,
+                    });
+                }
+                amount.min(cap - *balance)
+            }
+        };
+        *balance = balance
+            .checked_add(granted)
+            .ok_or(EngineError::ResourceOverflow)?;
+        Ok((next, granted))
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum UnitDomain {
+    #[default]
+    Ground,
+    Air,
+    Naval,
+}
+
+impl UnitDomain {
+    pub fn ffi_code(self) -> u8 {
+        match self {
+            Self::Ground => 0,
+            Self::Air => 1,
+            Self::Naval => 2,
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -150,6 +209,11 @@ pub struct BuildingDefinition {
     pub activation_seconds: u64,
     /// Zero in the source catalogue is treated as unlimited collections.
     pub max_collects: u32,
+    /// Defensive turret/bunker attack power and range (zero for non-combat structures).
+    #[serde(default)]
+    pub attack_damage: u32,
+    #[serde(default)]
+    pub attack_range: u16,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -178,6 +242,8 @@ pub struct BuildingInstance {
     /// XP is awarded once when the construction timer completes.
     #[serde(default)]
     pub construction_xp_pending: bool,
+    #[serde(default)]
+    pub attack_cooldown: u16,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -208,6 +274,8 @@ pub struct UnitDefinition {
     /// Source properties identifying workers and resource-harvesting units.
     pub is_worker: bool,
     pub is_harvester: bool,
+    #[serde(default)]
+    pub domain: UnitDomain,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -218,8 +286,23 @@ pub struct UnitInstance {
     pub health: u32,
     pub target_building: Option<u64>,
     #[serde(default)]
+    pub target_unit: Option<u64>,
+    #[serde(default)]
     pub movement_target: Option<GridPoint>,
+    #[serde(default)]
+    pub attack_cooldown: u16,
     pub owner: u8,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TrainingQueueItem {
+    pub queue_id: u64,
+    pub definition_id: i64,
+    pub spawn_position: GridPoint,
+    pub owner: u8,
+    pub started_at: u64,
+    pub completes_at: u64,
+    pub population_reserved: u32,
 }
 
 /// Persistent worker assignment. A completed job remains assigned until claimed.
@@ -261,6 +344,26 @@ pub struct World {
     /// Player-owned catalogue inventory items and their quantities.
     #[serde(default)]
     pub inventory: BTreeMap<i64, u32>,
+    #[serde(default)]
+    pub training_queue: Vec<TrainingQueueItem>,
+    #[serde(default)]
+    pub completed_research: BTreeSet<String>,
+    #[serde(default)]
+    pub active_research: Option<research::ResearchJob>,
+    #[serde(default)]
+    pub completed_campaigns: BTreeSet<u32>,
+    #[serde(default)]
+    pub claimed_campaigns: BTreeSet<u32>,
+    #[serde(default)]
+    pub claimed_goals: BTreeSet<i64>,
+    #[serde(default)]
+    pub active_campaign: Option<campaign::ActiveCampaignState>,
+    #[serde(default)]
+    pub storage_caps_active: bool,
+    #[serde(default)]
+    pub command_seq: u64,
+    #[serde(default)]
+    pub last_active_unix_seconds: u64,
     pub next_instance_id: u64,
     pub tick: u64,
 }
@@ -274,6 +377,16 @@ impl World {
             units: BTreeMap::new(),
             worker_jobs: BTreeMap::new(),
             inventory: BTreeMap::new(),
+            training_queue: Vec::new(),
+            completed_research: BTreeSet::new(),
+            active_research: None,
+            completed_campaigns: BTreeSet::new(),
+            claimed_campaigns: BTreeSet::new(),
+            claimed_goals: BTreeSet::new(),
+            active_campaign: None,
+            storage_caps_active: false,
+            command_seq: 0,
+            last_active_unix_seconds: 0,
             next_instance_id: 1,
             tick: 0,
         })
@@ -284,6 +397,16 @@ impl World {
         building_id: u64,
         definition: &BuildingDefinition,
         now_unix_seconds: u64,
+    ) -> Result<CollectionResult, EngineError> {
+        self.collect_building_with_limit(building_id, definition, now_unix_seconds, None)
+    }
+
+    pub fn collect_building_with_limit(
+        &mut self,
+        building_id: u64,
+        definition: &BuildingDefinition,
+        now_unix_seconds: u64,
+        storage_limit: Option<i64>,
     ) -> Result<CollectionResult, EngineError> {
         if now_unix_seconds == 0 {
             return Err(EngineError::InvalidTimestamp);
@@ -314,9 +437,8 @@ impl World {
                 });
             }
         }
-        let next_resources = self.resources
-            .checked_add_collection(resource, definition.collect_amount)
-            .ok_or(EngineError::ResourceOverflow)?;
+        let (next_resources, granted_amount) = self.resources
+            .checked_add_capped(resource, definition.collect_amount, storage_limit)?;
         let next_experience = self.experience
             .checked_add(definition.collect_experience)
             .ok_or(EngineError::ExperienceOverflow)?;
@@ -330,7 +452,7 @@ impl World {
         updated.collections_used = next_used;
         updated.last_collected_at = now_unix_seconds;
         Ok(CollectionResult {
-            amount: definition.collect_amount,
+            amount: granted_amount,
             resource,
             experience: definition.collect_experience,
             remaining: (definition.max_collects > 0)
@@ -423,6 +545,7 @@ impl World {
             collections_used: 0, last_collected_at: 0,
             construction_started_at: 0, construction_complete_at: 0,
             construction_xp_pending: false,
+            attack_cooldown: 0,
         });
         Ok(id)
     }
@@ -464,18 +587,30 @@ impl World {
     }
 
     pub fn spawn_unit(&mut self, definition: &UnitDefinition, position: GridPoint, owner: u8) -> Result<u64, EngineError> {
+        self.spawn_unit_with_hp(definition, position, owner, definition.max_health)
+    }
+
+    pub fn spawn_unit_with_hp(
+        &mut self,
+        definition: &UnitDefinition,
+        position: GridPoint,
+        owner: u8,
+        max_health: u32,
+    ) -> Result<u64, EngineError> {
         if owner > PLAYER_NEUTRAL {
             return Err(EngineError::InvalidOwner);
         }
         if position.x < 0 || position.y < 0 || position.x >= self.width as i32 || position.y >= self.height as i32 {
             return Err(EngineError::OutOfBounds);
         }
-        if self.buildings.values().any(|building| {
-            position.x >= building.position.x
-                && position.y >= building.position.y
-                && position.x < building.position.x + building.footprint_width as i32
-                && position.y < building.position.y + building.footprint_height as i32
-        }) || self.units.values().any(|unit| {
+        let blocked_by_building = definition.domain != UnitDomain::Air
+            && self.buildings.values().any(|building| {
+                position.x >= building.position.x
+                    && position.y >= building.position.y
+                    && position.x < building.position.x + building.footprint_width as i32
+                    && position.y < building.position.y + building.footprint_height as i32
+            });
+        if blocked_by_building || self.units.values().any(|unit| {
             unit.position == position || unit.movement_target == Some(position)
         }) {
             return Err(EngineError::Occupied);
@@ -486,8 +621,8 @@ impl World {
         self.resources = remaining;
         self.units.insert(id, UnitInstance {
             instance_id: id, definition_id: definition.id, position,
-            health: definition.max_health, target_building: None,
-            movement_target: None, owner,
+            health: max_health.max(1), target_building: None,
+            target_unit: None, movement_target: None, attack_cooldown: 0, owner,
         });
         Ok(id)
     }
@@ -498,6 +633,18 @@ impl World {
         }
         let unit = self.units.get_mut(&unit_id).ok_or(EngineError::UnitMissing)?;
         unit.target_building = Some(target_building);
+        unit.target_unit = None;
+        unit.movement_target = None;
+        Ok(())
+    }
+
+    pub fn order_unit_attack_unit(&mut self, unit_id: u64, target_unit_id: u64) -> Result<(), EngineError> {
+        if unit_id == target_unit_id || !self.units.contains_key(&target_unit_id) {
+            return Err(EngineError::TargetMissing);
+        }
+        let unit = self.units.get_mut(&unit_id).ok_or(EngineError::UnitMissing)?;
+        unit.target_unit = Some(target_unit_id);
+        unit.target_building = None;
         unit.movement_target = None;
         Ok(())
     }
@@ -523,6 +670,7 @@ impl World {
         let already_there = moving_unit.position == target;
         let unit = self.units.get_mut(&unit_id).ok_or(EngineError::UnitMissing)?;
         unit.target_building = None;
+        unit.target_unit = None;
         unit.movement_target = (!already_there).then_some(target);
         Ok(())
     }
@@ -548,33 +696,37 @@ struct PathBlockers {
 }
 
 impl PathBlockers {
-    fn from_world(world: &World) -> Self {
+    fn from_world(world: &World, ignore_buildings: bool, ignore_units: bool) -> Self {
         let mut blockers = Self {
             building_cells: BTreeSet::new(),
             unit_positions: BTreeSet::new(),
             unit_targets: BTreeSet::new(),
         };
-        let map_right = world.width as i32;
-        let map_bottom = world.height as i32;
-        for building in world.buildings.values() {
-            let left = building.position.x.max(0);
-            let top = building.position.y.max(0);
-            let right = building.position.x
-                .saturating_add(building.footprint_width as i32)
-                .min(map_right);
-            let bottom = building.position.y
-                .saturating_add(building.footprint_height as i32)
-                .min(map_bottom);
-            for y in top..bottom {
-                for x in left..right {
-                    blockers.building_cells.insert(GridPoint { x, y });
+        if !ignore_buildings {
+            let map_right = world.width as i32;
+            let map_bottom = world.height as i32;
+            for building in world.buildings.values() {
+                let left = building.position.x.max(0);
+                let top = building.position.y.max(0);
+                let right = building.position.x
+                    .saturating_add(building.footprint_width as i32)
+                    .min(map_right);
+                let bottom = building.position.y
+                    .saturating_add(building.footprint_height as i32)
+                    .min(map_bottom);
+                for y in top..bottom {
+                    for x in left..right {
+                        blockers.building_cells.insert(GridPoint { x, y });
+                    }
                 }
             }
         }
-        for unit in world.units.values() {
-            blockers.unit_positions.insert(unit.position);
-            if let Some(target) = unit.movement_target {
-                blockers.unit_targets.insert(target);
+        if !ignore_units {
+            for unit in world.units.values() {
+                blockers.unit_positions.insert(unit.position);
+                if let Some(target) = unit.movement_target {
+                    blockers.unit_targets.insert(target);
+                }
             }
         }
         blockers
@@ -595,8 +747,59 @@ pub fn find_path(
     goal: GridPoint,
     max_expansions: usize,
 ) -> Result<Vec<GridPoint>, EngineError> {
-    let blockers = PathBlockers::from_world(world);
+    let blockers = PathBlockers::from_world(world, false, false);
     find_path_with_blockers(world, start, goal, max_expansions, &blockers)
+}
+
+fn find_path_for_domain(
+    world: &World,
+    start: GridPoint,
+    goal: GridPoint,
+    domain: UnitDomain,
+    max_expansions: usize,
+) -> Result<Vec<GridPoint>, EngineError> {
+    let ignore_buildings = domain == UnitDomain::Air;
+    let blockers = PathBlockers::from_world(world, ignore_buildings, false);
+    match find_path_with_blockers(world, start, goal, max_expansions, &blockers) {
+        Ok(path) => Ok(path),
+        Err(EngineError::PathNotFound) => {
+            // Check whether buildings themselves isolate the goal, or only transient units do.
+            let static_only = PathBlockers::from_world(world, ignore_buildings, true);
+            let full_static_path = find_path_with_blockers(
+                world, start, goal, max_expansions, &static_only,
+            )?;
+            // Walk as far as possible along an unblocked prefix (preventing permanent deadlock).
+            let mut prefix = vec![start];
+            for &step in full_static_path.iter().skip(1) {
+                if blockers.unit_positions.contains(&step) || blockers.unit_targets.contains(&step) {
+                    break;
+                }
+                prefix.push(step);
+            }
+            if prefix.len() > 1 {
+                Ok(prefix)
+            } else {
+                // Step aside onto a clear neighbour closer to the goal if available.
+                let dist_goal = |p: GridPoint| (p.x - goal.x).abs() + (p.y - goal.y).abs();
+                let mut candidates = [
+                    GridPoint { x: start.x + 1, y: start.y },
+                    GridPoint { x: start.x, y: start.y + 1 },
+                    GridPoint { x: start.x - 1, y: start.y },
+                    GridPoint { x: start.x, y: start.y - 1 },
+                ];
+                candidates.sort_by_key(|p| (dist_goal(*p), p.x, p.y));
+                for c in candidates {
+                    if c.x >= 0 && c.y >= 0 && c.x < world.width as i32 && c.y < world.height as i32
+                        && !blockers.blocks(c, start, goal)
+                    {
+                        return Ok(vec![start, c]);
+                    }
+                }
+                Ok(vec![start])
+            }
+        }
+        Err(other) => Err(other),
+    }
 }
 
 fn find_path_with_blockers(
@@ -688,14 +891,35 @@ pub struct CombatEvent {
     pub target_height: u16,
     pub damage: u32,
     pub target_destroyed: bool,
+    #[serde(default)]
+    pub target_is_unit: bool,
+    #[serde(default)]
+    pub attacker_is_building: bool,
+    #[serde(default)]
+    pub attacker_x: i32,
+    #[serde(default)]
+    pub attacker_y: i32,
 }
 
-/// Resolves one deterministic attack. Visual effects are emitted separately by the renderer.
+/// Resolves one deterministic attack against a building.
 pub fn resolve_attack(
     world: &mut World,
     attacker: &UnitInstance,
     definition: &UnitDefinition,
     target_id: u64,
+) -> Result<CombatEvent, EngineError> {
+    resolve_building_attack_with_stats(
+        world, attacker, definition, target_id, definition.damage, definition.attack_range,
+    )
+}
+
+pub fn resolve_building_attack_with_stats(
+    world: &mut World,
+    attacker: &UnitInstance,
+    definition: &UnitDefinition,
+    target_id: u64,
+    damage: u32,
+    attack_range: u16,
 ) -> Result<CombatEvent, EngineError> {
     let current_attacker = world.units.get(&attacker.instance_id)
         .ok_or(EngineError::UnitMissing)?;
@@ -711,14 +935,79 @@ pub fn resolve_attack(
     let target_width = target.footprint_width;
     let target_height = target.footprint_height;
     let distance = distance_to_building(attacker.position, target);
-    if distance > definition.attack_range as i32 { return Err(EngineError::OutOfRange); }
-    target.health = target.health.saturating_sub(definition.damage);
+    if distance > attack_range as i32 { return Err(EngineError::OutOfRange); }
+    target.health = target.health.saturating_sub(damage);
     let destroyed = target.health == 0;
     if destroyed { world.buildings.remove(&target_id); }
     Ok(CombatEvent {
-        tick: world.tick, attacker_id: attacker.instance_id, target_id,
-        target_x, target_y, target_width, target_height,
-        damage: definition.damage, target_destroyed: destroyed,
+        tick: world.tick,
+        attacker_id: attacker.instance_id,
+        target_id,
+        target_x,
+        target_y,
+        target_width,
+        target_height,
+        damage,
+        target_destroyed: destroyed,
+        target_is_unit: false,
+        attacker_is_building: false,
+        attacker_x: attacker.position.x,
+        attacker_y: attacker.position.y,
+    })
+}
+
+pub fn resolve_unit_attack_with_stats(
+    world: &mut World,
+    attacker: &UnitInstance,
+    definition: &UnitDefinition,
+    target_unit_id: u64,
+    damage: u32,
+    attack_range: u16,
+) -> Result<CombatEvent, EngineError> {
+    let current_attacker = world.units.get(&attacker.instance_id)
+        .ok_or(EngineError::UnitMissing)?;
+    if current_attacker != attacker {
+        return Err(EngineError::InvalidAttacker);
+    }
+    if attacker.definition_id != definition.id {
+        return Err(EngineError::UnitDefinitionMismatch);
+    }
+    let (target_x, target_y, target_health) = {
+        let target = world.units.get(&target_unit_id).ok_or(EngineError::TargetMissing)?;
+        let distance = (attacker.position.x - target.position.x).abs()
+            + (attacker.position.y - target.position.y).abs();
+        if distance > attack_range as i32 {
+            return Err(EngineError::OutOfRange);
+        }
+        (target.position.x, target.position.y, target.health)
+    };
+    let next_hp = target_health.saturating_sub(damage);
+    let destroyed = next_hp == 0;
+    if destroyed {
+        world.units.remove(&target_unit_id);
+        world.worker_jobs.remove(&target_unit_id);
+        for other in world.units.values_mut() {
+            if other.target_unit == Some(target_unit_id) {
+                other.target_unit = None;
+            }
+        }
+    } else if let Some(target) = world.units.get_mut(&target_unit_id) {
+        target.health = next_hp;
+    }
+    Ok(CombatEvent {
+        tick: world.tick,
+        attacker_id: attacker.instance_id,
+        target_id: target_unit_id,
+        target_x,
+        target_y,
+        target_width: 1,
+        target_height: 1,
+        damage,
+        target_destroyed: destroyed,
+        target_is_unit: true,
+        attacker_is_building: false,
+        attacker_x: attacker.position.x,
+        attacker_y: attacker.position.y,
     })
 }
 
@@ -733,6 +1022,12 @@ pub struct RenderItem {
     pub footprint_height: u16,
     pub layer: i16,
     pub animation: String,
+    #[serde(default)]
+    pub health: u32,
+    #[serde(default)]
+    pub max_health: u32,
+    #[serde(default)]
+    pub domain: u8,
 }
 
 fn distance_to_building(point: GridPoint, building: &BuildingInstance) -> i32 {
@@ -753,6 +1048,7 @@ fn nearest_attack_path(
     world: &World,
     start: GridPoint,
     target: &BuildingInstance,
+    domain: UnitDomain,
     max_expansions: usize,
 ) -> Result<Vec<GridPoint>, EngineError> {
     let left = target.position.x;
@@ -767,15 +1063,13 @@ fn nearest_attack_path(
         GridPoint { x: nearest_x, y: top - 1 },
         GridPoint { x: nearest_x, y: bottom },
     ];
-    // All four candidate approaches share one world occupancy index.
-    let blockers = PathBlockers::from_world(world);
     let mut best: Option<Vec<GridPoint>> = None;
     for goal in candidates {
         if goal.x < 0 || goal.y < 0 || goal.x >= world.width as i32 || goal.y >= world.height as i32 {
             continue;
         }
-        let Ok(path) = find_path_with_blockers(
-            world, start, goal, max_expansions, &blockers,
+        let Ok(path) = find_path_for_domain(
+            world, start, goal, domain, max_expansions,
         ) else { continue };
         let replace = best.as_ref().is_none_or(|current| {
             (path.len(), path.last().map(|p| (p.x, p.y)))
@@ -786,50 +1080,146 @@ fn nearest_attack_path(
     best.ok_or(EngineError::PathNotFound)
 }
 
-/// Advance one deterministic simulation tick. Ordered units path toward their target
-/// footprint and attack as soon as their weapon range reaches it.
+fn nearest_unit_approach_path(
+    world: &World,
+    start: GridPoint,
+    target: GridPoint,
+    domain: UnitDomain,
+    max_expansions: usize,
+) -> Result<Vec<GridPoint>, EngineError> {
+    let candidates = [
+        GridPoint { x: target.x - 1, y: target.y },
+        GridPoint { x: target.x + 1, y: target.y },
+        GridPoint { x: target.x, y: target.y - 1 },
+        GridPoint { x: target.x, y: target.y + 1 },
+    ];
+    let mut best: Option<Vec<GridPoint>> = None;
+    for goal in candidates {
+        if goal.x < 0 || goal.y < 0 || goal.x >= world.width as i32 || goal.y >= world.height as i32 {
+            continue;
+        }
+        let Ok(path) = find_path_for_domain(world, start, goal, domain, max_expansions) else {
+            continue;
+        };
+        let replace = best.as_ref().is_none_or(|current| {
+            (path.len(), path.last().map(|p| (p.x, p.y)))
+                < (current.len(), current.last().map(|p| (p.x, p.y)))
+        });
+        if replace {
+            best = Some(path);
+        }
+    }
+    best.ok_or(EngineError::PathNotFound)
+}
+
+/// Advance one deterministic simulation tick using base definitions.
 pub fn advance_simulation_tick(
     world: &mut World,
     unit_definitions: &BTreeMap<i64, UnitDefinition>,
     max_path_expansions: usize,
 ) -> Result<Vec<CombatEvent>, EngineError> {
+    let empty_buildings = BTreeMap::new();
+    advance_simulation_tick_full(
+        world,
+        &empty_buildings,
+        unit_definitions,
+        research::ResearchBonusSummary::default(),
+        max_path_expansions,
+    )
+}
+
+/// Advance one deterministic simulation tick with full AI, unit-vs-unit combat, defensive turrets,
+/// unit domain differences (Ground/Air/Naval), and player Research bonuses.
+pub fn advance_simulation_tick_full(
+    world: &mut World,
+    building_definitions: &BTreeMap<i64, BuildingDefinition>,
+    unit_definitions: &BTreeMap<i64, UnitDefinition>,
+    research_bonuses: research::ResearchBonusSummary,
+    max_path_expansions: usize,
+) -> Result<Vec<CombatEvent>, EngineError> {
     world.advance_tick()?;
 
-    // Enemy units acquire player-owned buildings. Player, undecided and neutral units
-    // remain command-driven. Clear any stale enemy target that is no longer player-owned.
-    // BTreeMap iteration plus (distance, instance ID) ordering keeps target choice deterministic.
-    let stale_enemy_targets: Vec<u64> = world.units.values()
-        .filter(|unit| unit.owner == PLAYER_ENEMY)
-        .filter(|unit| unit.target_building.is_some_and(|target_id| {
-            world.buildings.get(&target_id)
-                .is_none_or(|building| building.owner != PLAYER_SELF)
-        }))
-        .map(|unit| unit.instance_id)
-        .collect();
-    for unit_id in stale_enemy_targets {
-        if let Some(unit) = world.units.get_mut(&unit_id) {
-            unit.target_building = None;
+    // Clear stale targets whose entity vanished or changed faction.
+    let stale_units: Vec<u64> = world.units.keys().copied().collect();
+    for unit_id in stale_units {
+        let Some(unit) = world.units.get(&unit_id) else { continue };
+        let clear_bldg = unit.target_building.is_some_and(|tid| {
+            world.buildings.get(&tid).is_none_or(|b| b.owner == unit.owner)
+        });
+        let clear_unit = unit.target_unit.is_some_and(|tid| {
+            world.units.get(&tid).is_none_or(|u| u.owner == unit.owner || u.owner == PLAYER_NEUTRAL)
+        });
+        if clear_bldg || clear_unit {
+            if let Some(u) = world.units.get_mut(&unit_id) {
+                if clear_bldg { u.target_building = None; }
+                if clear_unit { u.target_unit = None; }
+            }
         }
     }
 
-    let autonomous_orders: Vec<(u64, u64)> = world.units.values()
-        .filter(|unit| unit.owner == PLAYER_ENEMY
-            && unit.target_building.is_none()
-            && unit.movement_target.is_none())
-        .filter_map(|unit| {
-            world.buildings.values()
+    // Autonomous AI target acquisition:
+    // 1) Hostile (PLAYER_ENEMY) non-worker idle units acquire nearest player building or unit.
+    // 2) Friendly (PLAYER_SELF) non-worker idle combat units acquire nearby hostile units within guard radius.
+    let mut building_orders: Vec<(u64, u64)> = Vec::new();
+    let mut unit_orders: Vec<(u64, u64)> = Vec::new();
+    for unit in world.units.values() {
+        if unit.target_building.is_some() || unit.target_unit.is_some() || unit.movement_target.is_some() {
+            continue;
+        }
+        let Some(def) = unit_definitions.get(&unit.definition_id) else {
+            continue;
+        };
+        if def.is_worker || def.damage == 0 {
+            continue;
+        }
+        if unit.owner == PLAYER_ENEMY {
+            let nearest_building = world.buildings.values()
                 .filter(|building| building.owner == PLAYER_SELF)
-                .map(|building| (
-                    distance_to_building(unit.position, building),
-                    building.instance_id,
+                .map(|building| (distance_to_building(unit.position, building), building.instance_id))
+                .min();
+            let nearest_player_unit = world.units.values()
+                .filter(|other| other.owner == PLAYER_SELF)
+                .map(|other| (
+                    (unit.position.x - other.position.x).abs() + (unit.position.y - other.position.y).abs(),
+                    other.instance_id,
+                ))
+                .min();
+            match (nearest_building, nearest_player_unit) {
+                (Some((bd, bid)), Some((ud, uid))) => {
+                    if ud < bd {
+                        unit_orders.push((unit.instance_id, uid));
+                    } else {
+                        building_orders.push((unit.instance_id, bid));
+                    }
+                }
+                (Some((_, bid)), None) => building_orders.push((unit.instance_id, bid)),
+                (None, Some((_, uid))) => unit_orders.push((unit.instance_id, uid)),
+                (None, None) => {}
+            }
+        } else if unit.owner == PLAYER_SELF {
+            let guard_radius = (def.attack_range.saturating_add(research_bonuses.unit_range_bonus) as i32).max(3);
+            if let Some((dist, eid)) = world.units.values()
+                .filter(|other| other.owner == PLAYER_ENEMY)
+                .map(|other| (
+                    (unit.position.x - other.position.x).abs() + (unit.position.y - other.position.y).abs(),
+                    other.instance_id,
                 ))
                 .min()
-                .map(|(_, target_id)| (unit.instance_id, target_id))
-        })
-        .collect();
-    for (unit_id, target_id) in autonomous_orders {
-        if let Some(unit) = world.units.get_mut(&unit_id) {
-            unit.target_building = Some(target_id);
+            {
+                if dist <= guard_radius {
+                    unit_orders.push((unit.instance_id, eid));
+                }
+            }
+        }
+    }
+    for (uid, bid) in building_orders {
+        if let Some(u) = world.units.get_mut(&uid) {
+            u.target_building = Some(bid);
+        }
+    }
+    for (uid, tid) in unit_orders {
+        if let Some(u) = world.units.get_mut(&uid) {
+            u.target_unit = Some(tid);
         }
     }
 
@@ -841,6 +1231,52 @@ pub fn advance_simulation_tick(
         let Some(definition) = unit_definitions.get(&unit.definition_id)
             else { return Err(EngineError::UnitDefinitionMissing) };
 
+        let (eff_damage, eff_range, eff_move) = if unit.owner == PLAYER_SELF {
+            (
+                research_bonuses.scale_unit_damage(definition.damage),
+                if definition.damage > 0 {
+                    definition.attack_range.saturating_add(research_bonuses.unit_range_bonus)
+                } else {
+                    definition.attack_range
+                },
+                if definition.move_per_tick > 0 {
+                    definition.move_per_tick.saturating_add(research_bonuses.unit_speed_bonus)
+                } else {
+                    0
+                },
+            )
+        } else {
+            (definition.damage, definition.attack_range, definition.move_per_tick)
+        };
+
+        if let Some(target_uid) = unit.target_unit {
+            let Some(target) = world.units.get(&target_uid).cloned() else {
+                if let Some(current) = world.units.get_mut(&unit_id) {
+                    current.target_unit = None;
+                }
+                continue;
+            };
+            let dist = (unit.position.x - target.position.x).abs()
+                + (unit.position.y - target.position.y).abs();
+            if dist <= eff_range as i32 {
+                combat_events.push(resolve_unit_attack_with_stats(
+                    world, &unit, definition, target_uid, eff_damage, eff_range,
+                )?);
+                continue;
+            }
+            if let Ok(path) = nearest_unit_approach_path(
+                world, unit.position, target.position, definition.domain, max_path_expansions,
+            ) {
+                let travel = (eff_move as usize).min(path.len().saturating_sub(1));
+                if travel > 0 {
+                    if let Some(current) = world.units.get_mut(&unit_id) {
+                        current.position = path[travel];
+                    }
+                }
+            }
+            continue;
+        }
+
         if let Some(target_id) = unit.target_building {
             let Some(target) = world.buildings.get(&target_id).cloned() else {
                 if let Some(current) = world.units.get_mut(&unit_id) {
@@ -849,13 +1285,17 @@ pub fn advance_simulation_tick(
                 continue;
             };
 
-            if distance_to_building(unit.position, &target) <= definition.attack_range as i32 {
-                combat_events.push(resolve_attack(world, &unit, definition, target_id)?);
+            if distance_to_building(unit.position, &target) <= eff_range as i32 {
+                combat_events.push(resolve_building_attack_with_stats(
+                    world, &unit, definition, target_id, eff_damage, eff_range,
+                )?);
                 continue;
             }
 
-            let path = nearest_attack_path(world, unit.position, &target, max_path_expansions)?;
-            let travel = (definition.move_per_tick as usize).min(path.len().saturating_sub(1));
+            let path = nearest_attack_path(
+                world, unit.position, &target, definition.domain, max_path_expansions,
+            )?;
+            let travel = (eff_move as usize).min(path.len().saturating_sub(1));
             if travel > 0 {
                 if let Some(current) = world.units.get_mut(&unit_id) {
                     current.position = path[travel];
@@ -871,8 +1311,10 @@ pub fn advance_simulation_tick(
             }
             continue;
         }
-        let path = find_path(world, unit.position, goal, max_path_expansions)?;
-        let travel = (definition.move_per_tick as usize).min(path.len().saturating_sub(1));
+        let path = find_path_for_domain(
+            world, unit.position, goal, definition.domain, max_path_expansions,
+        )?;
+        let travel = (eff_move as usize).min(path.len().saturating_sub(1));
         if travel > 0 {
             if let Some(current) = world.units.get_mut(&unit_id) {
                 current.position = path[travel];
@@ -882,6 +1324,83 @@ pub fn advance_simulation_tick(
             }
         }
     }
+
+    // Autonomous defensive turret / bunker fire against hostile units in range.
+    if !building_definitions.is_empty() {
+        let building_ids: Vec<u64> = world.buildings.keys().copied().collect();
+        for b_id in building_ids {
+            let Some(building) = world.buildings.get(&b_id).cloned() else { continue };
+            if building.construction_complete_at > 0 {
+                continue;
+            }
+            let Some(def) = building_definitions.get(&building.definition_id) else {
+                continue;
+            };
+            if def.attack_damage == 0 || def.attack_range == 0 {
+                continue;
+            }
+            if building.attack_cooldown > 0 {
+                if let Some(b_mut) = world.buildings.get_mut(&b_id) {
+                    b_mut.attack_cooldown -= 1;
+                }
+                continue;
+            }
+            let target_owner = match building.owner {
+                PLAYER_SELF => PLAYER_ENEMY,
+                PLAYER_ENEMY => PLAYER_SELF,
+                _ => continue,
+            };
+            let Some((_, target_uid)) = world.units.values()
+                .filter(|u| u.owner == target_owner)
+                .map(|u| (distance_to_building(u.position, &building), u.instance_id))
+                .filter(|(d, _)| *d <= def.attack_range as i32)
+                .min()
+            else {
+                continue;
+            };
+            let turret_damage = if building.owner == PLAYER_SELF {
+                research_bonuses.scale_turret_damage(def.attack_damage)
+            } else {
+                def.attack_damage
+            };
+            let (tx, ty, target_hp) = {
+                let target = &world.units[&target_uid];
+                (target.position.x, target.position.y, target.health)
+            };
+            let next_hp = target_hp.saturating_sub(turret_damage);
+            let destroyed = next_hp == 0;
+            if destroyed {
+                world.units.remove(&target_uid);
+                world.worker_jobs.remove(&target_uid);
+                for other in world.units.values_mut() {
+                    if other.target_unit == Some(target_uid) {
+                        other.target_unit = None;
+                    }
+                }
+            } else if let Some(u) = world.units.get_mut(&target_uid) {
+                u.health = next_hp;
+            }
+            if let Some(b_mut) = world.buildings.get_mut(&b_id) {
+                b_mut.attack_cooldown = 1;
+            }
+            combat_events.push(CombatEvent {
+                tick: world.tick,
+                attacker_id: b_id,
+                target_id: target_uid,
+                target_x: tx,
+                target_y: ty,
+                target_width: 1,
+                target_height: 1,
+                damage: turret_damage,
+                target_destroyed: destroyed,
+                target_is_unit: true,
+                attacker_is_building: true,
+                attacker_x: building.position.x,
+                attacker_y: building.position.y,
+            });
+        }
+    }
+
     Ok(combat_events)
 }
 
@@ -891,44 +1410,98 @@ pub fn build_render_scene(
     building_definitions: &BTreeMap<i64, BuildingDefinition>,
     unit_definitions: &BTreeMap<i64, UnitDefinition>,
 ) -> Vec<RenderItem> {
+    build_render_scene_with_research(
+        world,
+        building_definitions,
+        unit_definitions,
+        research::ResearchBonusSummary::default(),
+    )
+}
+
+pub fn build_render_scene_with_research(
+    world: &World,
+    building_definitions: &BTreeMap<i64, BuildingDefinition>,
+    unit_definitions: &BTreeMap<i64, UnitDefinition>,
+    research_bonuses: research::ResearchBonusSummary,
+) -> Vec<RenderItem> {
     let mut scene = Vec::with_capacity(world.buildings.len() + world.units.len());
     for building in world.buildings.values() {
         if let Some(def) = building_definitions.get(&building.definition_id) {
             scene.push(RenderItem {
-                instance_id: building.instance_id, owner: building.owner,
+                instance_id: building.instance_id,
+                owner: building.owner,
                 sprite_key: def.sprite_key.clone(),
-                world_x: building.position.x as f32, world_y: building.position.y as f32,
+                world_x: building.position.x as f32,
+                world_y: building.position.y as f32,
                 footprint_width: building.footprint_width,
                 footprint_height: building.footprint_height,
-                layer: 0, animation: "idle".to_owned(),
+                layer: 0,
+                animation: if building.construction_complete_at > 0 {
+                    "construct".to_owned()
+                } else {
+                    "idle".to_owned()
+                },
+                health: building.health,
+                max_health: def.max_health,
+                domain: 0,
             });
         }
     }
     for unit in world.units.values() {
         if let Some(def) = unit_definitions.get(&unit.definition_id) {
+            let eff_range = if unit.owner == PLAYER_SELF && def.damage > 0 {
+                def.attack_range.saturating_add(research_bonuses.unit_range_bonus) as i32
+            } else {
+                def.attack_range as i32
+            };
             let animation = if let Some(target_id) = unit.target_building {
                 world.buildings.get(&target_id).map_or("idle", |target| {
-                    if distance_to_building(unit.position, target) <= def.attack_range as i32 {
+                    if distance_to_building(unit.position, target) <= eff_range {
                         "attack"
                     } else {
                         "move"
                     }
+                })
+            } else if let Some(target_uid) = unit.target_unit {
+                world.units.get(&target_uid).map_or("idle", |target| {
+                    let d = (unit.position.x - target.position.x).abs()
+                        + (unit.position.y - target.position.y).abs();
+                    if d <= eff_range { "attack" } else { "move" }
                 })
             } else if unit.movement_target.is_some() {
                 "move"
             } else {
                 "idle"
             };
+            let max_hp = if unit.owner == PLAYER_SELF {
+                research_bonuses.scale_unit_hp(def.max_health)
+            } else {
+                def.max_health
+            };
             scene.push(RenderItem {
-                instance_id: unit.instance_id, owner: unit.owner,
+                instance_id: unit.instance_id,
+                owner: unit.owner,
                 sprite_key: def.sprite_key.clone(),
-                world_x: unit.position.x as f32, world_y: unit.position.y as f32,
-                footprint_width: 1, footprint_height: 1,
-                layer: 1, animation: animation.to_owned(),
+                world_x: unit.position.x as f32,
+                world_y: unit.position.y as f32,
+                footprint_width: 1,
+                footprint_height: 1,
+                layer: if def.domain == UnitDomain::Air { 2 } else { 1 },
+                animation: animation.to_owned(),
+                health: unit.health,
+                max_health: max_hp.max(unit.health),
+                domain: def.domain.ffi_code(),
             });
         }
     }
-    scene.sort_by(|a, b| a.world_y.total_cmp(&b.world_y).then(a.layer.cmp(&b.layer)).then(a.instance_id.cmp(&b.instance_id)));
+    scene.sort_by(|a, b| {
+        let da = a.world_x + a.world_y;
+        let db = b.world_x + b.world_y;
+        da.total_cmp(&db)
+            .then(a.world_y.total_cmp(&b.world_y))
+            .then(a.layer.cmp(&b.layer))
+            .then(a.instance_id.cmp(&b.instance_id))
+    });
     scene
 }
 
@@ -978,6 +1551,8 @@ pub enum EngineError {
     OutOfRange,
     PathNotFound,
     PathSearchLimit,
+    StorageLimitReached { resource: ResourceKind, limit: i64 },
+    InvalidCommand,
 }
 
 impl std::fmt::Display for EngineError {
@@ -1003,7 +1578,7 @@ mod tests {
             is_silo: false, is_depot: false, cost,
             sprite_key: format!("building/{id}"), collect_amount: 0,
             collect_resource: None, collect_experience: 0, activation_seconds: 0,
-            max_collects: 0,
+            max_collects: 0, attack_damage: 0, attack_range: 0,
         }
     }
 
@@ -1012,7 +1587,7 @@ mod tests {
             id, name: format!("unit-{id}"), max_health: 50, population: 1, damage,
             attack_range: range, move_per_tick: 1, min_level: 1, experience_reward: 0,
             cost: ResourceBundle::default(), sprite_key: format!("unit/{id}"),
-            is_worker: false, is_harvester: false,
+            is_worker: false, is_harvester: false, domain: UnitDomain::Ground,
         }
     }
 
@@ -1253,6 +1828,7 @@ mod tests {
             sprite_key: "sprites/rifle.swf".to_owned(),
             is_worker: false,
             is_harvester: false,
+            domain: UnitDomain::Ground,
         };
         let unit_id = world.spawn_unit(&soldier, GridPoint { x: 0, y: 5 }, 1).unwrap();
         let definitions = [(soldier.id, soldier.clone())].into_iter().collect();

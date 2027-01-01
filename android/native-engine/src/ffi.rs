@@ -202,6 +202,17 @@ fn session_error_code(error: SessionError) -> i32 {
         SessionError::Engine(crate::EngineError::UnitNotOwned) => -44,
         SessionError::Engine(crate::EngineError::FriendlyTarget) => -45,
         SessionError::Engine(crate::EngineError::PopulationLimitReached) => -46,
+        SessionError::Engine(crate::EngineError::StorageLimitReached { .. }) => -47,
+        SessionError::Engine(crate::EngineError::InvalidCommand) => -48,
+        SessionError::ResearchUnavailable
+        | SessionError::ResearchActive
+        | SessionError::ResearchAlreadyCompleted => -49,
+        SessionError::CampaignLocked
+        | SessionError::CampaignActive
+        | SessionError::CampaignNotActive => -50,
+        SessionError::GoalMissing | SessionError::GoalAlreadyClaimed => -51,
+        SessionError::TrainingQueueFull | SessionError::TrainingQueueItemMissing => -52,
+        SessionError::LegacyImport(_) => -53,
         _ => -11,
     }
 }
@@ -265,6 +276,26 @@ pub unsafe extern "C" fn sw_native_session_load(
     let Ok(json) = std::str::from_utf8(input) else { return std::ptr::null_mut() };
     match NativeSession::from_save(json) {
         Ok(inner) => Box::into_raw(Box::new(SWNativeSession { inner })),
+        Err(_) => std::ptr::null_mut(),
+    }
+}
+
+/// Restore a native session from an original Flash/offline-core JSON village save.
+///
+/// # Safety
+/// save_json must point to save_len readable bytes.
+#[no_mangle]
+pub unsafe extern "C" fn sw_native_session_load_legacy(
+    save_json: *const u8,
+    save_len: usize,
+) -> *mut SWNativeSession {
+    if save_json.is_null() || save_len == 0 || save_len > MAX_SAVE_BYTES {
+        return std::ptr::null_mut();
+    }
+    let input = unsafe { std::slice::from_raw_parts(save_json, save_len) };
+    let Ok(json) = std::str::from_utf8(input) else { return std::ptr::null_mut() };
+    match NativeSession::import_legacy_save(json) {
+        Ok((inner, _report)) => Box::into_raw(Box::new(SWNativeSession { inner })),
         Err(_) => std::ptr::null_mut(),
     }
 }
@@ -606,6 +637,177 @@ pub unsafe extern "C" fn sw_native_session_advance_tick(session: *mut SWNativeSe
     // SAFETY: pointer validity is part of this function's C ABI contract.
     let session = unsafe { &mut *session };
     session.inner.advance_tick().map_or_else(session_error_code, |_| 0)
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn sw_native_session_collect_all_ready(
+    session: *mut SWNativeSession,
+    now_unix_seconds: u64,
+    output_count: *mut u32,
+) -> i32 {
+    if session.is_null() || output_count.is_null() { return -1; }
+    let session = unsafe { &mut *session };
+    match session.inner.collect_all_ready(now_unix_seconds) {
+        Ok((count, _bundle)) => {
+            unsafe { *output_count = count; }
+            0
+        }
+        Err(error) => session_error_code(error),
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn sw_native_session_buy_inventory_item(
+    session: *mut SWNativeSession,
+    item_id: i64,
+    quantity: u32,
+) -> i32 {
+    if session.is_null() { return -1; }
+    let session = unsafe { &mut *session };
+    session.inner.buy_inventory_item(item_id, quantity)
+        .map_or_else(session_error_code, |_| 0)
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn sw_native_session_enqueue_training(
+    session: *mut SWNativeSession,
+    definition_id: i64,
+    x: i32,
+    y: i32,
+    owner: u8,
+    now_unix_seconds: u64,
+    output_queue_id: *mut u64,
+) -> i32 {
+    if session.is_null() || output_queue_id.is_null() { return -1; }
+    let session = unsafe { &mut *session };
+    match session.inner.enqueue_unit_training(
+        definition_id, GridPoint { x, y }, owner, now_unix_seconds,
+    ) {
+        Ok(queue_id) => {
+            unsafe { *output_queue_id = queue_id; }
+            0
+        }
+        Err(error) => session_error_code(error),
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn sw_native_session_cancel_training(
+    session: *mut SWNativeSession,
+    queue_id: u64,
+) -> i32 {
+    if session.is_null() || queue_id == 0 { return -1; }
+    let session = unsafe { &mut *session };
+    session.inner.cancel_training_queue_item(queue_id)
+        .map_or_else(session_error_code, |_| 0)
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn sw_native_session_order_attack_unit(
+    session: *mut SWNativeSession,
+    unit_id: u64,
+    target_unit_id: u64,
+) -> i32 {
+    if session.is_null() { return -1; }
+    let session = unsafe { &mut *session };
+    session.inner.order_unit_attack_unit(unit_id, target_unit_id)
+        .map_or_else(session_error_code, |_| 0)
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn sw_native_session_start_research(
+    session: *mut SWNativeSession,
+    tech_id: *const u8,
+    tech_id_len: usize,
+    now_unix_seconds: u64,
+) -> i32 {
+    if session.is_null() || tech_id.is_null() || tech_id_len == 0 || tech_id_len > 256 {
+        return -1;
+    }
+    let bytes = unsafe { std::slice::from_raw_parts(tech_id, tech_id_len) };
+    let Ok(tech_str) = std::str::from_utf8(bytes) else { return -1 };
+    let session = unsafe { &mut *session };
+    session.inner.start_research(tech_str, now_unix_seconds)
+        .map_or_else(session_error_code, |_| 0)
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn sw_native_session_start_campaign(
+    session: *mut SWNativeSession,
+    stage_id: u32,
+    now_unix_seconds: u64,
+) -> i32 {
+    if session.is_null() { return -1; }
+    let session = unsafe { &mut *session };
+    session.inner.start_campaign(stage_id, now_unix_seconds)
+        .map_or_else(session_error_code, |_| 0)
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn sw_native_session_finish_campaign(
+    session: *mut SWNativeSession,
+    now_unix_seconds: u64,
+    output_reward_granted: *mut u8,
+) -> i32 {
+    if session.is_null() || output_reward_granted.is_null() { return -1; }
+    let session = unsafe { &mut *session };
+    match session.inner.finish_campaign(now_unix_seconds) {
+        Ok(granted) => {
+            unsafe { *output_reward_granted = u8::from(granted); }
+            0
+        }
+        Err(error) => session_error_code(error),
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn sw_native_session_claim_goal(
+    session: *mut SWNativeSession,
+    goal_id: i64,
+    output_reward: *mut i64,
+) -> i32 {
+    if session.is_null() || output_reward.is_null() { return -1; }
+    let session = unsafe { &mut *session };
+    match session.inner.claim_goal(goal_id) {
+        Ok(reward) => {
+            unsafe { *output_reward = reward; }
+            0
+        }
+        Err(error) => session_error_code(error),
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn sw_native_session_world_checksum(
+    session: *const SWNativeSession,
+) -> u64 {
+    if session.is_null() { return 0; }
+    let session = unsafe { &*session };
+    session.inner.world_checksum()
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn sw_native_session_apply_command_json(
+    session: *mut SWNativeSession,
+    command_json: *const u8,
+    command_len: usize,
+    output_checksum_after: *mut u64,
+) -> i32 {
+    if session.is_null() || command_json.is_null() || command_len == 0
+        || command_len > 64 * 1024 || output_checksum_after.is_null()
+    {
+        return -1;
+    }
+    let bytes = unsafe { std::slice::from_raw_parts(command_json, command_len) };
+    let Ok(json_str) = std::str::from_utf8(bytes) else { return -1 };
+    let session = unsafe { &mut *session };
+    match session.inner.apply_verified_command_json(json_str) {
+        Ok(receipt) => {
+            unsafe { *output_checksum_after = receipt.checksum_after; }
+            0
+        }
+        Err(error) => session_error_code(error),
+    }
 }
 
 /// Return the source catalogue used to build Android's build and training palettes.

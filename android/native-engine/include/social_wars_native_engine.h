@@ -61,13 +61,18 @@ typedef struct SWNativeSession SWNativeSession;
  * -19 invalid timestamp; -20 experience overflow; -22 level requirement not met;
  * -23 no eligible training facility; -24 building is under construction;
  * -25 construction timestamp overflow; -44 unit is not player-owned;
- * -45 attack target is owned by the attacking player; -46 player population limit reached.
+ * -45 attack target is owned by the attacking player; -46 player population limit reached;
+ * -47 storage cap reached; -48 invalid/replayed verified command;
+ * -49 research unavailable/active/completed; -50 campaign locked/active/inactive;
+ * -51 goal missing or already claimed; -52 training queue full or item missing;
+ * -53 legacy save import error.
  */
 SWNativeSession *sw_native_session_create(
     uint32_t width, uint32_t height,
     int64_t gold, int64_t cash, int64_t wood, int64_t oil, int64_t steel
 );
 SWNativeSession *sw_native_session_load(const uint8_t *save_json, uintptr_t save_len);
+SWNativeSession *sw_native_session_load_legacy(const uint8_t *save_json, uintptr_t save_len);
 void sw_native_session_destroy(SWNativeSession *session);
 /* Seed a pre-existing building into a scenario without player XP or a build timer. */
 int32_t sw_native_session_place_building(
@@ -148,6 +153,38 @@ int32_t sw_native_session_collect_building(
     uint64_t *output_cooldown_remaining
 );
 int32_t sw_native_session_advance_tick(SWNativeSession *session);
+
+int32_t sw_native_session_collect_all_ready(
+    SWNativeSession *session, uint64_t now_unix_seconds, uint32_t *output_count
+);
+int32_t sw_native_session_buy_inventory_item(
+    SWNativeSession *session, int64_t item_id, uint32_t quantity
+);
+int32_t sw_native_session_enqueue_training(
+    SWNativeSession *session, int64_t definition_id, int32_t x, int32_t y,
+    uint8_t owner, uint64_t now_unix_seconds, uint64_t *output_queue_id
+);
+int32_t sw_native_session_cancel_training(SWNativeSession *session, uint64_t queue_id);
+int32_t sw_native_session_order_attack_unit(
+    SWNativeSession *session, uint64_t unit_id, uint64_t target_unit_id
+);
+int32_t sw_native_session_start_research(
+    SWNativeSession *session, const uint8_t *tech_id, uintptr_t tech_id_len, uint64_t now_unix_seconds
+);
+int32_t sw_native_session_start_campaign(
+    SWNativeSession *session, uint32_t stage_id, uint64_t now_unix_seconds
+);
+int32_t sw_native_session_finish_campaign(
+    SWNativeSession *session, uint64_t now_unix_seconds, uint8_t *output_reward_granted
+);
+int32_t sw_native_session_claim_goal(
+    SWNativeSession *session, int64_t goal_id, int64_t *output_reward
+);
+uint64_t sw_native_session_world_checksum(const SWNativeSession *session);
+int32_t sw_native_session_apply_command_json(
+    SWNativeSession *session, const uint8_t *command_json, uintptr_t command_len,
+    uint64_t *output_checksum_after
+);
 
 /* JSON outputs use a size-query call with output=NULL and capacity=0.
  * The function returns required bytes, or a negative status on error.

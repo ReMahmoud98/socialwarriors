@@ -19,10 +19,13 @@ internal class SocialWarsSurface(
     private var selectedBuildingDefinitionId: Long? = null
     private var selectedBuildingInstanceId: Long? = null
     private var selectedWorkerProductionOption: Int? = null
+    private var previewRotationQuadrants: Int = 0
     var onCommandFeedback: ((String) -> Unit)? = null
     var onWorldStatus: ((String) -> Unit)? = null
     var onCombatSound: ((String) -> Unit)? = null
     var onUnitSelected: ((Long?) -> Unit)? = null
+    var onSnapshotUpdated: ((org.json.JSONObject) -> Unit)? = null
+    var onPlacementPreviewChanged: ((active: Boolean, x: Int, y: Int, valid: Boolean) -> Unit)? = null
 
     init {
         gameRenderer.onWorldStatus = { value ->
@@ -30,6 +33,9 @@ internal class SocialWarsSurface(
         }
         gameRenderer.onCombatSound = { value ->
             post { onCombatSound?.invoke(value) }
+        }
+        gameRenderer.onSnapshotUpdated = { snapshot ->
+            post { onSnapshotUpdated?.invoke(snapshot) }
         }
         setEGLContextClientVersion(2)
         preserveEGLContextOnPause = true
@@ -124,9 +130,47 @@ internal class SocialWarsSurface(
             return false
         }
         selectedBuildingDefinitionId = definitionId
+        previewRotationQuadrants = 0
         commandMode = CommandMode.PLACE_BUILDING
-        onCommandFeedback?.invoke("اضغط على خلية فارغة لوضع المبنى")
+        queueEvent { gameRenderer.clearPlacementPreview() }
+        onPlacementPreviewChanged?.invoke(true, 0, 0, false)
+        onCommandFeedback?.invoke("اضغط على الخريطة لمعاينة مكان البناء")
         return true
+    }
+
+    fun rotatePendingPlacement() {
+        val defId = selectedBuildingDefinitionId ?: return
+        if (commandMode != CommandMode.PLACE_BUILDING) return
+        previewRotationQuadrants = (previewRotationQuadrants + 1) % 4
+        queueEvent {
+            val preview = gameRenderer.rotatePlacementPreview(defId, previewRotationQuadrants)
+            post {
+                if (preview != null) {
+                    onPlacementPreviewChanged?.invoke(true, preview.first, preview.second, preview.third)
+                    onCommandFeedback?.invoke(
+                        if (preview.third) "اتجاه البناء مناسب (${preview.first}, ${preview.second})"
+                        else "الموقع غير صالح بعد التدوير"
+                    )
+                }
+            }
+        }
+    }
+
+    fun confirmPendingPlacement() {
+        val defId = selectedBuildingDefinitionId ?: return
+        if (commandMode != CommandMode.PLACE_BUILDING) return
+        val rot = previewRotationQuadrants
+        queueEvent {
+            val result = gameRenderer.confirmPlacementPreview(defId, rot)
+            post {
+                onCommandFeedback?.invoke(result)
+                if (result.startsWith("تم وضع المبنى")) {
+                    commandMode = CommandMode.NONE
+                    selectedBuildingDefinitionId = null
+                    onPlacementPreviewChanged?.invoke(false, 0, 0, false)
+                }
+            }
+        }
     }
 
     fun cancelCommandMode() {
@@ -134,6 +178,9 @@ internal class SocialWarsSurface(
         selectedBuildingDefinitionId = null
         selectedBuildingInstanceId = null
         selectedWorkerProductionOption = null
+        previewRotationQuadrants = 0
+        queueEvent { gameRenderer.clearPlacementPreview() }
+        onPlacementPreviewChanged?.invoke(false, 0, 0, false)
         onCommandFeedback?.invoke("تم إلغاء الأمر")
     }
 
@@ -156,6 +203,19 @@ internal class SocialWarsSurface(
         }
     }
 
+    @Synchronized fun collectAllReady(): Int = gameSession.collectAllReady()
+    @Synchronized fun buyInventoryItem(itemId: Long, quantity: Int) = gameSession.buyInventoryItem(itemId, quantity)
+    @Synchronized fun enqueueTraining(definitionId: Long, x: Int, y: Int, owner: Int = 1): Long =
+        gameSession.enqueueTraining(definitionId, x, y, owner)
+    @Synchronized fun cancelTraining(queueId: Long) = gameSession.cancelTraining(queueId)
+    @Synchronized fun upgradeBuilding(instanceId: Long): Long = gameSession.upgradeBuilding(instanceId)
+    @Synchronized fun startResearch(techId: String) = gameSession.startResearch(techId)
+    @Synchronized fun startCampaign(stageId: Int) = gameSession.startCampaign(stageId)
+    @Synchronized fun finishCampaign(): Boolean = gameSession.finishCampaign()
+    @Synchronized fun claimGoal(goalId: Long): Long = gameSession.claimGoal(goalId)
+    @Synchronized fun snapshotJson(): String = gameSession.snapshotJson()
+    @Synchronized fun catalogJson(): String = gameSession.catalogJson()
+
     @Synchronized
     fun saveSession(): ByteArray = gameSession.save()
 
@@ -166,7 +226,9 @@ internal class SocialWarsSurface(
         selectedUnitId = null
         selectedBuildingDefinitionId = null
         selectedBuildingInstanceId = null
+        previewRotationQuadrants = 0
         commandMode = CommandMode.NONE
+        onPlacementPreviewChanged?.invoke(false, 0, 0, false)
         queueEvent {
             gameRenderer.replaceSession(next)
             previous.close()
@@ -287,7 +349,41 @@ internal class SocialWarsSurface(
             return
         }
         if ((mode == CommandMode.MOVE || mode == CommandMode.ATTACK) && unitId == null) return
-        if (mode == CommandMode.PLACE_BUILDING && buildingId == null) return
+        if (mode == CommandMode.PLACE_BUILDING) {
+            val defId = buildingId ?: return
+            val rot = previewRotationQuadrants
+            queueEvent {
+                val previousCell = gameRenderer.currentPlacementCell()
+                val preview = gameRenderer.previewBuildingAt(x, y, defId, rot)
+                if (preview != null && previousCell != null &&
+                    previousCell.first == preview.first && previousCell.second == preview.second &&
+                    preview.third
+                ) {
+                    val placed = gameRenderer.confirmPlacementPreview(defId, rot)
+                    post {
+                        onCommandFeedback?.invoke(placed)
+                        if (placed.startsWith("تم وضع المبنى")) {
+                            commandMode = CommandMode.NONE
+                            selectedBuildingDefinitionId = null
+                            onPlacementPreviewChanged?.invoke(false, 0, 0, false)
+                        }
+                    }
+                } else {
+                    post {
+                        if (preview != null) {
+                            onPlacementPreviewChanged?.invoke(true, preview.first, preview.second, preview.third)
+                            onCommandFeedback?.invoke(
+                                if (preview.third) "معاينة صالحة عند ${preview.first}, ${preview.second} — اضغط مجدداً أو زر التأكيد"
+                                else "الموقع (${preview.first}, ${preview.second}) مشغول أو خارج الخريطة"
+                            )
+                        } else {
+                            onCommandFeedback?.invoke("اضغط داخل حدود الخريطة")
+                        }
+                    }
+                }
+            }
+            return
+        }
         if (mode == CommandMode.MOVE_BUILDING) {
             val sourceBuildingId = selectedBuildingInstanceId
             if (sourceBuildingId == null) {
@@ -336,7 +432,7 @@ internal class SocialWarsSurface(
             val result = when (mode) {
                 CommandMode.MOVE -> gameRenderer.orderMoveAt(x, y, unitId!!)
                 CommandMode.ATTACK -> gameRenderer.orderAttackAt(x, y, unitId!!)
-                CommandMode.PLACE_BUILDING -> gameRenderer.placeBuildingAt(x, y, buildingId!!)
+                CommandMode.PLACE_BUILDING -> ""
                 CommandMode.COLLECT -> gameRenderer.collectBuildingAt(x, y)
                 CommandMode.WORKER_ASSIGN -> gameRenderer.assignWorkerAt(
                     x, y, unitId!!, productionOptionIndex!!, 1

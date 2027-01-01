@@ -220,6 +220,23 @@ impl NativeCatalog {
                     .is_some_and(|value| value > 0);
                 let is_silo = number(properties.get("silo")).is_some_and(|value| value > 0);
                 let is_depot = number(properties.get("depot")).is_some_and(|value| value > 0);
+                let mut attack_damage = number(item.get("attack"))
+                    .and_then(|value| u32::try_from(value).ok())
+                    .unwrap_or(0);
+                let mut attack_range = number(item.get("attack_range"))
+                    .and_then(|value| u16::try_from(value).ok())
+                    .unwrap_or(0);
+                if attack_damage == 0 && (id == 22 || id == 50 || id == 128 || subcategory_id == 21) {
+                    attack_damage = match id {
+                        22 => 18,
+                        50 => 24,
+                        128 => 38,
+                        _ => 15,
+                    };
+                    if attack_range == 0 {
+                        attack_range = if id == 128 { 7 } else { 5 };
+                    }
+                }
                 let definition = BuildingDefinition {
                     id, name, width, height, max_health: health, min_level,
                     in_store, category_id, subcategory_id, display_order,
@@ -227,7 +244,7 @@ impl NativeCatalog {
                     upgrade_inventory_requirements, population, unit_capacity,
                     grants_population, raises_population_cap, is_silo, is_depot,
                     cost, sprite_key, collect_amount, collect_resource, collect_experience,
-                    activation_seconds, max_collects,
+                    activation_seconds, max_collects, attack_damage, attack_range,
                 };
                 if catalog.buildings.insert(id, definition).is_some() {
                     return Err(CatalogError::DuplicateId { id, kind: "building" });
@@ -246,10 +263,35 @@ impl NativeCatalog {
                 let is_worker = number(properties.get("worker")).is_some_and(|value| value > 0);
                 let is_harvester = number(properties.get("harvester")).is_some_and(|value| value > 0);
                 let population = non_negative_u32(item.get("population")).unwrap_or(0);
+                let lower_name = name.to_ascii_lowercase();
+                let lower_sprite = sprite_name.to_ascii_lowercase();
+                let is_air = number(properties.get("flying")).is_some_and(|v| v > 0)
+                    || number(properties.get("air")).is_some_and(|v| v > 0)
+                    || lower_name.contains("helicopter")
+                    || lower_name.contains("aircraft")
+                    || lower_name.contains("plane")
+                    || lower_name.contains("chopper")
+                    || lower_sprite.contains("helicopter")
+                    || lower_sprite.contains("aircraft");
+                let is_naval = !is_air && (
+                    number(properties.get("naval")).is_some_and(|v| v > 0)
+                        || number(properties.get("water")).is_some_and(|v| v > 0)
+                        || lower_name.contains("ship")
+                        || lower_name.contains("boat")
+                        || lower_name.contains("submarine")
+                        || lower_sprite.contains("ship")
+                );
+                let domain = if is_air {
+                    crate::UnitDomain::Air
+                } else if is_naval {
+                    crate::UnitDomain::Naval
+                } else {
+                    crate::UnitDomain::Ground
+                };
                 let definition = UnitDefinition {
                     id, name, max_health: health, population, damage, attack_range,
                     move_per_tick, min_level, experience_reward, cost, sprite_key,
-                    is_worker, is_harvester,
+                    is_worker, is_harvester, domain,
                 };
                 if catalog.units.insert(id, definition).is_some() {
                     return Err(CatalogError::DuplicateId { id, kind: "unit" });

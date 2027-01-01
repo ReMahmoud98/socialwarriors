@@ -26,8 +26,19 @@ internal class SocialWarsRenderer(
         val footprintHeight: Int,
         val layer: Int,
         val animation: String,
+        val health: Long = 0L,
+        val maxHealth: Long = 0L,
+        val domain: Int = 0,
         val constructionRemainingSeconds: Long? = null,
         val constructionTotalSeconds: Long? = null
+    )
+    private data class PlacementPreviewState(
+        val definitionId: Long,
+        val x: Int,
+        val y: Int,
+        val footprintWidth: Int,
+        val footprintHeight: Int,
+        val valid: Boolean
     )
     private companion object {
         const val MAX_TIMELINE_SPRITES = 500
@@ -98,18 +109,23 @@ internal class SocialWarsRenderer(
     private var timelineStartNanos = 0L
     private var runtimeSpriteAssets: List<RuntimeSpriteAsset> = emptyList()
     private var runtimeSpriteAssetsByKey: Map<String, RuntimeSpriteAsset> = emptyMap()
-    private val gridWorldX = FloatArray(21 * 21) { index -> (index / 21).toFloat() }
-    private val gridWorldY = FloatArray(21 * 21) { index -> (index % 21).toFloat() }
-    private val gridScreenPoints = Array(21 * 21) { FloatArray(2) }
+    @Volatile private var mapWidth = 20
+    @Volatile private var mapHeight = 20
+    private var gridWorldX = FloatArray(21 * 21) { index -> (index / 21).toFloat() }
+    private var gridWorldY = FloatArray(21 * 21) { index -> (index % 21).toFloat() }
+    private var gridScreenPoints = Array(21 * 21) { FloatArray(2) }
     private var nativeSceneSprites: List<NativeSceneSprite> = emptyList()
     private val activeCombatEffects = ArrayList<ActiveCombatEffect>()
     private var selectedUnitInstanceId: Long? = null
+    @Volatile private var placementPreview: PlacementPreviewState? = null
     private val processedCombatEvents = LinkedHashSet<String>()
     private var lastSessionSnapshotNanos = 0L
     private var lastSimulationTickNanos = 0L
+    private var lastSnapshotEmitNanos = 0L
     private var lastResourceStatus: String? = null
     var onWorldStatus: ((String) -> Unit)? = null
     var onCombatSound: ((String) -> Unit)? = null
+    var onSnapshotUpdated: ((org.json.JSONObject) -> Unit)? = null
     private val vertexShader = """
         attribute vec2 aPosition;
         attribute vec4 aColor;
@@ -133,12 +149,24 @@ internal class SocialWarsRenderer(
     private val tileWidth = 64f
     private val tileHeight = 32f
     private val worldGeometry = FloatGeometry(44_800)
-    private val constructionGeometry = FloatGeometry(720)
+    private val constructionGeometry = FloatGeometry(2_048)
+    private val overlayGeometry = FloatGeometry(2_048)
+    private val placementPreviewGeometry = FloatGeometry(512)
     private val timelineBatchGeometry = FloatGeometry(MAX_TIMELINE_SPRITES * 24)
     private lateinit var timelineBatchBuffer: FloatBuffer
     // Reuse selection-highlight geometry and projected corners between frames.
     private val selectedHighlightGeometry = FloatGeometry(96)
     private val selectedHighlightColor = floatArrayOf(1f, 0.76f, 0.22f, 0.96f)
+    private val enemyMarkerColor = floatArrayOf(0.95f, 0.24f, 0.24f, 0.85f)
+    private val neutralMarkerColor = floatArrayOf(0.95f, 0.72f, 0.18f, 0.80f)
+    private val shadowColor = floatArrayOf(0.02f, 0.04f, 0.06f, 0.52f)
+    private val previewValidFillColor = floatArrayOf(0.18f, 0.82f, 0.42f, 0.34f)
+    private val previewValidEdgeColor = floatArrayOf(0.28f, 0.96f, 0.52f, 0.95f)
+    private val previewInvalidFillColor = floatArrayOf(0.88f, 0.22f, 0.22f, 0.38f)
+    private val previewInvalidEdgeColor = floatArrayOf(1f, 0.34f, 0.34f, 0.95f)
+    private val healthBarBgColor = floatArrayOf(0.05f, 0.07f, 0.09f, 0.90f)
+    private val healthBarSelfColor = floatArrayOf(0.22f, 0.84f, 0.44f, 0.96f)
+    private val healthBarEnemyColor = floatArrayOf(0.92f, 0.26f, 0.24f, 0.96f)
     private val selectedHighlightPoints = Array(4) { FloatArray(2) }
     private val constructionLeftPoint = FloatArray(2)
     private val constructionRightPoint = FloatArray(2)
@@ -214,8 +242,11 @@ internal class SocialWarsRenderer(
     override fun onDrawFrame(gl: GL10?) {
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
         if (program == 0) return
-        // The static board geometry changes only when the camera or viewport changes.
+        // The static board geometry changes only when the camera, viewport, or world dimensions change.
         if (gridGeometryDirty) {
+            val w = mapWidth
+            val h = mapHeight
+            val stride = h + 1
             val vertices = worldGeometry
             vertices.clear()
             val projected = NativeBridge.projectGrid(
@@ -228,9 +259,9 @@ internal class SocialWarsRenderer(
                 point[0] = projected[source] / width * 2f - 1f
                 point[1] = 1f - projected[source + 1] / height * 2f
             }
-            fun gridPoint(x: Int, y: Int): FloatArray = gridScreenPoints[x * 21 + y]
+            fun gridPoint(x: Int, y: Int): FloatArray = gridScreenPoints[x * stride + y]
 
-            for (y in 0 until 20) for (x in 0 until 20) {
+            for (y in 0 until h) for (x in 0 until w) {
                 val p0 = gridPoint(x, y)
                 val p1 = gridPoint(x + 1, y)
                 val p2 = gridPoint(x + 1, y + 1)
@@ -241,10 +272,10 @@ internal class SocialWarsRenderer(
                 )
             }
             // Draw each shared grid edge once instead of drawing all four edges for every tile.
-            for (y in 0..20) for (x in 0 until 20) {
+            for (y in 0..h) for (x in 0 until w) {
                 line(vertices, gridPoint(x, y), gridPoint(x + 1, y), gridEdgeColor)
             }
-            for (x in 0..20) for (y in 0 until 20) {
+            for (x in 0..w) for (y in 0 until h) {
                 line(vertices, gridPoint(x, y), gridPoint(x, y + 1), gridEdgeColor)
             }
 
@@ -272,7 +303,33 @@ internal class SocialWarsRenderer(
             val assetsByKey = runtimeSpriteAssetsByKey
             val constructionVertices = constructionGeometry
             constructionVertices.clear()
+            val overlays = overlayGeometry
+            overlays.clear()
+
+            // First pass: air-unit ground shadows and enemy/neutral territory markers under sprites.
             for (item in nativeSceneSprites) {
+                if (item.layer == 1 && item.domain == 1) {
+                    appendGroundShadow(overlays, item.worldX, item.worldY)
+                }
+                if (item.owner == 2 || item.owner == 3) {
+                    val color = if (item.owner == 2) enemyMarkerColor else neutralMarkerColor
+                    appendFootprintBorder(
+                        overlays,
+                        item.worldX,
+                        item.worldY,
+                        item.footprintWidth.toFloat(),
+                        item.footprintHeight.toFloat(),
+                        color
+                    )
+                }
+            }
+            drawSolidGeometry(overlays)
+            overlays.clear()
+
+            for (item in nativeSceneSprites) {
+                // Air units hover visually above their tile along the vertical isometric screen axis.
+                val renderX = if (item.layer == 1 && item.domain == 1) item.worldX - 0.45f else item.worldX
+                val renderY = if (item.layer == 1 && item.domain == 1) item.worldY - 0.45f else item.worldY
                 val asset = assetsByKey[item.spriteKey]
                 if (asset != null) {
                     val instances = asset.timelinePlayer
@@ -280,13 +337,13 @@ internal class SocialWarsRenderer(
                         .orEmpty()
                     if (instances.isNotEmpty()) {
                         drawTimelineBatch(
-                            instances, item.worldX, item.worldY,
+                            instances, renderX, renderY,
                             asset.textureIds, asset.regionsById, asset.shapesById
                         )
                     } else {
                         asset.regionsById.values.firstOrNull()?.let { region ->
                             drawAtlasSprite(
-                                region, item.worldX, item.worldY,
+                                region, renderX, renderY,
                                 asset.textureIds
                             )
                         }
@@ -295,8 +352,12 @@ internal class SocialWarsRenderer(
                 if (item.constructionRemainingSeconds != null) {
                     appendConstructionProgress(constructionVertices, item)
                 }
+                if (item.maxHealth > 0L && (item.health < item.maxHealth || item.owner == 2)) {
+                    appendHealthBar(overlays, item, renderX, renderY)
+                }
             }
             drawSolidGeometry(constructionVertices)
+            drawSolidGeometry(overlays)
 
             val effectIterator = activeCombatEffects.iterator()
             while (effectIterator.hasNext()) {
@@ -331,6 +392,7 @@ internal class SocialWarsRenderer(
                 }
             }
         }
+        drawPlacementPreview()
         drawSelectedUnitHighlight()
         GLES20.glDisableVertexAttribArray(colorHandle)
     }
@@ -342,14 +404,103 @@ internal class SocialWarsRenderer(
         activeCombatEffects.clear()
         processedCombatEvents.clear()
         selectedUnitInstanceId = null
+        placementPreview = null
         lastResourceStatus = null
         lastSessionSnapshotNanos = 0L
         lastSimulationTickNanos = 0L
+        lastSnapshotEmitNanos = 0L
+        gridGeometryDirty = true
     }
 
 
     fun setSelectedUnit(instanceId: Long?) {
         selectedUnitInstanceId = instanceId
+    }
+
+    fun clearPlacementPreview() {
+        placementPreview = null
+    }
+
+    fun previewBuildingAt(
+        screenX: Float,
+        screenY: Float,
+        definitionId: Long,
+        rotationQuadrants: Int
+    ): Triple<Int, Int, Boolean>? {
+        updateNativeSessionScene(System.nanoTime())
+        val cell = screenToWorldCell(screenX, screenY) ?: return null
+        return updatePlacementPreviewAtCell(cell.first, cell.second, definitionId, rotationQuadrants)
+    }
+
+    fun rotatePlacementPreview(
+        definitionId: Long,
+        rotationQuadrants: Int
+    ): Triple<Int, Int, Boolean>? {
+        val current = placementPreview ?: return null
+        return updatePlacementPreviewAtCell(current.x, current.y, definitionId, rotationQuadrants)
+    }
+
+    fun currentPlacementCell(): Pair<Int, Int>? = placementPreview?.let { it.x to it.y }
+
+    private fun updatePlacementPreviewAtCell(
+        x: Int,
+        y: Int,
+        definitionId: Long,
+        rotationQuadrants: Int
+    ): Triple<Int, Int, Boolean> {
+        val base = gameSession.buildingFootprint(definitionId) ?: (1 to 1)
+        val rotated = (rotationQuadrants and 1) == 1
+        val fpW = if (rotated) base.second else base.first
+        val fpH = if (rotated) base.first else base.second
+        val valid = isFootprintClear(x, y, fpW, fpH)
+        placementPreview = PlacementPreviewState(
+            definitionId = definitionId,
+            x = x,
+            y = y,
+            footprintWidth = fpW,
+            footprintHeight = fpH,
+            valid = valid
+        )
+        return Triple(x, y, valid)
+    }
+
+    private fun isFootprintClear(x: Int, y: Int, w: Int, h: Int): Boolean {
+        if (w <= 0 || h <= 0 || x < 0 || y < 0 || x + w > mapWidth || y + h > mapHeight) {
+            return false
+        }
+        val right = x + w
+        val bottom = y + h
+        for (item in nativeSceneSprites) {
+            if (item.layer == 0) {
+                val bx = item.worldX.toInt()
+                val by = item.worldY.toInt()
+                if (x < bx + item.footprintWidth && right > bx &&
+                    y < by + item.footprintHeight && bottom > by
+                ) {
+                    return false
+                }
+            } else if (item.layer == 1) {
+                val ux = item.worldX.roundToInt()
+                val uy = item.worldY.roundToInt()
+                if (ux in x until right && uy in y until bottom) {
+                    return false
+                }
+            }
+        }
+        return true
+    }
+
+    fun confirmPlacementPreview(definitionId: Long, rotationQuadrants: Int): String {
+        val preview = placementPreview ?: return "اضغط على الخريطة أولاً لمعاينة موقع البناء"
+        return try {
+            val instanceId = gameSession.placeBuilding(
+                definitionId, preview.x, preview.y, rotationQuadrants
+            )
+            placementPreview = null
+            "تم وضع المبنى $instanceId في ${preview.x}, ${preview.y}"
+        } catch (error: Exception) {
+            error.message ?: "تعذر وضع المبنى"
+        }
     }
 
     /**
@@ -471,8 +622,8 @@ internal class SocialWarsRenderer(
         val item = nativeSceneSprites.firstOrNull {
             it.instanceId == selected && it.layer == 1
         } ?: return
-        val x = item.worldX
-        val y = item.worldY
+        val x = if (item.domain == 1) item.worldX - 0.45f else item.worldX
+        val y = if (item.domain == 1) item.worldY - 0.45f else item.worldY
         val p0 = selectedHighlightPoints[0]
         val p1 = selectedHighlightPoints[1]
         val p2 = selectedHighlightPoints[2]
@@ -491,6 +642,110 @@ internal class SocialWarsRenderer(
         line(geometry, p2, p3, color)
         line(geometry, p3, p0, color)
         drawSolidGeometry(geometry)
+    }
+
+    private fun drawPlacementPreview() {
+        val preview = placementPreview ?: return
+        val x0 = preview.x.toFloat()
+        val y0 = preview.y.toFloat()
+        val x1 = (preview.x + preview.footprintWidth).toFloat()
+        val y1 = (preview.y + preview.footprintHeight).toFloat()
+        val p0 = selectedHighlightPoints[0]
+        val p1 = selectedHighlightPoints[1]
+        val p2 = selectedHighlightPoints[2]
+        val p3 = selectedHighlightPoints[3]
+        if (!projectInto(x0, y0, p0)
+            || !projectInto(x1, y0, p1)
+            || !projectInto(x1, y1, p2)
+            || !projectInto(x0, y1, p3)
+        ) return
+        val fillColor = if (preview.valid) previewValidFillColor else previewInvalidFillColor
+        val edgeColor = if (preview.valid) previewValidEdgeColor else previewInvalidEdgeColor
+        val geom = placementPreviewGeometry
+        geom.clear()
+        quad(geom, p0, p1, p2, p3, fillColor)
+        line(geom, p0, p1, edgeColor)
+        line(geom, p1, p2, edgeColor)
+        line(geom, p2, p3, edgeColor)
+        line(geom, p3, p0, edgeColor)
+        drawSolidGeometry(geom)
+    }
+
+    private fun appendGroundShadow(out: FloatGeometry, worldX: Float, worldY: Float) {
+        val p0 = selectedHighlightPoints[0]
+        val p1 = selectedHighlightPoints[1]
+        val p2 = selectedHighlightPoints[2]
+        val p3 = selectedHighlightPoints[3]
+        if (!projectInto(worldX + 0.15f, worldY + 0.15f, p0)
+            || !projectInto(worldX + 0.85f, worldY + 0.15f, p1)
+            || !projectInto(worldX + 0.85f, worldY + 0.85f, p2)
+            || !projectInto(worldX + 0.15f, worldY + 0.85f, p3)
+        ) return
+        quad(out, p0, p1, p2, p3, shadowColor)
+    }
+
+    private fun appendFootprintBorder(
+        out: FloatGeometry,
+        worldX: Float,
+        worldY: Float,
+        footprintW: Float,
+        footprintH: Float,
+        color: FloatArray
+    ) {
+        val p0 = selectedHighlightPoints[0]
+        val p1 = selectedHighlightPoints[1]
+        val p2 = selectedHighlightPoints[2]
+        val p3 = selectedHighlightPoints[3]
+        if (!projectInto(worldX, worldY, p0)
+            || !projectInto(worldX + footprintW, worldY, p1)
+            || !projectInto(worldX + footprintW, worldY + footprintH, p2)
+            || !projectInto(worldX, worldY + footprintH, p3)
+        ) return
+        line(out, p0, p1, color)
+        line(out, p1, p2, color)
+        line(out, p2, p3, color)
+        line(out, p3, p0, color)
+    }
+
+    private fun appendHealthBar(
+        out: FloatGeometry,
+        item: NativeSceneSprite,
+        renderX: Float,
+        renderY: Float
+    ) {
+        if (item.maxHealth <= 0L) return
+        val left = constructionLeftPoint
+        val right = constructionRightPoint
+        val w = item.footprintWidth.toFloat()
+        val h = item.footprintHeight.toFloat()
+        if (!projectInto(renderX, renderY + h, left)
+            || !projectInto(renderX + w, renderY + h, right)
+        ) return
+        val barWidth = ((right[0] - left[0]) * 0.72f).coerceIn(0.025f, 0.22f)
+        val barLeft = (left[0] + right[0]) * 0.5f - barWidth * 0.5f
+        val barBottom = max(left[1], right[1]) + if (item.layer == 1) 0.055f else 0.032f
+        val barHeight = 0.011f
+        quad(
+            out,
+            barLeft, barBottom,
+            barLeft + barWidth, barBottom,
+            barLeft + barWidth, barBottom + barHeight,
+            barLeft, barBottom + barHeight,
+            healthBarBgColor
+        )
+        val ratio = (item.health.toFloat() / item.maxHealth.toFloat()).coerceIn(0f, 1f)
+        val fillWidth = barWidth * ratio
+        if (fillWidth > 0.002f) {
+            val fillColor = if (item.owner == 1) healthBarSelfColor else healthBarEnemyColor
+            quad(
+                out,
+                barLeft, barBottom,
+                barLeft + fillWidth, barBottom,
+                barLeft + fillWidth, barBottom + barHeight,
+                barLeft, barBottom + barHeight,
+                fillColor
+            )
+        }
     }
 
     fun orderMoveAt(screenX: Float, screenY: Float, unitId: Long): String {
@@ -700,7 +955,40 @@ internal class SocialWarsRenderer(
     }
 
     fun orderAttackAt(screenX: Float, screenY: Float, unitId: Long): String {
-        updateNativeSessionScene(System.nanoTime())
+        val now = System.nanoTime()
+        updateNativeSessionScene(now)
+        // First check if the player tapped directly on an enemy/neutral unit.
+        var bestEnemyUnit: NativeSceneSprite? = null
+        var bestUnitDist = Float.POSITIVE_INFINITY
+        val padding = 16f * context.resources.displayMetrics.density
+        for (item in nativeSceneSprites.asReversed()) {
+            if (item.layer != 1 || item.owner == 1) continue
+            val bounds = spriteHitBounds(item, now) ?: continue
+            val dx = when {
+                screenX < bounds[0] -> bounds[0] - screenX
+                screenX > bounds[2] -> screenX - bounds[2]
+                else -> 0f
+            }
+            val dy = when {
+                screenY < bounds[1] -> bounds[1] - screenY
+                screenY > bounds[3] -> screenY - bounds[3]
+                else -> 0f
+            }
+            val dist = dx * dx + dy * dy
+            if (dist <= padding * padding && dist < bestUnitDist) {
+                bestUnitDist = dist
+                bestEnemyUnit = item
+            }
+        }
+        if (bestEnemyUnit != null) {
+            return try {
+                gameSession.orderAttackUnit(unitId, bestEnemyUnit.instanceId)
+                "تم إصدار أمر الهجوم على الوحدة #${bestEnemyUnit.instanceId}"
+            } catch (error: Exception) {
+                error.message ?: "تعذر تنفيذ أمر الهجوم على الوحدة"
+            }
+        }
+
         val tappedCell = screenToWorldCell(screenX, screenY)
         val directHit = tappedCell?.let { cell ->
             nativeSceneSprites.firstOrNull { item ->
@@ -731,13 +1019,22 @@ internal class SocialWarsRenderer(
             }
         }
         val target = directHit ?: closest
-            ?: return "لم يتم تحديد مبنى؛ اضغط داخل مساحة المبنى"
+            ?: return "لم يتم تحديد هدف؛ اضغط على مبنى أو وحدة معادية"
         return try {
             gameSession.orderAttack(unitId, target.instanceId)
             "تم إصدار أمر الهجوم على المبنى ${target.instanceId}"
         } catch (error: Exception) {
             error.message ?: "تعذر تنفيذ أمر الهجوم"
         }
+    }
+
+    private fun rebuildGridArrays(w: Int, h: Int) {
+        val cols = w + 1
+        val rows = h + 1
+        val total = cols * rows
+        gridWorldX = FloatArray(total) { index -> (index / rows).toFloat() }
+        gridWorldY = FloatArray(total) { index -> (index % rows).toFloat() }
+        gridScreenPoints = Array(total) { FloatArray(2) }
     }
 
     private fun screenToWorldCell(screenX: Float, screenY: Float): Pair<Int, Int>? {
@@ -749,7 +1046,7 @@ internal class SocialWarsRenderer(
         if (!worldX.isFinite() || !worldY.isFinite()) return null
         val cellX = worldX.roundToInt()
         val cellY = worldY.roundToInt()
-        if (cellX !in 0..19 || cellY !in 0..19) return null
+        if (cellX !in 0 until mapWidth || cellY !in 0 until mapHeight) return null
         return cellX to cellY
     }
 
@@ -771,6 +1068,17 @@ internal class SocialWarsRenderer(
         lastSessionSnapshotNanos = nowNanos
         try {
             val root = org.json.JSONObject(gameSession.snapshotJson())
+            val snapWidth = root.optInt("width", 20).coerceIn(4, 64)
+            val snapHeight = root.optInt("height", 20).coerceIn(4, 64)
+            if (snapWidth != mapWidth || snapHeight != mapHeight) {
+                mapWidth = snapWidth
+                mapHeight = snapHeight
+                rebuildGridArrays(snapWidth, snapHeight)
+                centerX = snapWidth * 0.5f
+                centerY = snapHeight * 0.5f
+                clampCameraCenter()
+                gridGeometryDirty = true
+            }
             val resources = root.optJSONObject("resources")
             if (resources != null) {
                 val level = root.optInt("level", 1)
@@ -902,6 +1210,10 @@ internal class SocialWarsRenderer(
                     onWorldStatus?.invoke(status)
                 }
             }
+            if (lastSnapshotEmitNanos == 0L || nowNanos - lastSnapshotEmitNanos >= 450_000_000L) {
+                lastSnapshotEmitNanos = nowNanos
+                onSnapshotUpdated?.invoke(root)
+            }
             val constructionRecords = root.optJSONArray("constructing_buildings")
             val constructionById = HashMap<Long, Pair<Long, Long>>()
             if (constructionRecords != null) {
@@ -932,13 +1244,19 @@ internal class SocialWarsRenderer(
                         footprintHeight = item.optInt("footprint_height", 1).coerceAtLeast(1),
                         layer = item.optInt("layer", 0),
                         animation = item.optString("animation", "idle"),
+                        health = item.optLong("health", 0L),
+                        maxHealth = item.optLong("max_health", 0L),
+                        domain = item.optInt("domain", 0),
                         constructionRemainingSeconds = construction?.first,
                         constructionTotalSeconds = construction?.second
                     )
                 )
             }
             val orderedItems = updated.sortedWith(
-                compareBy<NativeSceneSprite> { it.worldY }.thenBy { it.layer }
+                compareBy<NativeSceneSprite> { it.worldX + it.worldY }
+                    .thenBy { it.worldY }
+                    .thenBy { it.layer }
+                    .thenBy { it.instanceId }
             )
             queueCombatEffects(root, orderedItems, nowNanos)
             nativeSceneSprites = orderedItems
@@ -971,9 +1289,11 @@ internal class SocialWarsRenderer(
             }
 
             val attackerKey = itemsById[attackerId]?.spriteKey.orEmpty()
+            val attackerIsBuilding = event.optBoolean("attacker_is_building", false)
             val destroyed = event.optBoolean("target_destroyed", false)
             val effectKey = when {
                 destroyed -> "fx/b.fireExplosion.swf"
+                attackerIsBuilding -> "fx/b.laserBlue.swf"
                 attackerKey.contains("1245_reptile_gun") -> "fx/b.nuclear.swf"
                 attackerKey.contains("1002_Red_Tank") -> "fx/p.tankMissile.swf"
                 attackerKey.contains("1006_red_bazooka_jeep") -> "fx/b.missile.swf"
@@ -986,6 +1306,7 @@ internal class SocialWarsRenderer(
             }
             val soundName = when {
                 destroyed -> "explo1.mp3"
+                attackerIsBuilding -> "misil.mp3"
                 attackerKey.contains("1245_reptile_gun") -> "misil.mp3"
                 attackerKey.contains("1002_Red_Tank") ||
                     attackerKey.contains("1006_red_bazooka_jeep") -> "misil.mp3"
@@ -1662,9 +1983,9 @@ internal class SocialWarsRenderer(
             ) * 0.5f
         val margin = 1.5f
         val minCenterX = margin - visibleHalfExtent
-        val maxCenterX = 20f - margin + visibleHalfExtent
+        val maxCenterX = mapWidth.toFloat() - margin + visibleHalfExtent
         val minCenterY = margin - visibleHalfExtent
-        val maxCenterY = 20f - margin + visibleHalfExtent
+        val maxCenterY = mapHeight.toFloat() - margin + visibleHalfExtent
         centerX = centerX.coerceIn(minCenterX, maxCenterX)
         centerY = centerY.coerceIn(minCenterY, maxCenterY)
     }

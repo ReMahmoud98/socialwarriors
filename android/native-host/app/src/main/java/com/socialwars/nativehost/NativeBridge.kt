@@ -65,6 +65,21 @@ internal object NativeBridge {
     /** Cached source catalogue for the dynamic build and training palettes. */
     external fun catalogSession(handle: Long): ByteArray?
 
+    external fun loadLegacySession(saveJson: ByteArray): Long
+    external fun collectAllReady(handle: Long, nowUnixSeconds: Long): Long
+    external fun buyInventoryItem(handle: Long, itemId: Long, quantity: Int): Int
+    external fun enqueueTraining(
+        handle: Long, definitionId: Long, x: Int, y: Int, owner: Int, nowUnixSeconds: Long
+    ): Long
+    external fun cancelTraining(handle: Long, queueId: Long): Int
+    external fun orderAttackUnit(handle: Long, unitId: Long, targetUnitId: Long): Int
+    external fun startResearch(handle: Long, techIdUtf8: ByteArray, nowUnixSeconds: Long): Int
+    external fun startCampaign(handle: Long, stageId: Int, nowUnixSeconds: Long): Int
+    external fun finishCampaign(handle: Long, nowUnixSeconds: Long): Int
+    external fun claimGoal(handle: Long, goalId: Long): Long
+    external fun worldChecksum(handle: Long): Long
+    external fun applyCommandJson(handle: Long, commandJson: ByteArray): LongArray?
+
     external fun protocolVersion(): Int
 
     /** 0 means valid; negative values follow the Rust C ABI validation contract. */
