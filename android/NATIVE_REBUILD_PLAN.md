@@ -741,12 +741,20 @@ Source-only implementation. Compilation, test execution, emulator/device validat
 ### 1 January 2027 — verifiable single-player goals and lifetime progress
 
 - Replaced the goal-description keyword heuristic with explicit source-catalogue mappings for supported build, population, worker, training, farm, tree-harvest, decoration, wonder, market, and facility objectives. Target counts are read from goal titles only; unrelated numbers in hints/descriptions can no longer inflate requirements.
-- Objectives whose original actions are not implemented in the offline native slice (friend visits, map expansion, animal capture, stone extraction, Gold Mine/Gold Vein harvesting, Troll hunting where no Troll definition exists, and other social-era actions) remain unclaimable rather than being completed by unrelated buildings.
+- Objectives whose original actions are not implemented in the offline native slice (friend visits, new map-purchase interactions, animal capture, stone extraction, Gold Mine/Gold Vein harvesting, Troll hunting where no Troll definition exists, and other social-era actions) remain unclaimable rather than being completed by unrelated buildings. Historical permanent map-expansion progress is imported from the original selected map's unique expansion IDs, subtracting its four starter plots, and supports the original expansion milestones.
 - Added backwards-compatible lifetime resource totals, collection-event counts, per-unit completed-training history, tree-harvest counts, enemy building/unit destruction counts, and troll defeat counts. Tree milestones count only the original Tree/Trees resource nodes; ordinary wood factories do not count as trees. These are recorded from successful native collection/worker reward paths and player-caused combat destruction events, then used by supported quest objectives. Training goals count completed player training rather than seeded/imported starting units; building goals now use source subcategories and exact training-facility links.
 - Added the new durable counters to the deterministic world checksum. Added source regression cases for objective specificity, lifetime counter save/restore, old-save defaults, and player-caused combat progress.
 - Android audio settings now expose independent persisted volume sliders for sound effects and background/battle music.
 
 All changes in this section are source-only. Tests, compilation, emulator/device validation, and APK packaging remain unrun.
+
+### 1 January 2027 — legacy permanent expansion progress
+
+- Legacy import now reads the selected map's `expansions` array, de-duplicates positive plot IDs, and stores the count beyond the four original starter plots in a backwards-compatible world counter.
+- Goals 43, 53, 65, 78, and 89 use that counter; the Goals panel displays the imported number. The import regression fixture covers duplicate IDs, starter-plot subtraction, goal thresholds, and selected-map identity.
+- This restores historical progress only. New land purchases, adjacency checks, expansion costs, and save-time expansion unlocks are still not implemented in the native single-player engine.
+
+Source-only implementation. Tests and builds remain unrun.
 
 ### 1 January 2027 — movement preflight and reward accounting
 
