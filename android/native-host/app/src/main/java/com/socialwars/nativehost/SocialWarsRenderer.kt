@@ -536,7 +536,7 @@ internal class SocialWarsRenderer(
         val cell = screenToWorldCell(screenX, screenY)
         val directHit = cell?.let { point ->
             nativeSceneSprites.firstOrNull { item ->
-                item.layer == 0
+                item.layer == 0 && item.owner == 1
                     && point.first >= item.worldX.toInt()
                     && point.second >= item.worldY.toInt()
                     && point.first < item.worldX.toInt() + item.footprintWidth
@@ -549,7 +549,7 @@ internal class SocialWarsRenderer(
         var closestId: Long? = null
         var closestDistance = hitRadius * hitRadius
         for (item in nativeSceneSprites) {
-            if (item.layer != 0) continue
+            if (item.layer != 0 || item.owner != 1) continue
             val point = NativeBridge.project(
                 centerX, centerY, zoom, width, height, tileWidth, tileHeight,
                 item.worldX + item.footprintWidth * 0.5f,
@@ -588,7 +588,7 @@ internal class SocialWarsRenderer(
         val tappedCell = screenToWorldCell(screenX, screenY)
         val directHit = tappedCell?.let { cell ->
             nativeSceneSprites.firstOrNull { item ->
-                item.layer == 0
+                item.layer == 0 && item.owner == 1
                     && cell.first >= item.worldX.toInt()
                     && cell.second >= item.worldY.toInt()
                     && cell.first < item.worldX.toInt() + item.footprintWidth
@@ -599,7 +599,7 @@ internal class SocialWarsRenderer(
         var closestDistance = 64f * 64f
         if (directHit == null) {
             for (item in nativeSceneSprites) {
-                if (item.layer != 0) continue
+                if (item.layer != 0 || item.owner != 1) continue
                 val pixel = NativeBridge.project(
                     centerX, centerY, zoom, width, height, tileWidth, tileHeight,
                     item.worldX + item.footprintWidth * 0.5f,
@@ -629,7 +629,7 @@ internal class SocialWarsRenderer(
         val tappedCell = screenToWorldCell(screenX, screenY)
         val directHit = tappedCell?.let { cell ->
             nativeSceneSprites.firstOrNull { item ->
-                item.layer == 0
+                item.layer == 0 && item.owner == 1
                     && cell.first >= item.worldX.toInt()
                     && cell.second >= item.worldY.toInt()
                     && cell.first < item.worldX.toInt() + item.footprintWidth
@@ -640,7 +640,7 @@ internal class SocialWarsRenderer(
         var closestDistance = 64f * 64f
         if (directHit == null) {
             for (item in nativeSceneSprites) {
-                if (item.layer != 0) continue
+                if (item.layer != 0 || item.owner != 1) continue
                 val pixel = NativeBridge.project(
                     centerX, centerY, zoom, width, height, tileWidth, tileHeight,
                     item.worldX + item.footprintWidth * 0.5f,
@@ -670,7 +670,7 @@ internal class SocialWarsRenderer(
         val tappedCell = screenToWorldCell(screenX, screenY)
         val directHit = tappedCell?.let { cell ->
             nativeSceneSprites.firstOrNull { item ->
-                item.layer == 0
+                item.layer == 0 && item.owner == 1
                     && cell.first >= item.worldX.toInt()
                     && cell.second >= item.worldY.toInt()
                     && cell.first < item.worldX.toInt() + item.footprintWidth
@@ -681,7 +681,7 @@ internal class SocialWarsRenderer(
         var closestDistance = 64f * 64f
         if (directHit == null) {
             for (item in nativeSceneSprites) {
-                if (item.layer != 0) continue
+                if (item.layer != 0 || item.owner != 1) continue
                 val pixel = NativeBridge.project(
                     centerX, centerY, zoom, width, height, tileWidth, tileHeight,
                     item.worldX + item.footprintWidth * 0.5f,
@@ -713,7 +713,7 @@ internal class SocialWarsRenderer(
         val tappedCell = screenToWorldCell(screenX, screenY)
         val directHit = tappedCell?.let { cell ->
             nativeSceneSprites.firstOrNull { item ->
-                item.layer == 0
+                item.layer == 0 && item.owner != 1
                     && cell.first >= item.worldX.toInt()
                     && cell.second >= item.worldY.toInt()
                     && cell.first < item.worldX.toInt() + item.footprintWidth
@@ -724,7 +724,7 @@ internal class SocialWarsRenderer(
         var closestDistance = 64f * 64f
         if (directHit == null) {
             for (item in nativeSceneSprites) {
-                if (item.layer != 0) continue
+                if (item.layer != 0 || item.owner == 1) continue
                 val pixel = NativeBridge.project(
                     centerX, centerY, zoom, width, height, tileWidth, tileHeight,
                     item.worldX + item.footprintWidth * 0.5f,
