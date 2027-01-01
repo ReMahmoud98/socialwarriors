@@ -1365,26 +1365,36 @@ internal class SocialWarsRenderer(
         if (shape.textureId == 0) return
         val anchor = project(worldX, worldY) ?: return
         val scale = zoom.coerceIn(0.55f, 2.5f) * 0.42
-        val corners = arrayOf(
-            instance.transform.point(shape.xminTwips.toDouble(), shape.yminTwips.toDouble()),
-            instance.transform.point(shape.xmaxTwips.toDouble(), shape.yminTwips.toDouble()),
-            instance.transform.point(shape.xmaxTwips.toDouble(), shape.ymaxTwips.toDouble()),
-            instance.transform.point(shape.xminTwips.toDouble(), shape.ymaxTwips.toDouble())
-        )
-        val positions = corners.map { point ->
-            floatArrayOf(
-                anchor[0] + (point.first / 20.0 * scale * 2.0 / width).toFloat(),
-                anchor[1] - (point.second / 20.0 * scale * 2.0 / height).toFloat()
-            )
-        }
-        val vertices = floatBuffer(floatArrayOf(
-            positions[0][0], positions[0][1], 0f, 0f,
-            positions[3][0], positions[3][1], 0f, 1f,
-            positions[2][0], positions[2][1], 1f, 1f,
-            positions[0][0], positions[0][1], 0f, 0f,
-            positions[2][0], positions[2][1], 1f, 1f,
-            positions[1][0], positions[1][1], 1f, 0f
-        ))
+        val transform = instance.transform
+        val left = shape.xminTwips.toDouble()
+        val right = shape.xmaxTwips.toDouble()
+        val top = shape.yminTwips.toDouble()
+        val bottom = shape.ymaxTwips.toDouble()
+        val x0 = transform.a * left + transform.c * top + transform.tx
+        val y0 = transform.b * left + transform.d * top + transform.ty
+        val x1 = transform.a * right + transform.c * top + transform.tx
+        val y1 = transform.b * right + transform.d * top + transform.ty
+        val x2 = transform.a * right + transform.c * bottom + transform.tx
+        val y2 = transform.b * right + transform.d * bottom + transform.ty
+        val x3 = transform.a * left + transform.c * bottom + transform.tx
+        val y3 = transform.b * left + transform.d * bottom + transform.ty
+        val p0x = anchor[0] + (x0 / 20.0 * scale * 2.0 / width).toFloat()
+        val p0y = anchor[1] - (y0 / 20.0 * scale * 2.0 / height).toFloat()
+        val p1x = anchor[0] + (x1 / 20.0 * scale * 2.0 / width).toFloat()
+        val p1y = anchor[1] - (y1 / 20.0 * scale * 2.0 / height).toFloat()
+        val p2x = anchor[0] + (x2 / 20.0 * scale * 2.0 / width).toFloat()
+        val p2y = anchor[1] - (y2 / 20.0 * scale * 2.0 / height).toFloat()
+        val p3x = anchor[0] + (x3 / 20.0 * scale * 2.0 / width).toFloat()
+        val p3y = anchor[1] - (y3 / 20.0 * scale * 2.0 / height).toFloat()
+        val vertices = timelineBatchBuffer
+        vertices.clear()
+        vertices.put(p0x).put(p0y).put(0f).put(0f)
+        vertices.put(p3x).put(p3y).put(0f).put(1f)
+        vertices.put(p2x).put(p2y).put(1f).put(1f)
+        vertices.put(p0x).put(p0y).put(0f).put(0f)
+        vertices.put(p2x).put(p2y).put(1f).put(1f)
+        vertices.put(p1x).put(p1y).put(1f).put(0f)
+        vertices.flip()
         GLES20.glUseProgram(textureProgram)
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, shape.textureId)
