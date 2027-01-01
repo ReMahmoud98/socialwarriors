@@ -4181,6 +4181,7 @@ fn advance_level_progression(
                 "privateState": {"inventoryItems": {"2": 4}},
                 "maps": [{
                     "gold": 1200, "wood": 600, "oil": 300, "steel": 400, "xp": 50,
+                    "expansions": [35, 36, 45, 46, 47, 37, 57, 47],
                     "items": [[1, 2, 2, 0, 0, 0, {}, 1], [1007, 8, 8, 0, 0, 0, {}, 1]]
                 }]
             }"#;
@@ -4190,6 +4191,10 @@ fn advance_level_progression(
             assert_eq!(imported.world.resources.cash, 55);
             assert_eq!(imported.world.inventory.get(&2), Some(&4));
             assert_eq!(imported.world.empire_name, "Legacy Empire");
+            assert_eq!(imported.world.lifetime_expansions_bought, 3);
+            assert_eq!(imported.goal_progress(43), Some((3, 2, true)));
+            assert_eq!(imported.goal_progress(53), Some((3, 3, true)));
+            assert_eq!(imported.goal_progress(65), Some((3, 4, false)));
         }
     }
 
