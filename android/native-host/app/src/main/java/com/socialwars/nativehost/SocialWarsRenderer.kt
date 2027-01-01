@@ -1796,17 +1796,27 @@ internal class SocialWarsRenderer(
         worldY: Float,
         shape: RuntimeVectorShape
     ) {
-        val useEndMorph = instance.ratio >= 32768 && shape.endTextureId != 0
-        val activeTexture = if (useEndMorph) shape.endTextureId else shape.textureId
-        if (activeTexture == 0) return
+        if (shape.textureId == 0) return
+        val hasMorphEnd = shape.endTextureId != 0
+        val ratio = if (hasMorphEnd) {
+            instance.ratio.coerceIn(0, 65535) / 65535.0
+        } else {
+            0.0
+        }
+        // The extractor currently supplies bounded raster endpoints, not paired
+        // vertex streams. Interpolate the bounds and cross-fade both endpoint
+        // rasters so intermediate PlaceObject ratios do not snap at 50%.
+        fun interpolate(start: Int, end: Int): Double =
+            start + (end - start) * ratio
+
+        val left = interpolate(shape.xminTwips, if (hasMorphEnd) shape.endXminTwips else shape.xminTwips)
+        val right = interpolate(shape.xmaxTwips, if (hasMorphEnd) shape.endXmaxTwips else shape.xmaxTwips)
+        val top = interpolate(shape.yminTwips, if (hasMorphEnd) shape.endYminTwips else shape.yminTwips)
+        val bottom = interpolate(shape.ymaxTwips, if (hasMorphEnd) shape.endYmaxTwips else shape.ymaxTwips)
         val anchor = vectorShapeAnchorPoint
         if (!projectInto(worldX, worldY, anchor)) return
         val scale = zoom.coerceIn(0.55f, 2.5f) * 0.42
         val transform = instance.transform
-        val left = (if (useEndMorph) shape.endXminTwips else shape.xminTwips).toDouble()
-        val right = (if (useEndMorph) shape.endXmaxTwips else shape.xmaxTwips).toDouble()
-        val top = (if (useEndMorph) shape.endYminTwips else shape.yminTwips).toDouble()
-        val bottom = (if (useEndMorph) shape.endYmaxTwips else shape.ymaxTwips).toDouble()
         val x0 = transform.a * left + transform.c * top + transform.tx
         val y0 = transform.b * left + transform.d * top + transform.ty
         val x1 = transform.a * right + transform.c * top + transform.tx
@@ -1832,12 +1842,10 @@ internal class SocialWarsRenderer(
         vertices.put(p2x).put(p2y).put(1f).put(1f)
         vertices.put(p1x).put(p1y).put(1f).put(0f)
         vertices.flip()
+
         GLES20.glUseProgram(textureProgram)
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
-        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, activeTexture)
         GLES20.glUniform1i(textureSamplerHandle, 0)
-        GLES20.glUniform4fv(textureColorMultiplyHandle, 1, instance.colorTransform.multiply, 0)
-        GLES20.glUniform4fv(textureColorAddHandle, 1, instance.colorTransform.add, 0)
         GLES20.glEnable(GLES20.GL_BLEND)
         GLES20.glEnableVertexAttribArray(texturePositionHandle)
         GLES20.glEnableVertexAttribArray(textureCoordHandle)
@@ -1845,7 +1853,26 @@ internal class SocialWarsRenderer(
         GLES20.glVertexAttribPointer(texturePositionHandle, 2, GLES20.GL_FLOAT, false, 16, vertices)
         vertices.position(2)
         GLES20.glVertexAttribPointer(textureCoordHandle, 2, GLES20.GL_FLOAT, false, 16, vertices)
-        GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, 6)
+
+        fun drawMorphEndpoint(textureId: Int, opacity: Double) {
+            if (textureId == 0 || opacity <= 0.0001) return
+            val color = instance.colorTransform
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, textureId)
+            GLES20.glUniform4f(
+                textureColorMultiplyHandle,
+                color.multiply[0], color.multiply[1], color.multiply[2],
+                (color.multiply[3] * opacity).toFloat()
+            )
+            GLES20.glUniform4f(
+                textureColorAddHandle,
+                color.add[0], color.add[1], color.add[2],
+                (color.add[3] * opacity).toFloat()
+            )
+            GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, 6)
+        }
+
+        drawMorphEndpoint(shape.textureId, if (hasMorphEnd) 1.0 - ratio else 1.0)
+        if (hasMorphEnd) drawMorphEndpoint(shape.endTextureId, ratio)
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
     }
 
