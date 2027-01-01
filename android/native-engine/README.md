@@ -108,7 +108,7 @@ This is an evolving native gameplay slice, not full Social Wars parity. The Andr
 
 Goal rewards are checked against explicit native gameplay metrics rather than broad keyword guesses.
 Supported objectives read source catalogue IDs/properties for structures and training facilities,
-and use persisted lifetime counters for resource collections, harvested trees, and combat results.
+and use persisted lifetime counters for resource collections, completed player training, harvested trees, and combat results.
 Objectives that require absent online/social mechanics remain unavailable instead of being granted
 for unrelated actions. The lifetime counters are serde-defaulted for older saves and included in
 the deterministic world checksum. This keeps resource spending from erasing historical quest
