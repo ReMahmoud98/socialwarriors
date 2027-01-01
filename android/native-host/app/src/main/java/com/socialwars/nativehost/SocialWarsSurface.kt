@@ -68,8 +68,6 @@ internal class SocialWarsSurface(
     fun beginGroupMoveSelection() {
         selectedGroupUnitIds.clear()
         selectedUnitId = null
-        selectedGroupUnitIds.clear()
-        queueEvent { gameRenderer.setSelectedUnit(null) }
         selectedBuildingDefinitionId = null
         selectedBuildingInstanceId = null
         selectedWorkerProductionOption = null
@@ -254,6 +252,7 @@ internal class SocialWarsSurface(
         val previous = gameSession
         gameSession = next
         selectedUnitId = null
+        selectedGroupUnitIds.clear()
         selectedBuildingDefinitionId = null
         selectedBuildingInstanceId = null
         previewRotationQuadrants = 0
