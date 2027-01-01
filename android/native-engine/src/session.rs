@@ -2528,14 +2528,8 @@ fn evaluate_goal_progress(
         // Ordinary building gold collection must not satisfy vein-mining objectives.
         12 | 38 | 49 | 61 | 73 => 0,
         5 | 32 | 44 | 55 | 67 | 80 => world.lifetime_trees_harvested,
-        20 => count_owned_buildings_matching(world, catalog, |definition| {
-            definition.name.to_ascii_lowercase().contains("gold mine")
-                && definition.collect_amount > 0
-        }),
-        21 => count_workers_assigned_to_matching_buildings(world, catalog, |definition| {
-            definition.name.to_ascii_lowercase().contains("gold mine")
-                && definition.collect_amount > 0
-        }),
+        // Gold Mine/Gold Vein definitions and their mining interaction are absent in 1.5.4.
+        20 | 21 => 0,
         // Structures with reliable preserved catalogue classifications.
         28 => count_owned_buildings_matching(
             world, catalog, |definition| definition.is_decoration
@@ -2563,8 +2557,9 @@ fn evaluate_goal_progress(
         88 => count_owned_buildings_matching(world, catalog, |definition| {
             definition.name.to_ascii_lowercase().contains("university")
         }),
-        // Objectives such as visiting friends, map expansion, animal capture, market trades,
-        // and stone extraction have no authoritative local event/state in this offline slice yet.
+        // Objectives such as visiting friends, new map-purchase actions, animal capture,
+        // market trades, and stone extraction have no authoritative local event/state in this
+        // offline slice yet. Historical purchased expansion progress is imported separately.
         // The current 1.5.4 catalogue has no Troll unit or Gold Mine definition, so those source-era
         // goals correctly remain unavailable without inventing substitutes.
         _ => 0,
