@@ -253,6 +253,7 @@ struct QuestStatisticsSnapshot {
     lifetime_collected_resources: ResourceBundle,
     lifetime_collection_events: ResourceBundle,
     lifetime_units_trained: u64,
+    lifetime_expansions_bought: u64,
     lifetime_group_move_orders: u64,
     lifetime_trees_harvested: u64,
     enemy_buildings_destroyed: u64,
@@ -2279,6 +2280,7 @@ impl NativeSession {
                 lifetime_collection_events: self.world.lifetime_collection_events,
                 lifetime_units_trained: self.world.lifetime_units_trained.values()
                     .copied().fold(0_u64, u64::saturating_add),
+                lifetime_expansions_bought: self.world.lifetime_expansions_bought,
                 lifetime_group_move_orders: self.world.lifetime_group_move_orders,
                 lifetime_trees_harvested: self.world.lifetime_trees_harvested,
                 enemy_buildings_destroyed: self.world.enemy_buildings_destroyed,
@@ -2516,6 +2518,8 @@ fn evaluate_goal_progress(
         ),
         // Goal 17 is for a sheep ranch, which is absent from the preserved catalogue.
         17 => 0,
+        // Historical permanent map plots beyond the four starter plots satisfy expansion milestones.
+        43 | 53 | 65 | 78 | 89 => world.lifetime_expansions_bought,
         // A completed atomic multi-unit move command satisfies the original group movement goal.
         29 => world.lifetime_group_move_orders,
         // Empire naming is a local single-player action with persisted world state.
@@ -3774,6 +3778,7 @@ fn advance_level_progression(
                 "lifetime_collected_resources",
                 "lifetime_collection_events",
                 "lifetime_units_trained",
+                "lifetime_expansions_bought",
                 "lifetime_group_move_orders",
                 "lifetime_trees_harvested",
                 "enemy_buildings_destroyed",
@@ -3787,6 +3792,7 @@ fn advance_level_progression(
             assert_eq!(migrated.world.lifetime_collected_resources, ResourceBundle::default());
             assert_eq!(migrated.world.lifetime_collection_events, ResourceBundle::default());
             assert!(migrated.world.lifetime_units_trained.is_empty());
+            assert_eq!(migrated.world.lifetime_expansions_bought, 0);
             assert_eq!(migrated.world.lifetime_group_move_orders, 0);
             assert_eq!(migrated.world.lifetime_trees_harvested, 0);
         }
