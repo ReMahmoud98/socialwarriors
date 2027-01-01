@@ -712,6 +712,15 @@ Source-only verification status: all Rust, C header, C++ JNI, and Android Kotlin
 
 Source-only verification status: all modifications across Rust, C ABI, C++ JNI, Python SWF tools, and Android Kotlin were statically reviewed without running builds, tests, or APK packaging.
 
+### 1 January 2027 — atomic multi-unit movement
+
+- Added a verified `order_move_group` command for 2–16 player-owned units. The engine reserves distinct nearby destination cells around the chosen point and applies all orders against a private world copy; if any member is invalid or cannot receive a destination, no partial group order is committed.
+- Added bounded group-selection mode to the Android surface, visible selection outlines for every selected unit, a separate confirm step, and a map tap to issue the shared order.
+- Persisted the count of successful group-move orders, included it in the world checksum and quest snapshot, and connected it to original Goal 29. The Goals panel displays the progress counter.
+- Added regression cases for distinct targets, save/restore, objective progress, and all-or-nothing rejection when a selected unit is not player-owned. Tests remain unrun.
+
+Source-only implementation. No compile, test execution, emulator/device validation, or APK build was performed.
+
 ### 1 January 2027 — persistent local empire identity
 
 - Added a native verified command to set the local empire name, with trimmed input, a 24-character limit, and rejection of blank/control-character values.
