@@ -362,6 +362,9 @@ pub struct World {
     /// Number of successful collection actions per resource.
     #[serde(default)]
     pub lifetime_collection_events: ResourceBundle,
+    /// Lifetime unit training completions by source unit definition ID (seeded units excluded).
+    #[serde(default)]
+    pub lifetime_units_trained: BTreeMap<i64, u64>,
     /// Lifetime count of successful tree-resource collections.
     #[serde(default)]
     pub lifetime_trees_harvested: u64,
@@ -401,6 +404,7 @@ impl World {
             claimed_goals: BTreeSet::new(),
             lifetime_collected_resources: ResourceBundle::default(),
             lifetime_collection_events: ResourceBundle::default(),
+            lifetime_units_trained: BTreeMap::new(),
             lifetime_trees_harvested: 0,
             enemy_buildings_destroyed: 0,
             enemy_units_defeated: 0,
@@ -412,6 +416,13 @@ impl World {
             next_instance_id: 1,
             tick: 0,
         })
+    }
+
+    /// Record only units that have completed a player training action; seeded/imported
+    /// garrisons are intentionally not treated as new training progress.
+    pub fn record_unit_trained(&mut self, definition_id: i64) {
+        let count = self.lifetime_units_trained.entry(definition_id).or_insert(0);
+        *count = count.saturating_add(1);
     }
 
     /// Record an amount successfully added to the player's lifetime collection statistics.
