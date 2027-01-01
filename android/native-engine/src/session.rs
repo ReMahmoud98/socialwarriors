@@ -946,6 +946,7 @@ impl NativeSession {
             .checked_add_capped(job.resource, job.amount, storage_limit)
             .map_err(SessionError::Engine)?;
         self.world.resources = next_resources;
+        self.world.record_resource_collection(job.resource, granted_amount);
         self.world.worker_jobs.remove(&worker_id);
         Ok(WorkerProductionResult {
             amount: granted_amount,
@@ -1576,6 +1577,44 @@ impl NativeSession {
         })
     }
 
+    fn record_combat_statistics(&self, next_world: &mut World, events: &[CombatEvent]) {
+        for event in events {
+            if !event.target_destroyed {
+                continue;
+            }
+            let attacker_is_player = if event.attacker_is_building {
+                self.world.buildings.get(&event.attacker_id)
+                    .is_some_and(|building| building.owner == PLAYER_SELF)
+            } else {
+                self.world.units.get(&event.attacker_id)
+                    .is_some_and(|unit| unit.owner == PLAYER_SELF)
+            };
+            if !attacker_is_player {
+                continue;
+            }
+
+            if event.target_is_unit {
+                let Some(target) = self.world.units.get(&event.target_id) else { continue };
+                if target.owner != PLAYER_ENEMY {
+                    continue;
+                }
+                next_world.enemy_units_defeated =
+                    next_world.enemy_units_defeated.saturating_add(1);
+                if self.catalog.units.get(&target.definition_id).is_some_and(|definition| {
+                    definition.name.to_ascii_lowercase().contains("troll")
+                }) {
+                    next_world.trolls_defeated = next_world.trolls_defeated.saturating_add(1);
+                }
+            } else {
+                let Some(target) = self.world.buildings.get(&event.target_id) else { continue };
+                if target.owner == PLAYER_ENEMY {
+                    next_world.enemy_buildings_destroyed =
+                        next_world.enemy_buildings_destroyed.saturating_add(1);
+                }
+            }
+        }
+    }
+
     pub fn advance_tick(&mut self) -> Result<&[CombatEvent], SessionError> {
         // Resolve the entire simulation tick on a private copy. Pathfinding or combat
         // failures must not leave earlier unit movements, removals, or tick increments
@@ -1589,6 +1628,7 @@ impl NativeSession {
             bonuses,
             MAX_PATH_EXPANSIONS_PER_TICK,
         ).map_err(SessionError::Engine)?;
+        self.record_combat_statistics(&mut next_world, &combat_events);
 
         // Release assignments whose worker or production building no longer exists,
         // but only after the full tick has resolved successfully.
@@ -2294,9 +2334,8 @@ fn evaluate_goal_progress(
         4 | 17 | 36 => sum_owned_collections_matching(
             world, catalog, |definition| definition.subcategory_id == 129
         ),
-        12 | 38 | 49 | 61 | 73 => sum_owned_collections_matching(
-            world, catalog, |definition| definition.collect_resource == Some(ResourceKind::Gold)
-        ),
+        12 | 38 | 49 | 61 | 73 => world.lifetime_collection_events.gold.max(0) as u64,
+        5 | 32 | 44 | 55 | 67 | 80 => world.lifetime_trees_harvested,
         20 => count_owned_buildings_matching(
             world, catalog, |definition| {
                 definition.collect_resource == Some(ResourceKind::Gold)
@@ -2313,6 +2352,8 @@ fn evaluate_goal_progress(
         34 => count_owned_buildings_matching(world, catalog, |definition| {
             definition.name.to_ascii_lowercase().contains("cow farm")
         }),
+        13 | 24 | 30 | 39 | 48 | 60 | 72 | 86 => world.trolls_defeated,
+        26 | 40 | 50 | 62 | 74 | 87 => world.enemy_buildings_destroyed,
         54 | 66 | 79 | 90 => count_owned_buildings_matching(
             world, catalog, |definition| definition.subcategory_id == 511
         ),
