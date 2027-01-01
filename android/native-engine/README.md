@@ -104,6 +104,13 @@ This is an evolving native gameplay slice, not full Social Wars parity. The Andr
 - [x] 12-stage offline campaign progression implemented in Rust/JNI/Android (pending on-device verification).
 - [ ] Online services and server-authoritative battles (out of scope for offline single-player).
 
+## Local empire identity
+
+The offline world stores a player-chosen empire name and exposes a sequence-checked
+`set_empire_name` command for the Android host. Blank names, control characters, and values
+longer than 24 Unicode characters are rejected. The name is included in save/restore,
+the world checksum, and Goal 31 progress; older saves default to an empty name.
+
 ## Verifiable single-player goals
 
 Goal rewards are checked against explicit native gameplay metrics rather than broad keyword guesses.
