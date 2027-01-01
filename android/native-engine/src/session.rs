@@ -3914,23 +3914,36 @@ fn advance_level_progression(
         }
 
         #[test]
+        fn decoration_and_wonder_goals_use_source_properties() {
+            let mut session = NativeSession::new(20, 20, rich_resources()).unwrap();
+            session.seed_building(92, GridPoint { x: 1, y: 1 }, 0).unwrap();
+            assert_eq!(session.goal_progress(28), Some((1, 5, false)));
+
+            session.seed_building(176, GridPoint { x: 10, y: 10 }, 0).unwrap();
+            assert_eq!(session.goal_progress(54), Some((1, 1, true)));
+            assert_eq!(session.goal_progress(66), Some((1, 2, false)));
+        }
+
+        #[test]
         fn villager_farm_assignment_goal_requires_a_real_farm_job() {
             let mut session = NativeSession::new(20, 20, rich_resources()).unwrap();
-            let worker = session.seed_unit(
+            let factory_worker = session.seed_unit(
                 1001, GridPoint { x: 1, y: 1 }, PLAYER_SELF,
             ).unwrap();
+            let farm_worker = session.seed_unit(
+                1001, GridPoint { x: 2, y: 1 }, PLAYER_SELF,
+            ).unwrap();
             let wood_factory = session.seed_building(
-                2, GridPoint { x: 2, y: 2 }, 0,
+                2, GridPoint { x: 4, y: 2 }, 0,
             ).unwrap();
             let farm = session.seed_building(
-                108, GridPoint { x: 6, y: 2 }, 0,
+                108, GridPoint { x: 8, y: 2 }, 0,
             ).unwrap();
 
             assert_eq!(session.goal_progress(3), Some((0, 1, false)));
-            session.assign_worker(worker, wood_factory, PLAYER_SELF, 1, 1_700_000_000).unwrap();
+            session.assign_worker(factory_worker, wood_factory, PLAYER_SELF, 1, 1_700_000_000).unwrap();
             assert_eq!(session.goal_progress(3), Some((0, 1, false)));
-            session.world.worker_jobs.clear();
-            session.assign_worker(worker, farm, PLAYER_SELF, 1, 1_700_000_001).unwrap();
+            session.assign_worker(farm_worker, farm, PLAYER_SELF, 1, 1_700_000_001).unwrap();
             assert_eq!(session.goal_progress(3), Some((1, 1, true)));
         }
 
