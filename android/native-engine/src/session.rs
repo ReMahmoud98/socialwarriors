@@ -2459,7 +2459,7 @@ fn evaluate_goal_progress(
         22 => count_owned_buildings_matching(world, catalog, |building| {
             building.trains_unit_ids.iter().any(|unit_id| {
                 catalog.units.get(unit_id).is_some_and(|unit| {
-                    unit.name.to_ascii_lowercase().contains("archer")
+                    unit.name.to_ascii_lowercase().contains("archer") && !unit.is_armored
                 })
             })
         }),
@@ -3864,6 +3864,8 @@ fn advance_level_progression(
             session.world.lifetime_units_trained.insert(1187, 2);
             session.world.lifetime_units_trained.insert(1207, 4);
             assert_eq!(session.goal_progress(23), Some((2, 3, false)));
+            session.world.lifetime_units_trained.insert(1260, 1);
+            assert_eq!(session.goal_progress(23), Some((3, 3, true)));
             session.seed_building(241, GridPoint { x: 12, y: 2 }, 0).unwrap();
             assert_eq!(session.goal_progress(22), Some((1, 1, true)));
         }
