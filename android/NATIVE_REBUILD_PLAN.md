@@ -628,3 +628,13 @@ A regression test was added for a tick in which one unit has a valid short movem
 ### 1 January 2027 — ownership-aware Android building selection
 
 Android building hit-testing now uses owner metadata from the native scene snapshot. Building relocation, worker assignment, upgrading, and resource collection select player-owned buildings only. Attack targeting filters out player-owned buildings and resolves enemy/neutral structures instead. Native Rust ownership/friendly-target validation remains authoritative; these UI filters reduce avoidable rejected commands and make target selection clearer.
+
+### 1 January 2027 — pathfinding and Android renderer allocation improvements
+
+The native A* pathfinder now builds a reusable occupancy index for building footprint cells, unit positions, and active movement targets. It reuses that index across all four candidate approach routes when a unit moves toward a building, while preserving deterministic neighbour order and the existing start/goal occupancy exceptions. Source-only regression coverage was added for those endpoint rules.
+
+The Android GLES renderer now reuses selection-highlight geometry and projected-point scratch arrays, sends highlight geometry through the existing solid-render buffers, and writes fallback timeline/atlas sprite vertices directly into the reusable timeline buffer. Construction progress bars now write scalar vertices into the shared geometry accumulator instead of creating multiple temporary point/color arrays. Runtime sprite selection hit-testing also uses the existing sprite-key index rather than scanning the asset list for each candidate.
+
+The Android session caches immutable building/unit catalogue costs after their first read, while reading current resource balances from the live native snapshot for each affordability decision. This avoids repeatedly parsing the full catalogue without allowing stale resource balances to affect purchase availability.
+
+These changes are source-level optimisations and have not been compiled, benchmarked, tested, or visually validated. No emulator/device run or APK build was performed.
