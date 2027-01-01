@@ -969,6 +969,7 @@ pub enum EngineError {
     InvalidOwner,
     UnitNotOwned,
     FriendlyTarget,
+    PopulationLimitReached,
     TargetMissing,
     UnitMissing,
     UnitDefinitionMissing,
