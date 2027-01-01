@@ -346,18 +346,18 @@ def _merge_jpeg_tables(tables: bytes, image_data: bytes) -> bytes:
     """Rebuild a legacy DefineBits JPEG using its file-level JPEGTables record."""
     if len(tables) + len(image_data) > MAX_BITMAP_BYTES:
         raise ExtractError("legacy JPEG table/image data exceeds the bitmap size limit")
-    if not tables.startswith(b"\\xff\\xd8"):
+    if not tables.startswith(b"\xff\xd8"):
         raise ExtractError("JPEGTables is missing its JPEG SOI marker")
     if not image_data:
         raise ExtractError("DefineBits JPEG image data is empty")
 
     table_body = tables[2:]
-    if table_body.endswith(b"\\xff\\xd9"):
+    if table_body.endswith(b"\xff\xd9"):
         table_body = table_body[:-2]
-    image_body = image_data[2:] if image_data.startswith(b"\\xff\\xd8") else image_data
-    if image_body.endswith(b"\\xff\\xd9"):
+    image_body = image_data[2:] if image_data.startswith(b"\xff\xd8") else image_data
+    if image_body.endswith(b"\xff\xd9"):
         image_body = image_body[:-2]
-    jpeg = b"\\xff\\xd8" + table_body + image_body + b"\\xff\\xd9"
+    jpeg = b"\xff\xd8" + table_body + image_body + b"\xff\xd9"
     if len(jpeg) > MAX_BITMAP_BYTES:
         raise ExtractError("reconstructed legacy JPEG exceeds the bitmap size limit")
     _jpeg_dimensions(jpeg)
@@ -373,8 +373,8 @@ def _jpeg_tag(payload: bytes, code: int, jpeg_tables: bytes | None = None) -> tu
         try:
             _jpeg_dimensions(jpeg_data)
             jpeg = jpeg_data
-            if not jpeg.endswith(b"\\xff\\xd9"):
-                jpeg += b"\\xff\\xd9"
+            if not jpeg.endswith(b"\xff\xd9"):
+                jpeg += b"\xff\xd9"
         except ExtractError:
             if jpeg_tables is None:
                 raise ExtractError("DefineBits requires a valid JPEG stream or a preceding JPEGTables tag")
