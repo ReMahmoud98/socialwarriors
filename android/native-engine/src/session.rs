@@ -691,6 +691,11 @@ impl NativeSession {
         unit_id: u64,
         target: GridPoint,
     ) -> Result<(), SessionError> {
+        let unit = self.world.units.get(&unit_id)
+            .ok_or(SessionError::Engine(EngineError::UnitMissing))?;
+        if unit.owner != PLAYER_SELF {
+            return Err(SessionError::Engine(EngineError::UnitNotOwned));
+        }
         if self.world.worker_jobs.contains_key(&unit_id) {
             return Err(SessionError::Engine(EngineError::WorkerAlreadyAssigned));
         }
@@ -702,8 +707,18 @@ impl NativeSession {
         unit_id: u64,
         target_building_id: u64,
     ) -> Result<(), SessionError> {
+        let unit = self.world.units.get(&unit_id)
+            .ok_or(SessionError::Engine(EngineError::UnitMissing))?;
+        if unit.owner != PLAYER_SELF {
+            return Err(SessionError::Engine(EngineError::UnitNotOwned));
+        }
         if self.world.worker_jobs.contains_key(&unit_id) {
             return Err(SessionError::Engine(EngineError::WorkerAlreadyAssigned));
+        }
+        let target = self.world.buildings.get(&target_building_id)
+            .ok_or(SessionError::Engine(EngineError::TargetMissing))?;
+        if target.owner == unit.owner {
+            return Err(SessionError::Engine(EngineError::FriendlyTarget));
         }
         self.world.order_unit_attack(unit_id, target_building_id).map_err(SessionError::Engine)
     }
@@ -1362,6 +1377,45 @@ fn advance_level_progression(
             assert_eq!(session.world.buildings[&enemy_building].position,
                        GridPoint { x: 2, y: 2 });
             assert_eq!(session.world.buildings[&enemy_building].definition_id, 2);
+        }
+
+        #[test]
+        fn player_orders_cannot_control_enemy_units_or_attack_friendly_buildings() {
+            let mut session = NativeSession::new(20, 20, rich_resources()).unwrap();
+            let player_building = session.seed_building_for_owner(
+                1, GridPoint { x: 10, y: 10 }, 0, crate::PLAYER_SELF,
+            ).unwrap();
+            let enemy_building = session.seed_building_for_owner(
+                1, GridPoint { x: 15, y: 15 }, 0, crate::PLAYER_ENEMY,
+            ).unwrap();
+            let enemy_unit = session.seed_unit(
+                1002, GridPoint { x: 0, y: 0 }, crate::PLAYER_ENEMY,
+            ).unwrap();
+            let player_unit = session.seed_unit(
+                1002, GridPoint { x: 0, y: 5 }, crate::PLAYER_SELF,
+            ).unwrap();
+
+            assert!(matches!(
+                session.order_unit_move(enemy_unit, GridPoint { x: 2, y: 2 }),
+                Err(SessionError::Engine(EngineError::UnitNotOwned))
+            ));
+            assert!(matches!(
+                session.order_unit_attack(enemy_unit, player_building),
+                Err(SessionError::Engine(EngineError::UnitNotOwned))
+            ));
+            assert!(matches!(
+                session.order_unit_attack(player_unit, player_building),
+                Err(SessionError::Engine(EngineError::FriendlyTarget))
+            ));
+
+            assert_eq!(session.world.units[&enemy_unit].movement_target, None);
+            assert_eq!(session.world.units[&enemy_unit].target_building, None);
+            assert_eq!(session.world.units[&player_unit].target_building, None);
+            session.order_unit_attack(player_unit, enemy_building).unwrap();
+            assert_eq!(
+                session.world.units[&player_unit].target_building,
+                Some(enemy_building)
+            );
         }
 
         #[test]
