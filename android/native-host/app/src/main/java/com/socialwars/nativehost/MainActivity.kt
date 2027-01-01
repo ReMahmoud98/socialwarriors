@@ -2706,7 +2706,8 @@ class MainActivity : Activity() {
                     "نفط ${collected?.optLong("oil", 0L) ?: 0L}  •  فولاذ ${collected?.optLong("steel", 0L) ?: 0L}\n" +
                     "مرات جمع الذهب: ${events?.optLong("gold", 0L) ?: 0L}  •  مرات جمع الخشب: ${events?.optLong("wood", 0L) ?: 0L}\n" +
                     "أشجار محصودة: ${questStats?.optLong("lifetime_trees_harvested", 0L) ?: 0L}  •  مبانٍ معادية مدمرة: ${questStats?.optLong("enemy_buildings_destroyed", 0L) ?: 0L}\n" +
-                    "وحدات معادية مهزومة: ${questStats?.optLong("enemy_units_defeated", 0L) ?: 0L}  •  ترولز: ${questStats?.optLong("trolls_defeated", 0L) ?: 0L}"
+                    "وحدات معادية مهزومة: ${questStats?.optLong("enemy_units_defeated", 0L) ?: 0L}  •  ترولز: ${questStats?.optLong("trolls_defeated", 0L) ?: 0L}\n" +
+                    "وحدات تم تدريبها: ${questStats?.optLong("lifetime_units_trained", 0L) ?: 0L}"
                 textSize = 11f
                 setTextColor(0xFFCAD5DF.toInt())
                 setPadding(dp(8), dp(8), dp(8), dp(8))
