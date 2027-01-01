@@ -378,7 +378,8 @@ internal class SocialWarsSurface(
                             selectedGroupUnitIds.add(selected)
                         }
                         selectedUnitId = selected
-                        queueEvent { gameRenderer.setSelectedUnits(selectedGroupUnitIds) }
+                        val selectedIds = selectedGroupUnitIds.toList()
+                        queueEvent { gameRenderer.setSelectedUnits(selectedIds) }
                         onUnitSelected?.invoke(selected)
                         onCommandFeedback?.invoke(
                             "الوحدات المحددة: ${selectedGroupUnitIds.size} / 16 — اضغط تأكيد التحديد عند الانتهاء"
@@ -401,7 +402,8 @@ internal class SocialWarsSurface(
                         onUnitSelected?.invoke(null)
                     } else {
                         commandMode = CommandMode.GROUP_MOVE
-                        queueEvent { gameRenderer.setSelectedUnits(selectedGroupUnitIds) }
+                        val selectedIds = selectedGroupUnitIds.toList()
+                        queueEvent { gameRenderer.setSelectedUnits(selectedIds) }
                     }
                     onCommandFeedback?.invoke(result)
                 }
