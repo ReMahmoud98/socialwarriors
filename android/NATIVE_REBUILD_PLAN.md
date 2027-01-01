@@ -712,6 +712,12 @@ Source-only verification status: all Rust, C header, C++ JNI, and Android Kotlin
 
 Source-only verification status: all modifications across Rust, C ABI, C++ JNI, Python SWF tools, and Android Kotlin were statically reviewed without running builds, tests, or APK packaging.
 
+### 1 January 2027 — legacy JPEG reconstruction and source parity notes
+
+- Added support for SWF `JPEGTables` (tag 8) plus legacy `DefineBits` (tag 6) reconstruction, with input/output bounds and JPEG dimension validation.
+- Legacy DefineBits records that cannot be reconstructed are included in the bitmap manifest's `unsupported_bitmaps` list with their character ID and reason; malformed/duplicate definitions are not silently overwritten.
+- The remaining asset gaps are now specifically true per-vertex morph interpolation, embedded font glyph rendering, broader 862-SWF registration, advanced Flash filter/blend parity, and full audio mixing behavior.
+
 ### 1 January 2027 — morph ratio rendering and complete original audio catalogue
 
 - Replaced the binary 50% morph endpoint switch with continuous endpoint cross-fading driven by the SWF PlaceObject ratio; the rendered bounds are interpolated between start/end RECTs. This is a bounded raster approximation, not true per-vertex shape interpolation.
