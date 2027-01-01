@@ -1,13 +1,7 @@
 name: Social Wars native engine validation
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - "android/native-engine/**"
-      - "config/**"
-      - "android/NATIVE_REBUILD_PLAN.md"
-      - ".github/workflows/native-engine.yml"
+  # Manual-only: source pushes must not launch tests or builds before approval.
   workflow_dispatch:
 
 permissions:
