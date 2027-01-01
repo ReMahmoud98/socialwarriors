@@ -84,14 +84,14 @@ This is an evolving native gameplay slice, not full Social Wars parity. The Andr
 - [x] Curated 265-source Social Wars runtime sprite package covering the selected original building, defence, factory, hangar, land/air/naval unit and decoration catalogue.
 - [x] Bounded original UI image package with SHA-256 provenance and Android loader.
 - [x] Source-matched 264-image building/unit thumbnail package for native catalogue palettes.
-- [x] Bounded original 21-file MP3 audio package with per-file SHA-256 provenance and Android SoundPool/MediaPlayer wrapper.
+- [x] Bounded original 140-file MP3 audio package with per-file SHA-256 provenance and Android SoundPool/MediaPlayer wrapper.
 - [x] Separate 24-file combat-FX extraction under an fx/ sprite-key prefix, preserving source hashes and character-ID isolation.
 - [x] Bounded SWF morph-shape extraction (`DefineMorphShape`/`DefineMorphShape2` start/end geometry), PlaceObject3 filter-list decoding, animation-state timeline slicing, scissor clipping, and expanded audio/FX/UI allow-lists.
 - [ ] Complete asset inventory and full 862-SWF catalogue conversion parity (remaining: multi-ratio morph vertex interpolation, JPEG table repair, embedded font glyphs, and audio mixing parity).
 - [x] Initial Android OpenGL ES 2.0 board-preview renderer and pan/pinch camera input.
 - [x] Initial original sprite-texture upload, per-source atlas pages, and root/nested timeline playback for a curated building/unit set.
 - [x] Initial 265-source catalogue-backed runtime sprite package, with a curated subset loaded into the native scene renderer.
-- [ ] Full 862-SWF catalogue coverage, smooth morph frame interpolation, embedded SWF fonts, and complete audio parity.
+- [ ] Full 862-SWF catalogue coverage, smooth morph frame interpolation, embedded SWF fonts, and complete audio mixing/parity.
 - [x] Initial nested animation timeline playback, per-source bitmap atlases, and basic UI/combat audio playback.
 - [ ] Complete animation state parity, full-catalogue atlas streaming, and audio mixing parity.
 - [x] Native HUD, searchable building/unit palettes, placement/preview, move/attack/collect/upgrade controls, Research Lab, 12-stage Campaigns, Goals progress tracking, Offline Resume summary, and interface scaling.
