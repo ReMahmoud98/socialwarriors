@@ -2416,20 +2416,6 @@ class MainActivity : Activity() {
             }
             root.addView(summaryBox)
 
-            val questStats = snapshot.optJSONObject("quest_statistics")
-            val collected = questStats?.optJSONObject("lifetime_collected_resources")
-            val events = questStats?.optJSONObject("lifetime_collection_events")
-            root.addView(TextView(this).apply {
-                text = "إحصاءاتك الدائمة\n" +
-                    "ذهب ${collected?.optLong("gold", 0L) ?: 0L}  •  نقد ${collected?.optLong("cash", 0L) ?: 0L}  •  خشب ${collected?.optLong("wood", 0L) ?: 0L}\n" +
-                    "نفط ${collected?.optLong("oil", 0L) ?: 0L}  •  فولاذ ${collected?.optLong("steel", 0L) ?: 0L}\n" +
-                    "أشجار محصودة: ${questStats?.optLong("lifetime_trees_harvested", 0L) ?: 0L}  •  مبانٍ معادية مدمرة: ${questStats?.optLong("enemy_buildings_destroyed", 0L) ?: 0L}\n" +
-                    "وحدات معادية مهزومة: ${questStats?.optLong("enemy_units_defeated", 0L) ?: 0L}  •  ترولز: ${questStats?.optLong("trolls_defeated", 0L) ?: 0L}"
-                textSize = 11f
-                setTextColor(0xFFCAD5DF.toInt())
-                setPadding(dp(8), dp(8), dp(8), dp(8))
-                setBackgroundColor(0xFF172838.toInt())
-            })
             val list = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(0, dp(8), 0, dp(4))
@@ -2711,6 +2697,20 @@ class MainActivity : Activity() {
                 setBackgroundColor(0xFF172838.toInt())
             })
 
+            val questStats = snapshot.optJSONObject("quest_statistics")
+            val collected = questStats?.optJSONObject("lifetime_collected_resources")
+            val events = questStats?.optJSONObject("lifetime_collection_events")
+            root.addView(TextView(this).apply {
+                text = "إحصاءاتك الدائمة\n" +
+                    "ذهب ${collected?.optLong("gold", 0L) ?: 0L}  •  نقد ${collected?.optLong("cash", 0L) ?: 0L}  •  خشب ${collected?.optLong("wood", 0L) ?: 0L}\n" +
+                    "نفط ${collected?.optLong("oil", 0L) ?: 0L}  •  فولاذ ${collected?.optLong("steel", 0L) ?: 0L}\n" +
+                    "أشجار محصودة: ${questStats?.optLong("lifetime_trees_harvested", 0L) ?: 0L}  •  مبانٍ معادية مدمرة: ${questStats?.optLong("enemy_buildings_destroyed", 0L) ?: 0L}\n" +
+                    "وحدات معادية مهزومة: ${questStats?.optLong("enemy_units_defeated", 0L) ?: 0L}  •  ترولز: ${questStats?.optLong("trolls_defeated", 0L) ?: 0L}"
+                textSize = 11f
+                setTextColor(0xFFCAD5DF.toInt())
+                setPadding(dp(8), dp(8), dp(8), dp(8))
+                setBackgroundColor(0xFF172838.toInt())
+            })
             val list = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(0, dp(8), 0, dp(4))
