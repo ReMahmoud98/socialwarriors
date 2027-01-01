@@ -435,6 +435,22 @@ pub fn world_state_checksum(world: &World) -> u64 {
     mix(&mut hash, world.resources.steel as u64);
     mix(&mut hash, world.experience);
     mix(&mut hash, world.level as u64);
+    // Persisted quest/event counters are authoritative gameplay state and must
+    // participate in deterministic checksums just like spendable resources.
+    mix(&mut hash, world.lifetime_collected_resources.gold as u64);
+    mix(&mut hash, world.lifetime_collected_resources.cash as u64);
+    mix(&mut hash, world.lifetime_collected_resources.wood as u64);
+    mix(&mut hash, world.lifetime_collected_resources.oil as u64);
+    mix(&mut hash, world.lifetime_collected_resources.steel as u64);
+    mix(&mut hash, world.lifetime_collection_events.gold as u64);
+    mix(&mut hash, world.lifetime_collection_events.cash as u64);
+    mix(&mut hash, world.lifetime_collection_events.wood as u64);
+    mix(&mut hash, world.lifetime_collection_events.oil as u64);
+    mix(&mut hash, world.lifetime_collection_events.steel as u64);
+    mix(&mut hash, world.lifetime_trees_harvested);
+    mix(&mut hash, world.enemy_buildings_destroyed);
+    mix(&mut hash, world.enemy_units_defeated);
+    mix(&mut hash, world.trolls_defeated);
     mix(&mut hash, world.tick);
     mix(&mut hash, world.command_seq);
     mix(&mut hash, world.buildings.len() as u64);
