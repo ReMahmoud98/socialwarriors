@@ -1,13 +1,7 @@
 name: Social Wars offline Android validation
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - "android/**"
-      - "!android/native-engine/**"
-      - "!android/NATIVE_REBUILD_PLAN.md"
-      - ".github/workflows/android-offline.yml"
+  # Manual-only: source pushes must not launch tests or builds before approval.
   workflow_dispatch:
     inputs:
       build_apk:
