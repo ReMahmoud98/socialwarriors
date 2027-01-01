@@ -1053,6 +1053,14 @@ class MainActivity : Activity() {
                 surface.setMoveMode(unitId)
             }
         }, commandParams())
+        commands.addView(makeButton("تحديد مجموعة") {
+            togglePalette(0)
+            surface.beginGroupMoveSelection()
+        }, commandParams())
+        commands.addView(makeButton("تحريك المجموعة") {
+            togglePalette(0)
+            surface.confirmGroupMoveSelection()
+        }, commandParams())
         commands.addView(makeButton("هجوم") {
             val unitId = selectedUnitId
             if (unitId == null) status.text = "درّب وحدة أولاً"
