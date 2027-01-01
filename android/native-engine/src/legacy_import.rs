@@ -501,6 +501,7 @@ pub enum VerifiedCommandKind {
     StartResearch { tech_id: String, timestamp: u64 },
     StartCampaign { stage_id: u32, timestamp: u64 },
     ClaimGoal { goal_id: i64 },
+    SetEmpireName { name: String },
     AdvanceTick,
 }
 
