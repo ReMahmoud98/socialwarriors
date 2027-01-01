@@ -2444,8 +2444,11 @@ fn evaluate_goal_progress(
             }
         ),
         37 | 46 | 58 | 70 | 85 => calculate_population_snapshot(world, catalog).used,
-        // Workers and trainable units.
+        // Workers, farm assignments, and trainable units.
         2 => world.lifetime_units_trained.get(&1001).copied().unwrap_or(0),
+        3 => count_workers_assigned_to_matching_buildings(
+            world, catalog, |definition| definition.is_farm
+        ),
         // The preserved basic Academy I is the source facility for the starter soldier.
         8 => count_owned_buildings_matching(
             world, catalog, |definition| definition.trains_unit_ids.contains(&1007)
@@ -2487,7 +2490,7 @@ fn evaluate_goal_progress(
         }),
         // Structures with reliable preserved catalogue classifications.
         28 => count_owned_buildings_matching(
-            world, catalog, |definition| definition.subcategory_id == 411
+            world, catalog, |definition| definition.is_decoration
         ),
         34 => count_owned_buildings_matching(world, catalog, |definition| {
             definition.name.to_ascii_lowercase().contains("cow farm")
@@ -2495,7 +2498,7 @@ fn evaluate_goal_progress(
         13 | 24 | 30 | 39 | 48 | 60 | 72 | 86 => world.trolls_defeated,
         26 | 40 | 50 | 62 | 74 | 87 => world.enemy_buildings_destroyed,
         54 | 66 | 79 | 90 => count_owned_buildings_matching(
-            world, catalog, |definition| definition.subcategory_id == 511
+            world, catalog, |definition| definition.is_wonder
         ),
         76 => count_owned_buildings_matching(world, catalog, |definition| {
             definition.name.to_ascii_lowercase().contains("blacksmith")
@@ -3908,6 +3911,27 @@ fn advance_level_progression(
             session.world = next_world;
             assert_eq!(session.goal_progress(26), Some((1, 1, true)));
             assert_eq!(session.goal_progress(40), Some((1, 5, false)));
+        }
+
+        #[test]
+        fn villager_farm_assignment_goal_requires_a_real_farm_job() {
+            let mut session = NativeSession::new(20, 20, rich_resources()).unwrap();
+            let worker = session.seed_unit(
+                1001, GridPoint { x: 1, y: 1 }, PLAYER_SELF,
+            ).unwrap();
+            let wood_factory = session.seed_building(
+                2, GridPoint { x: 2, y: 2 }, 0,
+            ).unwrap();
+            let farm = session.seed_building(
+                108, GridPoint { x: 6, y: 2 }, 0,
+            ).unwrap();
+
+            assert_eq!(session.goal_progress(3), Some((0, 1, false)));
+            session.assign_worker(worker, wood_factory, PLAYER_SELF, 1, 1_700_000_000).unwrap();
+            assert_eq!(session.goal_progress(3), Some((0, 1, false)));
+            session.world.worker_jobs.clear();
+            session.assign_worker(worker, farm, PLAYER_SELF, 1, 1_700_000_001).unwrap();
+            assert_eq!(session.goal_progress(3), Some((1, 1, true)));
         }
 
         #[test]
