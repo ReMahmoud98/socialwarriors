@@ -164,7 +164,7 @@ class BitmapExtractionTests(unittest.TestCase):
             self.assertEqual(result["bitmap_count"], 1)
 
     def test_reconstructs_legacy_define_bits_from_jpeg_tables(self):
-        tables = b"\xff\xd8\xff\\xdb\\x00\\x04\\x00\\x00\xff\xd9"
+        tables = b"\xff\xd8\xff\xdb\x00\x04\x00\x00\xff\xd9"
         image_data = tiny_jpeg()[2:-2]
         jpeg_tables = tag(8, tables)
         define_bits = tag(6, struct.pack("<H", 51) + image_data)
