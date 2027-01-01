@@ -103,6 +103,10 @@ This is an evolving native gameplay slice, not full Social Wars parity. The Andr
 - [ ] Offline campaign parity and device validation.
 - [ ] Online services and server-authoritative battles.
 
+## Simulation transaction boundary
+
+The Android-facing native session commits each simulation tick atomically: all unit movement/combat results, worker-job cleanup, combat events, and the tick counter are accepted together or none are committed. This protects saved world state from a partial update if pathfinding or combat returns an error.
+
 ## Important limitation
 
 Original game assets can be reused only where the project has the necessary rights to do so.
