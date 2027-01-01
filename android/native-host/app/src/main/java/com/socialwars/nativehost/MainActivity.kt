@@ -2775,7 +2775,8 @@ class MainActivity : Activity() {
                     "مرات جمع الذهب: ${events?.optLong("gold", 0L) ?: 0L}  •  مرات جمع الخشب: ${events?.optLong("wood", 0L) ?: 0L}\n" +
                     "أشجار محصودة: ${questStats?.optLong("lifetime_trees_harvested", 0L) ?: 0L}  •  مبانٍ معادية مدمرة: ${questStats?.optLong("enemy_buildings_destroyed", 0L) ?: 0L}\n" +
                     "وحدات معادية مهزومة: ${questStats?.optLong("enemy_units_defeated", 0L) ?: 0L}  •  ترولز: ${questStats?.optLong("trolls_defeated", 0L) ?: 0L}\n" +
-                    "وحدات تم تدريبها: ${questStats?.optLong("lifetime_units_trained", 0L) ?: 0L}  •  أوامر حركة جماعية: ${questStats?.optLong("lifetime_group_move_orders", 0L) ?: 0L}"
+                    "وحدات تم تدريبها: ${questStats?.optLong("lifetime_units_trained", 0L) ?: 0L}  •  أوامر حركة جماعية: ${questStats?.optLong("lifetime_group_move_orders", 0L) ?: 0L}\n" +
+                    "توسعات الأراضي المحفوظة من قريتك القديمة: ${questStats?.optLong("lifetime_expansions_bought", 0L) ?: 0L}"
                 textSize = 11f
                 setTextColor(0xFFCAD5DF.toInt())
                 setPadding(dp(8), dp(8), dp(8), dp(8))
