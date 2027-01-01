@@ -49,6 +49,36 @@ internal class NativeGameSession private constructor(initialHandle: Long) : Auto
     @Volatile
     private var handle: Long = initialHandle
 
+    // Catalogue prices never change during a session; parse the native catalogue once.
+    private val catalogCosts: Map<String, Map<Long, NativeResources>> by lazy(
+        LazyThreadSafetyMode.SYNCHRONIZED
+    ) {
+        val root = org.json.JSONObject(catalogJson())
+        buildMap {
+            for (collectionName in listOf("buildings", "units")) {
+                val definitions = root.optJSONArray(collectionName) ?: continue
+                val costs = HashMap<Long, NativeResources>(definitions.length())
+                for (index in 0 until definitions.length()) {
+                    val entry = definitions.optJSONObject(index) ?: continue
+                    val id = entry.optLong("id", -1L)
+                    val cost = entry.optJSONObject("cost") ?: continue
+                    if (id <= 0L) continue
+                    val parsed = runCatching {
+                        NativeResources(
+                            gold = cost.getLong("gold"),
+                            cash = cost.getLong("cash"),
+                            wood = cost.getLong("wood"),
+                            oil = cost.getLong("oil"),
+                            steel = cost.getLong("steel")
+                        )
+                    }.getOrNull() ?: continue
+                    costs[id] = parsed
+                }
+                put(collectionName, costs)
+            }
+        }
+    }
+
     private fun checkedHandle(): Long {
         check(handle != 0L) { "Native game session is closed" }
         return handle
@@ -278,22 +308,14 @@ internal class NativeGameSession private constructor(initialHandle: Long) : Auto
 
     private fun canAffordCatalogEntry(definitionId: Long, collectionName: String): Boolean {
         if (definitionId <= 0L) return false
-        val definitions = org.json.JSONObject(catalogJson())
-            .optJSONArray(collectionName) ?: return false
-        var selected: org.json.JSONObject? = null
-        for (index in 0 until definitions.length()) {
-            val candidate = definitions.optJSONObject(index) ?: continue
-            if (candidate.optLong("id", -1L) == definitionId) {
-                selected = candidate
-                break
-            }
-        }
-        val cost = selected?.optJSONObject("cost") ?: return false
+        val cost = catalogCosts[collectionName]?.get(definitionId) ?: return false
         val balances = org.json.JSONObject(snapshotJson())
             .optJSONObject("resources") ?: return false
-        return listOf("gold", "cash", "wood", "oil", "steel").all { resource ->
-            balances.optLong(resource, -1L) >= cost.optLong(resource, 0L)
-        }
+        return balances.optLong("gold", -1L) >= cost.gold
+            && balances.optLong("cash", -1L) >= cost.cash
+            && balances.optLong("wood", -1L) >= cost.wood
+            && balances.optLong("oil", -1L) >= cost.oil
+            && balances.optLong("steel", -1L) >= cost.steel
     }
 
     @Synchronized
