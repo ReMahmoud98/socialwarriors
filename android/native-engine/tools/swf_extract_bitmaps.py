@@ -342,11 +342,45 @@ def _jpeg_dimensions(data: bytes) -> tuple[int, int]:
     raise ExtractError("JPEG dimensions could not be determined")
 
 
-def _jpeg_tag(payload: bytes, code: int) -> tuple[int, bytes, bytes | None]:
+def _merge_jpeg_tables(tables: bytes, image_data: bytes) -> bytes:
+    """Rebuild a legacy DefineBits JPEG using its file-level JPEGTables record."""
+    if len(tables) + len(image_data) > MAX_BITMAP_BYTES:
+        raise ExtractError("legacy JPEG table/image data exceeds the bitmap size limit")
+    if not tables.startswith(b"\\xff\\xd8"):
+        raise ExtractError("JPEGTables is missing its JPEG SOI marker")
+    if not image_data:
+        raise ExtractError("DefineBits JPEG image data is empty")
+
+    table_body = tables[2:]
+    if table_body.endswith(b"\\xff\\xd9"):
+        table_body = table_body[:-2]
+    image_body = image_data[2:] if image_data.startswith(b"\\xff\\xd8") else image_data
+    if image_body.endswith(b"\\xff\\xd9"):
+        image_body = image_body[:-2]
+    jpeg = b"\\xff\\xd8" + table_body + image_body + b"\\xff\\xd9"
+    if len(jpeg) > MAX_BITMAP_BYTES:
+        raise ExtractError("reconstructed legacy JPEG exceeds the bitmap size limit")
+    _jpeg_dimensions(jpeg)
+    return jpeg
+
+
+def _jpeg_tag(payload: bytes, code: int, jpeg_tables: bytes | None = None) -> tuple[int, bytes, bytes | None]:
     if len(payload) < 2:
         raise ExtractError("truncated JPEG bitmap tag")
     char_id = struct.unpack_from("<H", payload, 0)[0]
-    if code == 21:
+    if code == 6:
+        jpeg_data = payload[2:]
+        try:
+            _jpeg_dimensions(jpeg_data)
+            jpeg = jpeg_data
+            if not jpeg.endswith(b"\\xff\\xd9"):
+                jpeg += b"\\xff\\xd9"
+        except ExtractError:
+            if jpeg_tables is None:
+                raise ExtractError("DefineBits requires a valid JPEG stream or a preceding JPEGTables tag")
+            jpeg = _merge_jpeg_tables(jpeg_tables, jpeg_data)
+        alpha = None
+    elif code == 21:
         jpeg = payload[2:]
         alpha = None
     else:
@@ -388,9 +422,14 @@ def extract_bytes(raw: bytes, output: Path, source_name: str = "input.swf",
         raise ExtractError("truncated SWF frame header")
     output.mkdir(parents=True, exist_ok=True)
     records: list[dict[str, Any]] = []
+    unsupported_bitmaps: list[dict[str, Any]] = []
     seen_character_ids: set[int] = set()
+    jpeg_tables: bytes | None = None
     for code, payload, depth in _tags(body, rect + 4):
-        if code not in {20, 21, 35, 36, 90}:
+        if code == 8:  # JPEGTables is shared by legacy DefineBits (tag 6).
+            jpeg_tables = payload
+            continue
+        if code not in {6, 20, 21, 35, 36, 90}:
             continue
         if code in {20, 36}:
             char_id, width, height, rgba = _lossless_png(payload, code)
@@ -402,9 +441,21 @@ def extract_bytes(raw: bytes, output: Path, source_name: str = "input.swf",
             record = {"character_id": char_id, "format": "png", "path": name,
                       "width": width, "height": height, "alpha": code == 36}
         else:
-            char_id, jpeg, alpha = _jpeg_tag(payload, code)
+            char_id = struct.unpack_from("<H", payload, 0)[0] if len(payload) >= 2 else -1
             if char_id in seen_character_ids:
                 raise ExtractError(f"duplicate SWF bitmap character ID {char_id}")
+            try:
+                char_id, jpeg, alpha = _jpeg_tag(payload, code, jpeg_tables)
+            except ExtractError as exc:
+                if code != 6:
+                    raise
+                unsupported_bitmaps.append({
+                    "character_id": char_id,
+                    "tag_code": code,
+                    "tag_depth": depth,
+                    "reason": str(exc),
+                })
+                continue
             seen_character_ids.add(char_id)
             name = f"character_{char_id:05d}.jpg"
             budget.write_bytes(output / name, jpeg)
@@ -423,7 +474,8 @@ def extract_bytes(raw: bytes, output: Path, source_name: str = "input.swf",
     manifest = {"schema_version": 1, "source": source_name,
                 "source_sha256": hashlib.sha256(raw).hexdigest(),
                 "swf_version": version, "compression": compression,
-                "bitmap_count": len(records), "bitmaps": records}
+                "bitmap_count": len(records), "bitmaps": records,
+                "unsupported_bitmaps": unsupported_bitmaps}
     manifest_bytes = (json.dumps(manifest, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
     budget.write_bytes(output / "manifest.json", manifest_bytes)
     return manifest
