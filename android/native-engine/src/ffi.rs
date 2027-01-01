@@ -201,6 +201,7 @@ fn session_error_code(error: SessionError) -> i32 {
         SessionError::Save(crate::save::SaveError::PayloadTooLarge { .. }) => -43,
         SessionError::Engine(crate::EngineError::UnitNotOwned) => -44,
         SessionError::Engine(crate::EngineError::FriendlyTarget) => -45,
+        SessionError::Engine(crate::EngineError::PopulationLimitReached) => -46,
         _ => -11,
     }
 }
