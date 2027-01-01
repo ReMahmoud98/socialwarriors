@@ -2198,98 +2198,150 @@ fn first_u64_in_text(text: &str) -> Option<u64> {
     }
 }
 
+fn count_owned_buildings_matching(
+    world: &World,
+    catalog: &NativeCatalog,
+    predicate: impl Fn(&crate::BuildingDefinition) -> bool,
+) -> u64 {
+    world.buildings.values()
+        .filter(|building| building.owner == PLAYER_SELF && building.construction_complete_at == 0)
+        .filter(|building| catalog.buildings.get(&building.definition_id).is_some_and(&predicate))
+        .count() as u64
+}
+
+fn count_owned_units_matching(
+    world: &World,
+    catalog: &NativeCatalog,
+    predicate: impl Fn(&crate::UnitDefinition) -> bool,
+) -> u64 {
+    world.units.values()
+        .filter(|unit| unit.owner == PLAYER_SELF)
+        .filter(|unit| catalog.units.get(&unit.definition_id).is_some_and(&predicate))
+        .count() as u64
+}
+
+fn sum_owned_collections_matching(
+    world: &World,
+    catalog: &NativeCatalog,
+    predicate: impl Fn(&crate::BuildingDefinition) -> bool,
+) -> u64 {
+    world.buildings.values()
+        .filter(|building| building.owner == PLAYER_SELF && building.construction_complete_at == 0)
+        .filter(|building| catalog.buildings.get(&building.definition_id).is_some_and(&predicate))
+        .map(|building| building.collections_used as u64)
+        .sum()
+}
+
+fn count_workers_assigned_to_matching_buildings(
+    world: &World,
+    catalog: &NativeCatalog,
+    predicate: impl Fn(&crate::BuildingDefinition) -> bool,
+) -> u64 {
+    world.worker_jobs.values()
+        .filter(|job| job.owner == PLAYER_SELF)
+        .filter(|job| {
+            world.buildings.get(&job.building_instance_id).is_some_and(|building| {
+                building.owner == PLAYER_SELF
+                    && building.construction_complete_at == 0
+                    && catalog.buildings.get(&building.definition_id).is_some_and(&predicate)
+            })
+        })
+        .count() as u64
+}
+
 fn evaluate_goal_progress(
     world: &World,
     catalog: &NativeCatalog,
     goal: &crate::catalog::GoalDefinition,
 ) -> GoalEvaluation {
-    let combined = format!("{} {} {}", goal.title, goal.hint, goal.description).to_ascii_lowercase();
-    let target = first_u64_in_text(&combined).unwrap_or(1).max(1);
-    let owned_buildings: Vec<&crate::BuildingInstance> = world.buildings.values()
-        .filter(|b| b.owner == PLAYER_SELF && b.construction_complete_at == 0)
-        .collect();
-    let owned_units: Vec<&crate::UnitInstance> = world.units.values()
-        .filter(|u| u.owner == PLAYER_SELF)
-        .collect();
+    // The old catalogue descriptions often mention unrelated example values ("repeat 3 times",
+    // button names, or resource tips). Only the title defines the target quantity.
+    let title = goal.title.to_ascii_lowercase();
+    let target = first_u64_in_text(&title).unwrap_or(1).max(1);
 
-    let progress = if combined.contains("level") && !combined.contains("upgrade") {
-        world.level as u64
-    } else if combined.contains("research lab") {
-        owned_buildings.iter()
-            .filter(|b| b.definition_id == RESEARCH_LAB_DEFINITION_ID)
-            .count() as u64
-    } else if combined.contains("research") || combined.contains("tech") {
-        world.completed_research.len() as u64
-    } else if combined.contains("campaign")
-        || combined.contains("mission")
-        || combined.contains("battle")
-        || combined.contains("conquer")
-        || combined.contains("defeat")
-        || combined.contains("attack")
-    {
-        world.completed_campaigns.len() as u64
-    } else if combined.contains("worker") || combined.contains("harvester") {
-        owned_units.iter()
-            .filter(|u| catalog.units.get(&u.definition_id).is_some_and(|d| d.is_worker))
-            .count() as u64
-    } else if combined.contains("train")
-        || combined.contains("unit")
-        || combined.contains("army")
-        || combined.contains("soldier")
-        || combined.contains("tank")
-        || combined.contains("troop")
-        || combined.contains("recruit")
-    {
-        owned_units.iter()
-            .filter(|u| catalog.units.get(&u.definition_id).is_some_and(|d| !d.is_worker))
-            .count() as u64
-    } else if combined.contains("population") || combined.contains("citizen") {
-        calculate_population_snapshot(world, catalog).used
-    } else if combined.contains("house") {
-        owned_buildings.iter()
-            .filter(|b| catalog.buildings.get(&b.definition_id).is_some_and(|d| d.grants_population))
-            .count() as u64
-    } else if combined.contains("silo") || combined.contains("storage") {
-        owned_buildings.iter()
-            .filter(|b| catalog.buildings.get(&b.definition_id).is_some_and(|d| d.is_silo))
-            .count() as u64
-    } else if combined.contains("turret") || combined.contains("bunker") || combined.contains("defense") || combined.contains("tower") {
-        owned_buildings.iter()
-            .filter(|b| catalog.buildings.get(&b.definition_id).is_some_and(|d| d.attack_damage > 0))
-            .count() as u64
-    } else if combined.contains("factory") || combined.contains("mine") || combined.contains("farm") || combined.contains("refinery") || combined.contains("collect") {
-        let collections: u64 = owned_buildings.iter().map(|b| b.collections_used as u64).sum();
-        let producers = owned_buildings.iter()
-            .filter(|b| catalog.buildings.get(&b.definition_id).is_some_and(|d| d.collect_amount > 0))
-            .count() as u64;
-        producers.max(collections)
-    } else if combined.contains("gold") || combined.contains("coin") {
-        world.resources.gold.max(0) as u64
-    } else if combined.contains("wood") || combined.contains("lumber") {
-        world.resources.wood.max(0) as u64
-    } else if combined.contains("oil") {
-        world.resources.oil.max(0) as u64
-    } else if combined.contains("steel") {
-        world.resources.steel.max(0) as u64
-    } else if combined.contains("inventory") || combined.contains("item") || combined.contains("gift") {
-        world.inventory.values().map(|q| *q as u64).sum()
-    } else if combined.contains("upgrade") {
-        let upgrade_targets: std::collections::BTreeSet<i64> = catalog.buildings.values()
-            .filter_map(|b| b.upgrade_to)
-            .collect();
-        owned_buildings.iter()
-            .filter(|b| upgrade_targets.contains(&b.definition_id))
-            .count() as u64
-    } else if combined.contains("build") || combined.contains("place") || combined.contains("own") {
-        owned_buildings.len() as u64
-    } else {
-        (owned_buildings.len() + owned_units.len()) as u64
+    // These metrics intentionally map only to state that the native single-player engine can
+    // observe authoritatively. Social/legacy objectives without local mechanics remain at zero;
+    // they must never become claimable because a generic keyword happened to match a building.
+    let progress = match goal.id {
+        // Build/own farm-family structures (the preserved source subcategory is 129).
+        1 | 6 | 18 | 45 | 57 | 69 | 84 => count_owned_buildings_matching(
+            world, catalog, |definition| definition.subcategory_id == 129
+        ),
+        // Build houses and reach the original population milestones.
+        7 | 19 => count_owned_buildings_matching(
+            world, catalog, |definition| definition.grants_population
+        ),
+        37 | 46 | 58 | 70 | 85 => calculate_population_snapshot(world, catalog).used,
+        // Workers and trainable units.
+        2 => count_owned_units_matching(world, catalog, |definition| definition.is_worker),
+        8 => count_owned_buildings_matching(
+            world, catalog, |definition| !definition.trains_unit_ids.is_empty()
+        ),
+        9 => count_owned_units_matching(world, catalog, |definition| {
+            definition.name.to_ascii_lowercase().contains("spear")
+        }),
+        22 => count_owned_buildings_matching(world, catalog, |building| {
+            building.trains_unit_ids.iter().any(|unit_id| {
+                catalog.units.get(unit_id).is_some_and(|unit| {
+                    unit.name.to_ascii_lowercase().contains("archer")
+                })
+            })
+        }),
+        23 => count_owned_units_matching(world, catalog, |definition| {
+            definition.name.to_ascii_lowercase().contains("archer")
+        }),
+        // Source-specific collection and production objectives.
+        4 | 17 | 36 => sum_owned_collections_matching(
+            world, catalog, |definition| definition.subcategory_id == 129
+        ),
+        12 | 38 | 49 | 61 | 73 => sum_owned_collections_matching(
+            world, catalog, |definition| definition.collect_resource == Some(ResourceKind::Gold)
+        ),
+        20 => count_owned_buildings_matching(
+            world, catalog, |definition| {
+                definition.collect_resource == Some(ResourceKind::Gold)
+                    && definition.collect_amount > 0
+            }
+        ),
+        21 => count_workers_assigned_to_matching_buildings(
+            world, catalog, |definition| definition.collect_resource == Some(ResourceKind::Gold)
+        ),
+        // Structures with reliable preserved catalogue classifications.
+        28 => count_owned_buildings_matching(
+            world, catalog, |definition| definition.subcategory_id == 411
+        ),
+        34 => count_owned_buildings_matching(world, catalog, |definition| {
+            definition.name.to_ascii_lowercase().contains("cow farm")
+        }),
+        54 | 66 | 79 | 90 => count_owned_buildings_matching(
+            world, catalog, |definition| definition.subcategory_id == 511
+        ),
+        76 => count_owned_buildings_matching(world, catalog, |definition| {
+            definition.name.to_ascii_lowercase().contains("blacksmith")
+        }),
+        81 => count_owned_buildings_matching(
+            world, catalog, |definition| definition.subcategory_id == 132
+        ),
+        // Exact-name structures are supported only if they exist in the current patched catalogue.
+        10 => count_owned_buildings_matching(world, catalog, |definition| {
+            definition.name.to_ascii_lowercase().contains("mill")
+        }),
+        27 => count_owned_buildings_matching(world, catalog, |definition| {
+            definition.name.to_ascii_lowercase().contains("stable")
+        }),
+        88 => count_owned_buildings_matching(world, catalog, |definition| {
+            definition.name.to_ascii_lowercase().contains("university")
+        }),
+        // Objectives such as visiting friends, naming an empire, map expansion, animal capture,
+        // troll hunting, market trades, stone extraction, and enemy-building kill counts have no
+        // authoritative local event/state in this offline slice yet.
+        _ => 0,
     };
 
     GoalEvaluation {
         progress: progress.min(target),
         target,
-        completed: progress >= target,
+        completed: progress >= target && progress > 0,
     }
 }
 
