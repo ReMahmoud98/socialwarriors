@@ -435,6 +435,11 @@ pub fn world_state_checksum(world: &World) -> u64 {
     mix(&mut hash, world.resources.steel as u64);
     mix(&mut hash, world.experience);
     mix(&mut hash, world.level as u64);
+    mix(&mut hash, world.empire_name.len() as u64);
+    for byte in world.empire_name.as_bytes() {
+        *hash ^= *byte as u64;
+        *hash = hash.wrapping_mul(FNV_PRIME);
+    }
     // Persisted quest/event counters are authoritative gameplay state and must
     // participate in deterministic checksums just like spendable resources.
     mix(&mut hash, world.lifetime_collected_resources.gold as u64);
