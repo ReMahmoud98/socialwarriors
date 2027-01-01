@@ -190,7 +190,9 @@ internal class NativeAudioAssets(context: Context) : AutoCloseable {
 
     private fun loadShortSound(name: String) {
         val file = copyVerifiedAsset(name)
-        val sampleId = if (file == null) 0 else soundPool.load(file.absolutePath, 1)
+        val sampleId = if (file == null) 0 else runCatching {
+            soundPool.load(file.absolutePath, 1)
+        }.getOrDefault(0)
         synchronized(this) {
             loadingSoundNames.remove(name)
             if (closed) {
