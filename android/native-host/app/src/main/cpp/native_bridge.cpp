@@ -32,6 +32,27 @@ Java_com_socialwars_nativehost_NativeBridge_project(
     return result;
 }
 
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_socialwars_nativehost_NativeBridge_projectInto(
+    JNIEnv *env, jclass, jfloat center_x, jfloat center_y, jfloat zoom,
+    jint viewport_width, jint viewport_height, jfloat tile_width, jfloat tile_height,
+    jfloat world_x, jfloat world_y, jfloatArray output) {
+    if (output == nullptr || env->GetArrayLength(output) < 2) return JNI_FALSE;
+    SWNativeCamera camera{
+        center_x, center_y, zoom,
+        static_cast<uint32_t>(viewport_width),
+        static_cast<uint32_t>(viewport_height),
+        tile_width, tile_height
+    };
+    SWNativeScreenPoint point{};
+    if (sw_native_camera_project(&camera, world_x, world_y, &point) != 0) {
+        return JNI_FALSE;
+    }
+    const jfloat values[2] = {point.x, point.y};
+    env->SetFloatArrayRegion(output, 0, 2, values);
+    return env->ExceptionCheck() ? JNI_FALSE : JNI_TRUE;
+}
+
 extern "C" JNIEXPORT jfloatArray JNICALL
 Java_com_socialwars_nativehost_NativeBridge_projectGrid(
     JNIEnv *env, jclass, jfloat center_x, jfloat center_y, jfloat zoom,
