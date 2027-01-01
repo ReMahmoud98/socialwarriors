@@ -1240,6 +1240,7 @@ impl NativeSession {
             if next_world.worker_jobs.contains_key(unit_id) {
                 return Err(SessionError::Engine(EngineError::WorkerAlreadyAssigned));
             }
+            let start = unit.position;
             let domain = self.catalog.units.get(&unit.definition_id)
                 .map(|definition| definition.domain)
                 .unwrap_or(UnitDomain::Ground);
@@ -1261,6 +1262,25 @@ impl NativeSession {
                             || destination.y >= next_world.height as i32
                         {
                             continue;
+                        }
+                        // Validate reachability before reserving the order. A free target
+                        // cell behind a complete building barrier is not a valid group destination.
+                        match crate::find_path_for_domain(
+                            &next_world,
+                            start,
+                            destination,
+                            domain,
+                            MAX_PATH_EXPANSIONS_PER_TICK,
+                        ) {
+                            Ok(path) if path.len() > 1 || start == destination => {}
+                            Ok(_) => {
+                                last_error = EngineError::PathNotFound;
+                                continue;
+                            }
+                            Err(error) => {
+                                last_error = error;
+                                continue;
+                            }
                         }
                         match next_world.order_unit_move_for_domain(*unit_id, destination, domain) {
                             Ok(()) => {
@@ -3784,6 +3804,30 @@ fn advance_level_progression(
             assert_eq!(snapshot["quest_statistics"]["lifetime_group_move_orders"], 1);
             let restored = NativeSession::from_save(&session.save_json().unwrap()).unwrap();
             assert_eq!(restored.world.lifetime_group_move_orders, 1);
+        }
+
+        #[test]
+        fn group_move_rejects_destinations_behind_a_complete_building_barrier() {
+            let mut session = NativeSession::new(20, 20, rich_resources()).unwrap();
+            let first = session.seed_unit(
+                1007, GridPoint { x: 1, y: 1 }, PLAYER_SELF,
+            ).unwrap();
+            let second = session.seed_unit(
+                1007, GridPoint { x: 2, y: 1 }, PLAYER_SELF,
+            ).unwrap();
+            for x in 0..20 {
+                session.seed_building(92, GridPoint { x, y: 5 }, 0).unwrap();
+            }
+            let before = session.world_checksum();
+
+            assert!(matches!(
+                session.order_units_move(&[first, second], GridPoint { x: 10, y: 10 }),
+                Err(SessionError::Engine(EngineError::PathNotFound))
+            ));
+            assert_eq!(session.world_checksum(), before);
+            assert_eq!(session.world.lifetime_group_move_orders, 0);
+            assert!(session.world.units[&first].movement_target.is_none());
+            assert!(session.world.units[&second].movement_target.is_none());
         }
 
         #[test]
