@@ -360,6 +360,9 @@ pub struct World {
     pub claimed_campaigns: BTreeSet<u32>,
     #[serde(default)]
     pub claimed_goals: BTreeSet<i64>,
+    /// Player-chosen local empire name. Empty until set in the native single-player UI.
+    #[serde(default)]
+    pub empire_name: String,
     /// Lifetime player resource collection totals; independent of current spendable balances.
     #[serde(default)]
     pub lifetime_collected_resources: ResourceBundle,
@@ -406,6 +409,7 @@ impl World {
             completed_campaigns: BTreeSet::new(),
             claimed_campaigns: BTreeSet::new(),
             claimed_goals: BTreeSet::new(),
+            empire_name: String::new(),
             lifetime_collected_resources: ResourceBundle::default(),
             lifetime_collection_events: ResourceBundle::default(),
             lifetime_units_trained: BTreeMap::new(),
