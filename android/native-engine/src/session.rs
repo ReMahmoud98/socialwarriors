@@ -3690,7 +3690,8 @@ fn advance_level_progression(
         #[test]
         fn empire_name_command_rejects_empty_long_and_controlled_values_atomically() {
             let mut session = NativeSession::new(20, 20, rich_resources()).unwrap();
-            for name in ["", "   ", "x".repeat(25).as_str(), "bad\\nname"] {
+            let too_long = "x".repeat(25);
+            for name in ["", "   ", too_long.as_str(), "bad\\nname"] {
                 let command = serde_json::json!({
                     "seq": 1,
                     "command": { "type": "set_empire_name", "name": name }
