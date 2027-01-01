@@ -266,6 +266,8 @@ impl NativeCatalog {
                 let properties = parse_properties(item.get("properties"), index)?;
                 let is_worker = number(properties.get("worker")).is_some_and(|value| value > 0);
                 let is_harvester = number(properties.get("harvester")).is_some_and(|value| value > 0);
+                let is_armored = number(properties.get("ft_armored")).is_some_and(|value| value > 0)
+                    || number(properties.get("armored")).is_some_and(|value| value > 0);
                 let population = non_negative_u32(item.get("population")).unwrap_or(0);
                 let lower_name = name.to_ascii_lowercase();
                 let lower_sprite = sprite_name.to_ascii_lowercase();
@@ -295,7 +297,7 @@ impl NativeCatalog {
                 let definition = UnitDefinition {
                     id, name, max_health: health, population, damage, attack_range,
                     move_per_tick, min_level, experience_reward, cost, sprite_key,
-                    is_worker, is_harvester, domain,
+                    is_worker, is_harvester, is_armored, domain,
                 };
                 if catalog.units.insert(id, definition).is_some() {
                     return Err(CatalogError::DuplicateId { id, kind: "unit" });
