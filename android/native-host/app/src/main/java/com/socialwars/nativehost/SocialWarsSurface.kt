@@ -13,9 +13,10 @@ internal class SocialWarsSurface(
     private var gameSession: NativeGameSession = initialSession
     private val gameRenderer = SocialWarsRenderer(context, initialSession)
 
-    private enum class CommandMode { NONE, MOVE, ATTACK, PLACE_BUILDING, COLLECT, WORKER_ASSIGN, UPGRADE_BUILDING, MOVE_BUILDING }
+    private enum class CommandMode { NONE, MOVE, ATTACK, GROUP_SELECT, GROUP_MOVE, PLACE_BUILDING, COLLECT, WORKER_ASSIGN, UPGRADE_BUILDING, MOVE_BUILDING }
     private var commandMode = CommandMode.NONE
     private var selectedUnitId: Long? = null
+    private val selectedGroupUnitIds = LinkedHashSet<Long>()
     private var selectedBuildingDefinitionId: Long? = null
     private var selectedBuildingInstanceId: Long? = null
     private var selectedWorkerProductionOption: Int? = null
@@ -62,6 +63,32 @@ internal class SocialWarsSurface(
         commandMode = CommandMode.MOVE
         queueEvent { gameRenderer.setSelectedUnit(unitId) }
         onCommandFeedback?.invoke("اضغط على الخلية المطلوبة لتحريك الوحدة")
+    }
+
+    fun beginGroupMoveSelection() {
+        selectedGroupUnitIds.clear()
+        selectedUnitId = null
+        selectedGroupUnitIds.clear()
+        selectedBuildingDefinitionId = null
+        selectedBuildingInstanceId = null
+        selectedWorkerProductionOption = null
+        commandMode = CommandMode.GROUP_SELECT
+        queueEvent { gameRenderer.setSelectedUnit(null) }
+        onUnitSelected?.invoke(null)
+        onCommandFeedback?.invoke("اضغط على وحداتك لإضافتها إلى المجموعة (2 إلى 16 وحدة)")
+    }
+
+    fun confirmGroupMoveSelection() {
+        if (commandMode != CommandMode.GROUP_SELECT) {
+            onCommandFeedback?.invoke("ابدأ أولاً وضع تحديد المجموعة")
+            return
+        }
+        if (selectedGroupUnitIds.size < 2) {
+            onCommandFeedback?.invoke("حدد وحدتين على الأقل قبل إصدار أمر الحركة")
+            return
+        }
+        commandMode = CommandMode.GROUP_MOVE
+        onCommandFeedback?.invoke("تم تحديد ${selectedGroupUnitIds.size} وحدات؛ اضغط على الوجهة لإصدار أمر واحد للمجموعة")
     }
 
     fun setAttackMode(unitId: Long) {
@@ -175,6 +202,7 @@ internal class SocialWarsSurface(
 
     fun cancelCommandMode() {
         commandMode = CommandMode.NONE
+        selectedGroupUnitIds.clear()
         selectedBuildingDefinitionId = null
         selectedBuildingInstanceId = null
         selectedWorkerProductionOption = null
@@ -335,6 +363,44 @@ internal class SocialWarsSurface(
         val unitId = selectedUnitId
         val buildingId = selectedBuildingDefinitionId
         val productionOptionIndex = selectedWorkerProductionOption
+        if (mode == CommandMode.GROUP_SELECT) {
+            queueEvent {
+                val selected = gameRenderer.selectUnitAt(x, y)
+                if (selected != null) gameRenderer.setSelectedUnit(selected)
+                post {
+                    if (selected == null) {
+                        onCommandFeedback?.invoke("اضغط على وحدة من وحداتك لتحديدها")
+                    } else {
+                        if (selected in selectedGroupUnitIds) {
+                            selectedGroupUnitIds.remove(selected)
+                        } else if (selectedGroupUnitIds.size < 16) {
+                            selectedGroupUnitIds.add(selected)
+                        }
+                        selectedUnitId = selected
+                        onUnitSelected?.invoke(selected)
+                        onCommandFeedback?.invoke(
+                            "الوحدات المحددة: ${selectedGroupUnitIds.size} / 16 — اضغط تأكيد التحديد عند الانتهاء"
+                        )
+                    }
+                }
+            }
+            return
+        }
+        if (mode == CommandMode.GROUP_MOVE) {
+            val group = selectedGroupUnitIds.toList()
+            commandMode = CommandMode.NONE
+            selectedGroupUnitIds.clear()
+            selectedUnitId = null
+            queueEvent {
+                val result = gameRenderer.orderGroupMoveAt(x, y, group)
+                gameRenderer.setSelectedUnit(null)
+                post {
+                    onUnitSelected?.invoke(null)
+                    onCommandFeedback?.invoke(result)
+                }
+            }
+            return
+        }
         if (mode == CommandMode.NONE) {
             queueEvent {
                 val selected = gameRenderer.selectUnitAt(x, y)
@@ -433,6 +499,8 @@ internal class SocialWarsSurface(
             val result = when (mode) {
                 CommandMode.MOVE -> gameRenderer.orderMoveAt(x, y, unitId!!)
                 CommandMode.ATTACK -> gameRenderer.orderAttackAt(x, y, unitId!!)
+                CommandMode.GROUP_SELECT -> ""
+                CommandMode.GROUP_MOVE -> ""
                 CommandMode.PLACE_BUILDING -> ""
                 CommandMode.COLLECT -> gameRenderer.collectBuildingAt(x, y)
                 CommandMode.WORKER_ASSIGN -> gameRenderer.assignWorkerAt(
