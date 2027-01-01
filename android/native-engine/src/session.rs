@@ -2432,10 +2432,10 @@ fn evaluate_goal_progress(
         88 => count_owned_buildings_matching(world, catalog, |definition| {
             definition.name.to_ascii_lowercase().contains("university")
         }),
-        // Objectives such as visiting friends, naming an empire, map expansion, animal capture,
-        // market trades, and stone extraction have no authoritative local event/state in this
-        // offline slice yet. The current 1.5.4 catalogue has no Troll unit or Gold Mine definition,
-        // so those source-era goals correctly remain unavailable without inventing substitutes.
+        // Objectives such as visiting friends, map expansion, animal capture, market trades,
+        // and stone extraction have no authoritative local event/state in this offline slice yet.
+        // The current 1.5.4 catalogue has no Troll unit or Gold Mine definition, so those source-era
+        // goals correctly remain unavailable without inventing substitutes.
         _ => 0,
     };
 
