@@ -41,8 +41,10 @@ they cannot consume the building/unit texture allocation.
 The original audio pack now contains all 140 MP3s (about 5.8 MB): interface, unit voices,
 construction, combat effects, and the original background and battle tracks. Common effects are
 preloaded into SoundPool; other catalogue sounds are verified and loaded on demand when a matching
-combat event or UI action requests them. Background and battle music are optional and cycle through
-off/background/battle modes. Audio files are SHA-256 checked and copied lazily into app-private cache.
+combat event or UI action requests them. A 36-sample least-recently-used SoundPool cache bounds
+decoded effect memory; evicted sounds can be verified and loaded again when requested. Background
+and battle music are optional and cycle through off/background/battle modes. Audio files are
+SHA-256 checked and copied lazily into app-private cache.
 
 ## Toolchain
 
