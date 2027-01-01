@@ -2444,9 +2444,6 @@ fn evaluate_goal_progress(
             }
         ),
         37 | 46 | 58 | 70 | 85 => calculate_population_snapshot(world, catalog).used,
-        // Captured animals are represented by the original Cow/Sheep inventory item IDs.
-        33 | 47 | 59 | 71 => world.inventory.get(&64).copied().unwrap_or(0) as u64,
-        51 | 63 | 75 => world.inventory.get(&63).copied().unwrap_or(0) as u64,
         // Workers, farm assignments, and trainable units.
         2 => world.lifetime_units_trained.get(&1001).copied().unwrap_or(0),
         3 => count_workers_assigned_to_matching_buildings(
@@ -3917,21 +3914,15 @@ fn advance_level_progression(
         }
 
         #[test]
-        fn cow_and_sheep_capture_goals_read_original_inventory_items() {
+        fn bought_animal_inventory_items_do_not_fake_capture_objectives() {
             let mut session = NativeSession::new(20, 20, rich_resources()).unwrap();
-            assert_eq!(session.goal_progress(33), Some((0, 1, false)));
-            assert_eq!(session.goal_progress(47), Some((0, 3, false)));
-            assert_eq!(session.goal_progress(51), Some((0, 3, false)));
+            session.buy_inventory_item(64, 1).unwrap();
+            session.buy_inventory_item(63, 1).unwrap();
 
-            session.world.inventory.insert(64, 2);
-            session.world.inventory.insert(63, 3);
-            assert_eq!(session.goal_progress(33), Some((1, 1, true)));
-            assert_eq!(session.goal_progress(47), Some((2, 3, false)));
-            assert_eq!(session.goal_progress(59), Some((2, 5, false)));
-            assert_eq!(session.goal_progress(71), Some((2, 7, false)));
-            assert_eq!(session.goal_progress(51), Some((3, 3, true)));
-            assert_eq!(session.goal_progress(63), Some((3, 5, false)));
-            assert_eq!(session.goal_progress(75), Some((3, 7, false)));
+            assert_eq!(session.world.inventory.get(&64), Some(&1));
+            assert_eq!(session.world.inventory.get(&63), Some(&1));
+            assert_eq!(session.goal_progress(33), Some((0, 1, false)));
+            assert_eq!(session.goal_progress(51), Some((0, 3, false)));
         }
 
         #[test]
