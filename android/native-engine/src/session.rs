@@ -677,6 +677,14 @@ impl NativeSession {
             return Err(SessionError::TrainingFacilityMissing(definition_id));
         }
 
+        // Population is enforced by the authoritative simulation, not only by the
+        // Android palette. Use the same capacity calculation exposed in snapshots.
+        let population = calculate_population_snapshot(&self.world, &self.catalog);
+        let required_population = population.used.saturating_add(definition.population as u64);
+        if required_population > population.estimated_capacity {
+            return Err(SessionError::Engine(EngineError::PopulationLimitReached));
+        }
+
         let mut next_world = self.world.clone();
         let instance_id = next_world.spawn_unit(definition, position, owner)
             .map_err(SessionError::Engine)?;
@@ -945,48 +953,7 @@ impl NativeSession {
                 })
             })
             .collect();
-        let mut population = PopulationSnapshot {
-            used: 0,
-            base_allowance: self.catalog.start_max_population as u64,
-            housing_capacity: 0,
-            raised_cap_bonus: 0,
-            per_level_allowance: self.catalog.max_population_per_level as u64
-                * self.world.level as u64,
-            maximum_cap: self.catalog.max_population_cap as u64,
-            estimated_capacity: 0,
-            estimated_available: 0,
-        };
-        for building in self.world.buildings.values()
-            .filter(|building| building.owner == PLAYER_SELF)
-            .filter(|building| building.construction_complete_at == 0)
-        {
-            if let Some(definition) = self.catalog.buildings.get(&building.definition_id) {
-                if definition.grants_population {
-                    population.housing_capacity =
-                        population.housing_capacity.saturating_add(definition.population);
-                }
-                if definition.raises_population_cap {
-                    population.raised_cap_bonus =
-                        population.raised_cap_bonus.saturating_add(definition.population);
-                }
-            }
-        }
-        for unit in self.world.units.values().filter(|unit| unit.owner == 1) {
-            if let Some(definition) = self.catalog.units.get(&unit.definition_id) {
-                population.used = population.used.saturating_add(definition.population as u64);
-            }
-        }
-        let uncapped_capacity = population.base_allowance
-            .saturating_add(population.housing_capacity)
-            .saturating_add(population.raised_cap_bonus)
-            .saturating_add(population.per_level_allowance);
-        population.estimated_capacity = if population.maximum_cap > 0 {
-            uncapped_capacity.min(population.maximum_cap)
-        } else {
-            uncapped_capacity
-        };
-        population.estimated_available =
-            population.estimated_capacity.saturating_sub(population.used);
+        let population = calculate_population_snapshot(&self.world, &self.catalog);
 
         let snapshot = SessionSnapshot {
             schema_version: 12,
@@ -1099,6 +1066,54 @@ fn validate_inventory_state(
         }
     }
     Ok(())
+}
+
+fn calculate_population_snapshot(
+    world: &World,
+    catalog: &NativeCatalog,
+) -> PopulationSnapshot {
+    let mut population = PopulationSnapshot {
+        used: 0,
+        base_allowance: catalog.start_max_population as u64,
+        housing_capacity: 0,
+        raised_cap_bonus: 0,
+        per_level_allowance: catalog.max_population_per_level as u64 * world.level as u64,
+        maximum_cap: catalog.max_population_cap as u64,
+        estimated_capacity: 0,
+        estimated_available: 0,
+    };
+    for building in world.buildings.values()
+        .filter(|building| building.owner == PLAYER_SELF)
+        .filter(|building| building.construction_complete_at == 0)
+    {
+        if let Some(definition) = catalog.buildings.get(&building.definition_id) {
+            if definition.grants_population {
+                population.housing_capacity =
+                    population.housing_capacity.saturating_add(definition.population);
+            }
+            if definition.raises_population_cap {
+                population.raised_cap_bonus =
+                    population.raised_cap_bonus.saturating_add(definition.population);
+            }
+        }
+    }
+    for unit in world.units.values().filter(|unit| unit.owner == PLAYER_SELF) {
+        if let Some(definition) = catalog.units.get(&unit.definition_id) {
+            population.used = population.used.saturating_add(definition.population as u64);
+        }
+    }
+    let uncapped_capacity = population.base_allowance
+        .saturating_add(population.housing_capacity)
+        .saturating_add(population.raised_cap_bonus)
+        .saturating_add(population.per_level_allowance);
+    population.estimated_capacity = if population.maximum_cap > 0 {
+        uncapped_capacity.min(population.maximum_cap)
+    } else {
+        uncapped_capacity
+    };
+    population.estimated_available =
+        population.estimated_capacity.saturating_sub(population.used);
+    population
 }
 
 fn validate_worker_production_state(
@@ -1646,6 +1661,49 @@ fn advance_level_progression(
             let reloaded = NativeSession::from_save(&saved_again).unwrap();
             assert_eq!(reloaded.world.experience, 12);
             assert_eq!(reloaded.world.level, 1);
+        }
+
+        #[test]
+        fn training_enforces_population_capacity_inside_native_session() {
+            let mut session = NativeSession::new(40, 40, rich_resources()).unwrap();
+            let facility = session.seed_building(
+                30, GridPoint { x: 30, y: 30 }, 0,
+            ).unwrap();
+            assert!(facility > 0);
+
+            // At level one the preserved base plus per-level allowance is 23.
+            for index in 0..23 {
+                session.seed_unit(
+                    1001,
+                    GridPoint { x: (index % 12) as i32, y: (index / 12) as i32 },
+                    PLAYER_SELF,
+                ).unwrap();
+            }
+            let before_units = session.world.units.len();
+            let before_resources = session.world.resources;
+            assert_eq!(
+                calculate_population_snapshot(&session.world, &session.catalog).estimated_available,
+                0
+            );
+            assert!(matches!(
+                session.train_unit(
+                    1007, GridPoint { x: 15, y: 15 }, PLAYER_SELF, 1_700_000_000,
+                ),
+                Err(SessionError::Engine(EngineError::PopulationLimitReached))
+            ));
+            assert_eq!(session.world.units.len(), before_units);
+            assert_eq!(session.world.resources, before_resources);
+
+            // A completed source house increases population allowance by its catalogue value.
+            session.seed_building(1, GridPoint { x: 25, y: 25 }, 0).unwrap();
+            let trained = session.train_unit(
+                1007, GridPoint { x: 15, y: 15 }, PLAYER_SELF, 1_700_000_001,
+            ).unwrap();
+            assert!(trained > 0);
+            let population = calculate_population_snapshot(&session.world, &session.catalog);
+            assert_eq!(population.used, 24);
+            assert_eq!(population.estimated_capacity, 26);
+            assert_eq!(population.estimated_available, 2);
         }
 
         #[test]
