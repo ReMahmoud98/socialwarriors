@@ -198,8 +198,12 @@ pub struct BuildingDefinition {
     pub grants_population: bool,
     /// Source property: increases the player's population cap when completed.
     pub raises_population_cap: bool,
-    /// Parsed source property flags used by storage and economy rules.
+    /// Parsed source property flags used by storage, economy, and quest rules.
+    #[serde(default)]
+    pub is_farm: bool,
+    #[serde(default)]
     pub is_silo: bool,
+    #[serde(default)]
     pub is_depot: bool,
     pub cost: ResourceBundle,
     pub sprite_key: String,
