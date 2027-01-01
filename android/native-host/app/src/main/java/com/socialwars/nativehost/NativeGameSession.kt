@@ -408,6 +408,8 @@ internal class NativeGameSession private constructor(initialHandle: Long) : Auto
             -41 -> "هذا المبنى ليس مملوكاً للاعب"
             -42 -> "معرّف مالك المبنى غير صالح"
             -43 -> "ملف الحفظ تجاوز الحد الأقصى البالغ 16 MiB"
+            -44 -> "هذه الوحدة لا تنتمي إلى اللاعب"
+            -45 -> "لا يمكن مهاجمة مبنى تابع لك"
             else -> "native engine error ($status)"
         }
         throw NativeGameCommandException(operation, reason, status)
