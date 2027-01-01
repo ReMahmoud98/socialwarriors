@@ -748,6 +748,15 @@ Source-only implementation. Compilation, test execution, emulator/device validat
 
 All changes in this section are source-only. Tests, compilation, emulator/device validation, and APK packaging remain unrun.
 
+### 1 January 2027 — movement preflight and reward accounting
+
+- Single-unit and group move commands now preflight a route using the same deterministic path-search budget used by the simulation tick. They reject fully blocked destinations before mutating unit targets; group commands remain all-or-nothing.
+- Added source-only blocked-corridor regression cases for both single and multi-unit orders, verifying no movement targets or counters change after rejection.
+- Goal reward claims now return the actual capped gold amount credited to the world, rather than the nominal catalogue reward when storage headroom is smaller. The Android Goals panel therefore displays the amount actually received.
+- Tightened the light-archer objectives: only source units without the original armor property qualify, and the archery facility must train at least one such unit. Corrected fixture initialization for the new source-classification flags.
+
+Source-only changes. No Rust tests, compilation, Android/Gradle build, emulator/device run, or APK packaging was performed.
+
 ### 1 January 2027 — bounded audio residency and safe legacy map sizing
 
 - SoundPool now keeps a least-recently-used cache of at most 36 decoded effects. Evicted effects remain available in the packaged 140-file audio library and are verified/reloaded on demand.
