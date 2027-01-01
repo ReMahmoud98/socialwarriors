@@ -100,6 +100,8 @@ class MainActivity : Activity() {
         audio = NativeAudioAssets(this)
         val audioPreferences = getSharedPreferences(SETTINGS_FILE, MODE_PRIVATE)
         audio.setEffectsEnabled(audioPreferences.getBoolean(EFFECTS_ENABLED_KEY, true))
+        audio.setEffectsVolume(audioPreferences.getFloat(EFFECTS_VOLUME_KEY, 0.85f))
+        audio.setMusicVolume(audioPreferences.getFloat(MUSIC_VOLUME_KEY, 0.35f))
         musicMode = audioPreferences.getInt(MUSIC_MODE_KEY, 0).coerceIn(0, 2)
         when (musicMode) {
             1 -> audio.setMusicEnabled(true, battleTrack = false)
@@ -3161,6 +3163,8 @@ class MainActivity : Activity() {
         const val UI_SCALE_KEY = "ui_scale"
         const val MUSIC_MODE_KEY = "music_mode"
         const val EFFECTS_ENABLED_KEY = "effects_enabled"
+        const val EFFECTS_VOLUME_KEY = "effects_volume"
+        const val MUSIC_VOLUME_KEY = "music_volume"
         const val DEFAULT_UI_SCALE = 1.0f
         const val MIN_UI_SCALE = 0.8f
         const val MAX_UI_SCALE = 1.4f
