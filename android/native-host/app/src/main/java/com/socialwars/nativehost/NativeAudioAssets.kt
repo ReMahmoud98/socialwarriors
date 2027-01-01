@@ -43,6 +43,8 @@ internal class NativeAudioAssets(context: Context) : AutoCloseable {
     private var mediaPlayer: MediaPlayer? = null
     private var musicEnabled = false
     private var effectsEnabled = true
+    private var effectsVolume = 0.85f
+    private var musicVolume = 0.35f
     private var musicPreparing = false
     private var inForeground = true
     private var requestedMusic = "BACKGROUND.mp3"
@@ -87,7 +89,7 @@ internal class NativeAudioAssets(context: Context) : AutoCloseable {
             pendingPlays[name] = min(3, (pendingPlays[name] ?: 0) + 1)
             return
         }
-        soundPool.play(sampleId, 0.85f, 0.85f, 1, 0, 1f)
+        soundPool.play(sampleId, effectsVolume, effectsVolume, 1, 0, 1f)
     }
 
     @Synchronized
@@ -99,6 +101,26 @@ internal class NativeAudioAssets(context: Context) : AutoCloseable {
 
     @Synchronized
     fun areEffectsEnabled(): Boolean = effectsEnabled && !closed
+
+    @Synchronized
+    fun setEffectsVolume(volume: Float) {
+        if (closed) return
+        effectsVolume = volume.coerceIn(0f, 1f)
+    }
+
+    @Synchronized
+    fun currentEffectsVolume(): Float = effectsVolume
+
+    @Synchronized
+    fun setMusicVolume(volume: Float) {
+        if (closed) return
+        musicVolume = volume.coerceIn(0f, 1f)
+        runCatching { mediaPlayer?.setVolume(musicVolume, musicVolume) }
+    }
+
+    @Synchronized
+    fun currentMusicVolume(): Float = musicVolume
+
 
     @Synchronized
     fun toggleMusic(): Boolean {
@@ -263,7 +285,7 @@ internal class NativeAudioAssets(context: Context) : AutoCloseable {
                         )
                         setDataSource(file.absolutePath)
                         isLooping = true
-                        setVolume(0.35f, 0.35f)
+                        setVolume(musicVolume, musicVolume)
                         setOnPreparedListener { player ->
                             synchronized(this@NativeAudioAssets) {
                                 if (!closed && inForeground && musicEnabled && requestedMusic == name) {
