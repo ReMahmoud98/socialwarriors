@@ -100,6 +100,23 @@ pub fn import_legacy_save_to_world(
         },
     )
     .map_err(|error| error.to_string())?;
+    // The original client stores each empire/village name in playerInfo.map_names,
+    // indexed by default_map. playerInfo.name is the account display name, not the empire.
+    if let Some(name) = root
+        .get("playerInfo")
+        .and_then(|player| player.get("map_names"))
+        .and_then(Value::as_array)
+        .and_then(|names| names.get(default_map_index).or_else(|| names.first()))
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|name| {
+            !name.is_empty()
+                && name.chars().count() <= 24
+                && !name.chars().any(char::is_control)
+        })
+    {
+        world.empire_name = name.to_owned();
+    }
     world.experience = xp;
     if level == 0 {
         level = catalog
