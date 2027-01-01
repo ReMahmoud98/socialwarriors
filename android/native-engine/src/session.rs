@@ -2942,6 +2942,8 @@ fn advance_level_progression(
             assert_eq!(claimed.resource, crate::ResourceKind::Wood);
             assert_eq!(claimed.building_instance_id, factory_id);
             assert_eq!(restored.world.resources.wood, 1_000_037);
+            assert_eq!(restored.world.lifetime_collected_resources.wood, 37);
+            assert_eq!(restored.world.lifetime_collection_events.wood, 1);
             assert!(!restored.world.worker_jobs.contains_key(&worker_id));
         }
 
@@ -3170,6 +3172,8 @@ fn advance_level_progression(
             assert_eq!(first.resource, crate::ResourceKind::Wood);
             assert_eq!(first.experience, 7);
             assert_eq!(first.remaining, None);
+            assert_eq!(session.world.lifetime_collected_resources.wood, 150);
+            assert_eq!(session.world.lifetime_collection_events.wood, 1);
             assert!(matches!(
                 session.collect_building(wood_factory, base_time),
                 Err(SessionError::Engine(EngineError::CollectionCoolingDown {
@@ -3178,6 +3182,8 @@ fn advance_level_progression(
             ));
             let second = session.collect_building(wood_factory, base_time + 1).unwrap();
             assert_eq!(second.amount, 150);
+            assert_eq!(session.world.lifetime_collected_resources.wood, 300);
+            assert_eq!(session.world.lifetime_collection_events.wood, 2);
             assert_eq!(session.world.experience, 19);
 
             let stoneage_placed_at = base_time + 2;
@@ -3204,6 +3210,9 @@ fn advance_level_progression(
 
             let save = session.save_json().unwrap();
             let mut restored = NativeSession::from_save(&save).unwrap();
+            assert_eq!(restored.world.lifetime_collected_resources, session.world.lifetime_collected_resources);
+            assert_eq!(restored.world.lifetime_collection_events, session.world.lifetime_collection_events);
+            assert_eq!(restored.world.lifetime_trees_harvested, session.world.lifetime_trees_harvested);
             assert_eq!(restored.world.experience, session.world.experience);
             assert!(matches!(
                 restored.collect_building(stoneage, stoneage_placed_at + 26 * 21_600),
@@ -3544,6 +3553,94 @@ fn advance_level_progression(
             session.advance_tick().unwrap();
             assert!(!session.finish_campaign(now + 30).unwrap());
             assert_eq!(session.world.resources.gold, gold_before + 1_200);
+        }
+
+        #[test]
+        fn lifetime_quest_statistics_survive_saves_and_old_save_defaults() {
+            let mut session = NativeSession::new(20, 20, rich_resources()).unwrap();
+            let before_checksum = session.world_checksum();
+            session.world.record_resource_collection(ResourceKind::Gold, 100);
+            session.world.record_resource_collection(ResourceKind::Gold, 150);
+            session.world.record_resource_collection(ResourceKind::Gold, 200);
+            session.world.record_resource_collection(ResourceKind::Wood, 50);
+            session.world.lifetime_trees_harvested = 7;
+            assert_ne!(session.world_checksum(), before_checksum);
+            assert_eq!(session.goal_progress(12), Some((3, 3, true)));
+            assert_eq!(session.goal_progress(5), Some((7, 7, true)));
+
+            let encoded = session.save_json().unwrap();
+            let restored = NativeSession::from_save(&encoded).unwrap();
+            assert_eq!(restored.world.lifetime_collected_resources.gold, 450);
+            assert_eq!(restored.world.lifetime_collection_events.gold, 3);
+            assert_eq!(restored.world.lifetime_trees_harvested, 7);
+            assert_eq!(restored.goal_progress(12), Some((3, 3, true)));
+            assert_eq!(restored.goal_progress(5), Some((7, 7, true)));
+
+            let mut legacy_save: serde_json::Value = serde_json::from_str(&encoded).unwrap();
+            for key in [
+                "lifetime_collected_resources",
+                "lifetime_collection_events",
+                "lifetime_trees_harvested",
+                "enemy_buildings_destroyed",
+                "enemy_units_defeated",
+                "trolls_defeated",
+            ] {
+                legacy_save["world"].as_object_mut().unwrap().remove(key);
+            }
+            let migrated = NativeSession::from_save(&legacy_save.to_string()).unwrap();
+            assert_eq!(migrated.world.lifetime_collected_resources, ResourceBundle::default());
+            assert_eq!(migrated.world.lifetime_collection_events, ResourceBundle::default());
+            assert_eq!(migrated.world.lifetime_trees_harvested, 0);
+        }
+
+        #[test]
+        fn player_combat_destruction_advances_enemy_building_and_unit_goals() {
+            let mut session = NativeSession::new(20, 20, rich_resources()).unwrap();
+            let attacker = session.seed_unit(1007, GridPoint { x: 1, y: 1 }, PLAYER_SELF).unwrap();
+            let enemy_unit = session.seed_unit(1007, GridPoint { x: 10, y: 10 }, PLAYER_ENEMY).unwrap();
+            let enemy_building = session.seed_building_for_owner(
+                1, GridPoint { x: 14, y: 14 }, 0, PLAYER_ENEMY,
+            ).unwrap();
+            let mut next_world = session.world.clone();
+            let events = [
+                CombatEvent {
+                    tick: 1,
+                    attacker_id: attacker,
+                    target_id: enemy_unit,
+                    target_x: 10,
+                    target_y: 10,
+                    target_width: 1,
+                    target_height: 1,
+                    damage: 100,
+                    target_destroyed: true,
+                    target_is_unit: true,
+                    attacker_is_building: false,
+                    attacker_x: 1,
+                    attacker_y: 1,
+                },
+                CombatEvent {
+                    tick: 1,
+                    attacker_id: attacker,
+                    target_id: enemy_building,
+                    target_x: 14,
+                    target_y: 14,
+                    target_width: 2,
+                    target_height: 2,
+                    damage: 100,
+                    target_destroyed: true,
+                    target_is_unit: false,
+                    attacker_is_building: false,
+                    attacker_x: 1,
+                    attacker_y: 1,
+                },
+            ];
+            session.record_combat_statistics(&mut next_world, &events);
+            assert_eq!(next_world.enemy_units_defeated, 1);
+            assert_eq!(next_world.enemy_buildings_destroyed, 1);
+            assert_eq!(next_world.trolls_defeated, 0);
+            session.world = next_world;
+            assert_eq!(session.goal_progress(26), Some((1, 1, true)));
+            assert_eq!(session.goal_progress(40), Some((1, 5, false)));
         }
 
         #[test]
