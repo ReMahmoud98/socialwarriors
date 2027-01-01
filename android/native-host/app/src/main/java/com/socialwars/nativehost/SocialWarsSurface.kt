@@ -55,7 +55,14 @@ internal class SocialWarsSurface(
     private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop.toFloat()
     private var gestureMoved = false
 
+    private fun discardGroupSelection() {
+        if (selectedGroupUnitIds.isEmpty()) return
+        selectedGroupUnitIds.clear()
+        queueEvent { gameRenderer.setSelectedUnit(null) }
+    }
+
     fun setMoveMode(unitId: Long) {
+        discardGroupSelection()
         selectedUnitId = unitId
         selectedBuildingDefinitionId = null
         selectedBuildingInstanceId = null
@@ -91,6 +98,7 @@ internal class SocialWarsSurface(
     }
 
     fun setAttackMode(unitId: Long) {
+        discardGroupSelection()
         selectedUnitId = unitId
         selectedBuildingDefinitionId = null
         selectedBuildingInstanceId = null
@@ -101,6 +109,7 @@ internal class SocialWarsSurface(
     }
 
     fun setWorkerProductionMode(workerId: Long, optionIndex: Int) {
+        discardGroupSelection()
         selectedUnitId = workerId
         selectedBuildingDefinitionId = null
         selectedBuildingInstanceId = null
@@ -123,6 +132,7 @@ internal class SocialWarsSurface(
     }
 
     fun setUpgradeMode() {
+        discardGroupSelection()
         selectedBuildingDefinitionId = null
         selectedBuildingInstanceId = null
         selectedWorkerProductionOption = null
@@ -131,6 +141,7 @@ internal class SocialWarsSurface(
     }
 
     fun setCollectMode() {
+        discardGroupSelection()
         selectedBuildingDefinitionId = null
         selectedBuildingInstanceId = null
         selectedWorkerProductionOption = null
@@ -139,6 +150,7 @@ internal class SocialWarsSurface(
     }
 
     fun setBuildingMoveMode() {
+        discardGroupSelection()
         selectedBuildingDefinitionId = null
         selectedBuildingInstanceId = null
         selectedWorkerProductionOption = null
@@ -147,6 +159,7 @@ internal class SocialWarsSurface(
     }
 
     fun setPlaceBuildingMode(definitionId: Long): Boolean {
+        discardGroupSelection()
         selectedWorkerProductionOption = null
         if (!gameSession.canBuildBuilding(definitionId)) {
             selectedBuildingDefinitionId = null
@@ -201,12 +214,17 @@ internal class SocialWarsSurface(
 
     fun cancelCommandMode() {
         commandMode = CommandMode.NONE
+        selectedUnitId = null
         selectedGroupUnitIds.clear()
         selectedBuildingDefinitionId = null
         selectedBuildingInstanceId = null
         selectedWorkerProductionOption = null
         previewRotationQuadrants = 0
-        queueEvent { gameRenderer.clearPlacementPreview() }
+        queueEvent {
+            gameRenderer.setSelectedUnit(null)
+            gameRenderer.clearPlacementPreview()
+        }
+        onUnitSelected?.invoke(null)
         onPlacementPreviewChanged?.invoke(false, 0, 0, false)
         onCommandFeedback?.invoke("تم إلغاء الأمر")
     }
