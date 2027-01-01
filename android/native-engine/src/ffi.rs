@@ -199,6 +199,8 @@ fn session_error_code(error: SessionError) -> i32 {
         SessionError::Engine(crate::EngineError::BuildingNotOwned) => -41,
         SessionError::Engine(crate::EngineError::InvalidOwner) => -42,
         SessionError::Save(crate::save::SaveError::PayloadTooLarge { .. }) => -43,
+        SessionError::Engine(crate::EngineError::UnitNotOwned) => -44,
+        SessionError::Engine(crate::EngineError::FriendlyTarget) => -45,
         _ => -11,
     }
 }
