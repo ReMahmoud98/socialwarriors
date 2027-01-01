@@ -37,6 +37,7 @@ internal class NativeAudioAssets(context: Context) : AutoCloseable {
     private val namesBySoundId = HashMap<Int, String>()
     private val readySoundIds = HashSet<Int>()
     private val pendingPlays = HashMap<String, Int>()
+    private val loadingSoundNames = HashSet<String>()
 
     private var mediaPlayer: MediaPlayer? = null
     private var musicEnabled = false
@@ -66,9 +67,7 @@ internal class NativeAudioAssets(context: Context) : AutoCloseable {
                 playPending(name, sampleId, pool)
             }
         }
-        executor.execute {
-            shortSounds.forEach { name -> loadShortSound(name) }
-        }
+        shortSounds.forEach { name -> requestShortSoundLoad(name) }
     }
 
     @Synchronized
@@ -78,6 +77,7 @@ internal class NativeAudioAssets(context: Context) : AutoCloseable {
         if (sampleId == null) {
             if (records.containsKey(name)) {
                 pendingPlays[name] = min(3, (pendingPlays[name] ?: 0) + 1)
+                requestShortSoundLoad(name)
             }
             return
         }
@@ -157,7 +157,7 @@ internal class NativeAudioAssets(context: Context) : AutoCloseable {
             val root = JSONObject(String(bytes, Charsets.UTF_8))
             if (root.optInt("schema_version", -1) != 1) return emptyMap()
             val files = root.optJSONArray("files") ?: return emptyMap()
-            if (files.length() > 48) return emptyMap()
+            if (files.length() > 160) return emptyMap()
             val result = LinkedHashMap<String, AudioRecord>()
             for (index in 0 until files.length()) {
                 val item = files.getJSONObject(index)
@@ -176,12 +176,31 @@ internal class NativeAudioAssets(context: Context) : AutoCloseable {
         }
     }
 
+    @Synchronized
+    private fun requestShortSoundLoad(name: String) {
+        if (closed || !records.containsKey(name) || soundIds.containsKey(name) ||
+            !loadingSoundNames.add(name)
+        ) return
+        try {
+            executor.execute { loadShortSound(name) }
+        } catch (_: Exception) {
+            loadingSoundNames.remove(name)
+        }
+    }
+
     private fun loadShortSound(name: String) {
-        val file = copyVerifiedAsset(name) ?: return
-        val sampleId = soundPool.load(file.absolutePath, 1)
-        if (sampleId == 0) return
+        val file = copyVerifiedAsset(name)
+        val sampleId = if (file == null) 0 else soundPool.load(file.absolutePath, 1)
         synchronized(this) {
-            if (closed) return
+            loadingSoundNames.remove(name)
+            if (closed) {
+                if (sampleId != 0) runCatching { soundPool.unload(sampleId) }
+                return
+            }
+            if (sampleId == 0) {
+                pendingPlays.remove(name)
+                return
+            }
             soundIds[name] = sampleId
             namesBySoundId[sampleId] = name
             if (sampleId in readySoundIds) playPending(name, sampleId, soundPool)
@@ -297,6 +316,7 @@ internal class NativeAudioAssets(context: Context) : AutoCloseable {
         soundIds.clear()
         namesBySoundId.clear()
         pendingPlays.clear()
+        loadingSoundNames.clear()
     }
 
     private data class AudioRecord(val sha256: String, val bytes: Long)
