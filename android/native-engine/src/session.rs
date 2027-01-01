@@ -598,13 +598,41 @@ impl NativeSession {
             return Err(SessionError::Engine(EngineError::InvalidTimestamp));
         }
         let job = self.world.worker_jobs.get(&worker_id)
-            .ok_or(SessionError::Engine(EngineError::WorkerNotEligible))?;
+            .ok_or(SessionError::Engine(EngineError::WorkerNotEligible))?
+            .clone();
+
+        // A completed timer is not sufficient by itself: both participants must
+        // still exist and retain the ownership/role that made the job eligible.
+        let worker = self.world.units.get(&worker_id)
+            .ok_or(SessionError::Engine(EngineError::UnitMissing))?;
+        if worker.owner != job.owner {
+            return Err(SessionError::Engine(EngineError::WorkerNotEligible));
+        }
+        let worker_definition = self.catalog.units.get(&worker.definition_id)
+            .ok_or(SessionError::UnitDefinitionMissing)?;
+        if !worker_definition.is_worker || !worker_definition.is_harvester {
+            return Err(SessionError::Engine(EngineError::WorkerNotEligible));
+        }
+
+        let building = self.world.buildings.get(&job.building_instance_id)
+            .ok_or(SessionError::Engine(EngineError::BuildingMissing))?;
+        if building.owner != job.owner {
+            return Err(SessionError::Engine(EngineError::BuildingNotOwned));
+        }
+        let building_definition = self.catalog.buildings.get(&building.definition_id)
+            .ok_or(SessionError::BuildingDefinitionMissing)?;
+        if building_definition.collect_resource != Some(job.resource)
+            || building_definition.collect_amount <= 0
+            || building_definition.unit_capacity == 0
+        {
+            return Err(SessionError::Engine(EngineError::ProductionBuildingIneligible));
+        }
+
         if now_unix_seconds < job.completes_at {
             return Err(SessionError::Engine(EngineError::ProductionNotReady {
                 remaining_seconds: job.completes_at - now_unix_seconds,
             }));
         }
-        let job = job.clone();
         let next_resources = self.world.resources
             .checked_add_collection(job.resource, job.amount)
             .ok_or(SessionError::Engine(EngineError::ResourceOverflow))?;
@@ -1554,6 +1582,52 @@ fn advance_level_progression(
             assert_eq!(claimed.building_instance_id, factory_id);
             assert_eq!(restored.world.resources.wood, 1_000_037);
             assert!(!restored.world.worker_jobs.contains_key(&worker_id));
+        }
+
+        #[test]
+        fn worker_shift_reward_requires_live_worker_and_production_building() {
+            let mut session = NativeSession::new(20, 20, rich_resources()).unwrap();
+            let started_at = 1_700_000_000_u64;
+            let factory = session.seed_building(
+                2, GridPoint { x: 2, y: 2 }, 0,
+            ).unwrap();
+            let worker = session.seed_unit(
+                1001, GridPoint { x: 0, y: 0 }, PLAYER_SELF,
+            ).unwrap();
+            session.assign_worker(worker, factory, PLAYER_SELF, 0, started_at).unwrap();
+            let resources_before = session.world.resources;
+
+            session.world.buildings.remove(&factory);
+            assert!(matches!(
+                session.claim_worker_production(worker, started_at + 300),
+                Err(SessionError::Engine(EngineError::BuildingMissing))
+            ));
+            assert_eq!(session.world.resources, resources_before);
+            assert!(session.world.worker_jobs.contains_key(&worker));
+
+            session.world.buildings.insert(factory, crate::BuildingInstance {
+                instance_id: factory,
+                definition_id: 2,
+                position: GridPoint { x: 2, y: 2 },
+                rotation_quadrants: 0,
+                footprint_width: 1,
+                footprint_height: 1,
+                health: 100,
+                level: 1,
+                owner: PLAYER_SELF,
+                collections_used: 0,
+                last_collected_at: started_at,
+                construction_started_at: 0,
+                construction_complete_at: 0,
+                construction_xp_pending: false,
+            });
+            session.world.units.remove(&worker);
+            assert!(matches!(
+                session.claim_worker_production(worker, started_at + 300),
+                Err(SessionError::Engine(EngineError::UnitMissing))
+            ));
+            assert_eq!(session.world.resources, resources_before);
+            assert!(session.world.worker_jobs.contains_key(&worker));
         }
 
         #[test]
