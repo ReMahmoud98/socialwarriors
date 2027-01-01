@@ -1305,13 +1305,13 @@ internal class SocialWarsRenderer(
                 continue
             }
             if (region.pageIndex !in textures.indices) continue
-            val transform = instance.colorTransform
+            val colorTransform = instance.colorTransform
             val key = TimelineBatchKey(
                 region.pageIndex,
-                transform.multiply[0].toBits(), transform.multiply[1].toBits(),
-                transform.multiply[2].toBits(), transform.multiply[3].toBits(),
-                transform.add[0].toBits(), transform.add[1].toBits(),
-                transform.add[2].toBits(), transform.add[3].toBits()
+                colorTransform.multiply[0].toBits(), colorTransform.multiply[1].toBits(),
+                colorTransform.multiply[2].toBits(), colorTransform.multiply[3].toBits(),
+                colorTransform.add[0].toBits(), colorTransform.add[1].toBits(),
+                colorTransform.add[2].toBits(), colorTransform.add[3].toBits()
             )
             if (pendingKey != null && pendingKey != key) flushBatch()
             if (pendingKey == null) pendingKey = key
