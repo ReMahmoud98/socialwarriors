@@ -38,13 +38,11 @@ carry the target world location and footprint; the renderer plays the matching o
 timeline at the impact point. FX atlases and vector textures have smaller independent budgets so
 they cannot consume the building/unit texture allocation.
 
-The selected original audio pack contains 21 MP3s (about 3.28 MiB): interface clicks,
-construction/resource collection, unit voice acknowledgements, bullets, missiles, anti-tank,
-robot-laser and destruction sounds, plus the original background and battle tracks. Short effects
-are played through SoundPool when a matching Rust combat event or UI action occurs. Background
-and battle music are optional and cycle through off/background/battle modes. Audio files are
-SHA-256 checked and copied lazily into app-private cache; the complete 140-file sound library is
-not loaded into memory.
+The original audio pack now contains all 140 MP3s (about 5.8 MB): interface, unit voices,
+construction, combat effects, and the original background and battle tracks. Common effects are
+preloaded into SoundPool; other catalogue sounds are verified and loaded on demand when a matching
+combat event or UI action requests them. Background and battle music are optional and cycle through
+off/background/battle modes. Audio files are SHA-256 checked and copied lazily into app-private cache.
 
 ## Toolchain
 
