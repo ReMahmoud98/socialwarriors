@@ -441,9 +441,14 @@ def extract_bytes(raw: bytes, output: Path, source_name: str = "input.swf",
             record = {"character_id": char_id, "format": "png", "path": name,
                       "width": width, "height": height, "alpha": code == 36}
         else:
-            char_id = struct.unpack_from("<H", payload, 0)[0] if len(payload) >= 2 else -1
+            if len(payload) < 2:
+                raise ExtractError("truncated JPEG bitmap tag")
+            char_id = struct.unpack_from("<H", payload, 0)[0]
             if char_id in seen_character_ids:
                 raise ExtractError(f"duplicate SWF bitmap character ID {char_id}")
+            # Reserve the ID even when this legacy bitmap cannot be reconstructed,
+            # so a later duplicate definition cannot silently shadow the bad record.
+            seen_character_ids.add(char_id)
             try:
                 char_id, jpeg, alpha = _jpeg_tag(payload, code, jpeg_tables)
             except ExtractError as exc:
@@ -456,7 +461,6 @@ def extract_bytes(raw: bytes, output: Path, source_name: str = "input.swf",
                     "reason": str(exc),
                 })
                 continue
-            seen_character_ids.add(char_id)
             name = f"character_{char_id:05d}.jpg"
             budget.write_bytes(output / name, jpeg)
             width, height = _jpeg_dimensions(jpeg)
