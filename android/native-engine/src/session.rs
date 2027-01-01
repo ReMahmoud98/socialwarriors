@@ -2390,16 +2390,19 @@ fn count_trained_units_matching(
         .sum()
 }
 
-fn sum_owned_collections_matching(
+fn count_owned_collected_buildings_matching(
     world: &World,
     catalog: &NativeCatalog,
     predicate: impl Fn(&crate::BuildingDefinition) -> bool,
 ) -> u64 {
     world.buildings.values()
-        .filter(|building| building.owner == PLAYER_SELF && building.construction_complete_at == 0)
+        .filter(|building| {
+            building.owner == PLAYER_SELF
+                && building.construction_complete_at == 0
+                && building.collections_used > 0
+        })
         .filter(|building| catalog.buildings.get(&building.definition_id).is_some_and(&predicate))
-        .map(|building| building.collections_used as u64)
-        .sum()
+        .count() as u64
 }
 
 fn count_workers_assigned_to_matching_buildings(
@@ -2467,7 +2470,8 @@ fn evaluate_goal_progress(
             definition.name.to_ascii_lowercase().contains("archer") && !definition.is_armored
         }),
         // Source-specific collection and production objectives.
-        4 | 36 => sum_owned_collections_matching(
+        // Count distinct collected farm buildings, not repeated taps on a single field.
+        4 | 36 => count_owned_collected_buildings_matching(
             world, catalog, |definition| definition.is_farm
         ),
         // Goal 17 is for a sheep ranch, which is absent from the preserved catalogue.
@@ -4004,9 +4008,12 @@ fn advance_level_progression(
             assert_eq!(session.goal_progress(4), Some((0, 1, false)));
             assert_eq!(session.goal_progress(17), Some((0, 1, false)));
 
-            session.world.buildings.get_mut(&farm_id).unwrap().collections_used = 1;
+            session.world.buildings.get_mut(&farm_id).unwrap().collections_used = 9;
             assert_eq!(session.goal_progress(4), Some((1, 1, true)));
             assert_eq!(session.goal_progress(36), Some((1, 5, false)));
+            let second_farm = session.seed_building(109, GridPoint { x: 10, y: 2 }, 0).unwrap();
+            session.world.buildings.get_mut(&second_farm).unwrap().collections_used = 1;
+            assert_eq!(session.goal_progress(36), Some((2, 5, false)));
         }
 
         #[test]
