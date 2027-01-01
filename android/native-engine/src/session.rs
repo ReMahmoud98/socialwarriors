@@ -1651,15 +1651,18 @@ impl NativeSession {
         if !eval.completed {
             return Err(SessionError::GoalNotCompleted);
         }
-        if goal.reward > 0 {
+        let granted_reward = if goal.reward > 0 {
             let limit = self.effective_limit_for(Some(ResourceKind::Gold));
-            let (next_res, _granted) = self.world.resources
+            let (next_res, granted) = self.world.resources
                 .checked_add_capped(ResourceKind::Gold, goal.reward, limit)
                 .map_err(SessionError::Engine)?;
             self.world.resources = next_res;
-        }
+            granted
+        } else {
+            0
+        };
         self.world.claimed_goals.insert(goal_id);
-        Ok(goal.reward)
+        Ok(granted_reward)
     }
 
     /// Execute a verified, sequenced command envelope and return pre/post state checksums.
@@ -3884,6 +3887,21 @@ fn advance_level_progression(
             assert_eq!(session.world_checksum(), before);
             assert_eq!(session.world.lifetime_group_move_orders, 0);
             assert!(session.world.units[&player].movement_target.is_none());
+        }
+
+        #[test]
+        fn goal_claim_reports_the_gold_actually_granted_at_storage_cap() {
+            let mut session = NativeSession::new(20, 20, rich_resources()).unwrap();
+            session.set_empire_name("Dawn").unwrap();
+            session.set_storage_caps_active(true);
+            let limit = session.effective_limit_for(Some(ResourceKind::Gold)).unwrap();
+            session.world.resources.gold = limit - 1;
+
+            let granted = session.claim_goal(31).unwrap();
+
+            assert_eq!(granted, 1);
+            assert_eq!(session.world.resources.gold, limit);
+            assert!(session.world.claimed_goals.contains(&31));
         }
 
         #[test]
