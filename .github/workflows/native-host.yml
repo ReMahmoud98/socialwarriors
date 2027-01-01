@@ -1,13 +1,7 @@
 name: Social Wars Android native host compile
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - "android/native-host/**"
-      - "android/native-engine/**"
-      - "config/**"
-      - ".github/workflows/native-host.yml"
+  # Manual-only: source pushes must not launch tests or builds before approval.
   workflow_dispatch:
 
 permissions:
