@@ -3743,6 +3743,61 @@ fn advance_level_progression(
         }
 
         #[test]
+        fn group_move_assigns_distinct_cells_and_completes_goal_29() {
+            let mut session = NativeSession::new(20, 20, rich_resources()).unwrap();
+            let first = session.seed_unit(
+                1007, GridPoint { x: 1, y: 1 }, PLAYER_SELF,
+            ).unwrap();
+            let second = session.seed_unit(
+                1007, GridPoint { x: 2, y: 1 }, PLAYER_SELF,
+            ).unwrap();
+            assert_eq!(session.goal_progress(29), Some((0, 1, false)));
+
+            let command = serde_json::json!({
+                "seq": 1,
+                "command": {
+                    "type": "order_move_group",
+                    "unit_ids": [first, second],
+                    "x": 10,
+                    "y": 10
+                }
+            }).to_string();
+            session.apply_verified_command_json(&command).unwrap();
+
+            let first_target = session.world.units[&first].movement_target.unwrap();
+            let second_target = session.world.units[&second].movement_target.unwrap();
+            assert_ne!(first_target, second_target);
+            assert_eq!(session.world.lifetime_group_move_orders, 1);
+            assert_eq!(session.goal_progress(29), Some((1, 1, true)));
+
+            let snapshot: serde_json::Value =
+                serde_json::from_slice(&session.snapshot_json().unwrap()).unwrap();
+            assert_eq!(snapshot["quest_statistics"]["lifetime_group_move_orders"], 1);
+            let restored = NativeSession::from_save(&session.save_json().unwrap()).unwrap();
+            assert_eq!(restored.world.lifetime_group_move_orders, 1);
+        }
+
+        #[test]
+        fn group_move_rejects_invalid_members_without_partial_orders() {
+            let mut session = NativeSession::new(20, 20, rich_resources()).unwrap();
+            let player = session.seed_unit(
+                1007, GridPoint { x: 1, y: 1 }, PLAYER_SELF,
+            ).unwrap();
+            let enemy = session.seed_unit(
+                1007, GridPoint { x: 2, y: 1 }, PLAYER_ENEMY,
+            ).unwrap();
+            let before = session.world_checksum();
+
+            assert!(matches!(
+                session.order_units_move(&[player, enemy], GridPoint { x: 10, y: 10 }),
+                Err(SessionError::Engine(EngineError::UnitNotOwned))
+            ));
+            assert_eq!(session.world_checksum(), before);
+            assert_eq!(session.world.lifetime_group_move_orders, 0);
+            assert!(session.world.units[&player].movement_target.is_none());
+        }
+
+        #[test]
         fn empire_name_command_persists_and_completes_the_local_goal() {
             let mut session = NativeSession::new(20, 20, rich_resources()).unwrap();
             assert_eq!(session.goal_progress(31), Some((0, 1, false)));
