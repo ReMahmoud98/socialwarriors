@@ -25,6 +25,26 @@ class AudioPackageTests(unittest.TestCase):
             saved = json.loads((output / "manifest.json").read_text(encoding="utf-8"))
             self.assertEqual(saved["files"][0]["sha256"], hashlib.sha256(b"mp3-sample").hexdigest())
 
+    def test_packages_full_140_file_catalogue_within_count_limit(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            source = root / "source"
+            output = root / "output"
+            source.mkdir()
+            names = []
+            for index in range(140):
+                name = f"sound_{index:03d}.mp3"
+                (source / name).write_bytes(b"small-mp3-payload")
+                names.append(name)
+            include = root / "include.txt"
+            include.write_text("\\n".join(names) + "\\n", encoding="utf-8")
+
+            manifest = package_assets(source, output, include)
+
+            self.assertEqual(manifest["file_count"], 140)
+            self.assertEqual(len(manifest["files"]), 140)
+            self.assertEqual(len(list(output.glob("*.mp3"))), 140)
+
     def test_rejects_non_mp3_and_parent_traversal(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
