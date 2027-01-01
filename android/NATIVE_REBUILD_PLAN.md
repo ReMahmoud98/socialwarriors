@@ -604,3 +604,17 @@ The regression tests were added as source only and were not run. No Rust/Kotlin/
 The native GLES2 renderer now reuses one bounded timeline geometry accumulator and one direct vertex buffer across animated sprite batches. It writes transformed sprite vertices directly, avoiding per-sprite corner/position arrays and intermediate packed-array copies. Vector-shape timeline instances reuse the same direct buffer. Timeline batch page/color state is compared in primitive fields rather than allocating a batch-key object for each sprite. The batch remains capped at 500 display-list instances per timeline frame.
 
 This is a source-level allocation reduction only; frame-time, garbage-collection, and visual results remain unmeasured until an authorised Android runtime validation.
+
+### 1 January 2027 — CI failure source corrections and manual gating
+
+Earlier source pushes unexpectedly triggered three GitHub Actions workflows because their original configuration listened to changes under `android/**`. The recorded runs exposed these source issues:
+
+- Native engine compilation: `NativeCatalogSnapshot` lacked `Serialize`; the engine test also called mutable `snapshot_json()` through an immutable restored binding.
+- Offline-core tests: an assertion compared `Option<Vec<LegacyMapItem>>` to `None`, unnecessarily requiring `LegacyMapItem: PartialEq`.
+- Android native-host compilation stopped at the same native-engine serialization error before Kotlin/native-host compilation completed.
+
+Source corrections were committed directly to `main`: add `Serialize` to `NativeCatalogSnapshot`, make the restored test session mutable, and use `is_none()` for the optional legacy map-items assertion.
+
+All three workflows (`android-offline.yml`, `native-engine.yml`, and `native-host.yml`) were changed to manual `workflow_dispatch` only. APK packaging remains additionally gated by its explicit boolean input. This prevents ordinary source pushes from launching tests or builds before approval.
+
+The recorded earlier CI runs failed before these corrections. They were not rerun after the fixes. No APK was produced. A previously started host compile completed with failure from the same missing `Serialize` derive; the available GitHub connection did not expose a workflow-cancellation operation.
