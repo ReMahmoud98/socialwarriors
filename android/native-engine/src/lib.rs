@@ -202,6 +202,10 @@ pub struct BuildingDefinition {
     #[serde(default)]
     pub is_farm: bool,
     #[serde(default)]
+    pub is_decoration: bool,
+    #[serde(default)]
+    pub is_wonder: bool,
+    #[serde(default)]
     pub is_silo: bool,
     #[serde(default)]
     pub is_depot: bool,
