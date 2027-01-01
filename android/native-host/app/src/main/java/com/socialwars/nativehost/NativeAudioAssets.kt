@@ -33,7 +33,8 @@ internal class NativeAudioAssets(context: Context) : AutoCloseable {
         .build()
 
     private val records = loadManifest()
-    private val soundIds = HashMap<String, Int>()
+    private val soundIds = LinkedHashMap<String, Int>(40, 0.75f, true)
+    private val maxLoadedShortSounds = 36
     private val namesBySoundId = HashMap<Int, String>()
     private val readySoundIds = HashSet<Int>()
     private val pendingPlays = HashMap<String, Int>()
@@ -65,6 +66,7 @@ internal class NativeAudioAssets(context: Context) : AutoCloseable {
                 readySoundIds.add(sampleId)
                 val name = namesBySoundId[sampleId] ?: return@synchronized
                 playPending(name, sampleId, pool)
+                trimLoadedSounds(name)
             }
         }
         shortSounds.forEach { name -> requestShortSoundLoad(name) }
@@ -205,7 +207,27 @@ internal class NativeAudioAssets(context: Context) : AutoCloseable {
             }
             soundIds[name] = sampleId
             namesBySoundId[sampleId] = name
-            if (sampleId in readySoundIds) playPending(name, sampleId, soundPool)
+            if (sampleId in readySoundIds) {
+                playPending(name, sampleId, soundPool)
+                trimLoadedSounds(name)
+            }
+        }
+    }
+
+    /**
+     * Keep a bounded LRU of decoded SoundPool samples. Assets remain in the APK and can be
+     * verified/reloaded on demand after eviction, avoiding unbounded decoded-audio growth.
+     * Do not evict samples whose asynchronous decode has not completed.
+     */
+    private fun trimLoadedSounds(protectedName: String) {
+        while (soundIds.size > maxLoadedShortSounds) {
+            val eldest = soundIds.entries.firstOrNull { entry ->
+                entry.key != protectedName && entry.value in readySoundIds
+            } ?: return
+            soundIds.remove(eldest.key)
+            namesBySoundId.remove(eldest.value)
+            readySoundIds.remove(eldest.value)
+            runCatching { soundPool.unload(eldest.value) }
         }
     }
 
