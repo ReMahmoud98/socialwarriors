@@ -37,6 +37,7 @@ internal class NativeAudioAssets(context: Context) : AutoCloseable {
     private val maxLoadedShortSounds = 36
     private val namesBySoundId = HashMap<Int, String>()
     private val readySoundIds = HashSet<Int>()
+    private val failedSoundIds = HashSet<Int>()
     private val pendingPlays = HashMap<String, Int>()
     private val loadingSoundNames = HashSet<String>()
 
@@ -64,7 +65,26 @@ internal class NativeAudioAssets(context: Context) : AutoCloseable {
     init {
         soundPool.setOnLoadCompleteListener { pool, sampleId, status ->
             synchronized(this) {
-                if (closed || status != 0) return@synchronized
+                if (closed) {
+                    failedSoundIds.remove(sampleId)
+                    runCatching { pool.unload(sampleId) }
+                    return@synchronized
+                }
+                if (status != 0) {
+                    // The callback can race with loadShortSound() before the name is
+                    // registered. Keep a one-shot failure marker for that ordering.
+                    val name = namesBySoundId.remove(sampleId)
+                    readySoundIds.remove(sampleId)
+                    if (name == null) {
+                        failedSoundIds.add(sampleId)
+                    } else {
+                        soundIds.remove(name)
+                        pendingPlays.remove(name)
+                    }
+                    runCatching { pool.unload(sampleId) }
+                    return@synchronized
+                }
+                failedSoundIds.remove(sampleId)
                 readySoundIds.add(sampleId)
                 val name = namesBySoundId[sampleId] ?: return@synchronized
                 playPending(name, sampleId, pool)
@@ -227,6 +247,11 @@ internal class NativeAudioAssets(context: Context) : AutoCloseable {
                 pendingPlays.remove(name)
                 return
             }
+            if (failedSoundIds.remove(sampleId)) {
+                pendingPlays.remove(name)
+                runCatching { soundPool.unload(sampleId) }
+                return
+            }
             soundIds[name] = sampleId
             namesBySoundId[sampleId] = name
             if (sampleId in readySoundIds) {
@@ -359,6 +384,7 @@ internal class NativeAudioAssets(context: Context) : AutoCloseable {
         soundPool.release()
         executor.shutdownNow()
         readySoundIds.clear()
+        failedSoundIds.clear()
         soundIds.clear()
         namesBySoundId.clear()
         pendingPlays.clear()
