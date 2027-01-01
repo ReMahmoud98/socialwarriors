@@ -10,6 +10,7 @@ separate from the preserved Ruffle client and does not replace or delete that fa
 - Pan and pinch-zoom input.
 - Camera center is clamped to keep part of the 20×20 world visible at all supported zoom levels.
 - Player movement/attack commands enforce ownership: enemy units cannot be controlled, and player units cannot target player-owned buildings.
+- Building hit-testing routes move/worker/upgrade/collect actions to player-owned structures and attack actions to enemy/neutral structures.
 - Animated bitmap and vector timeline draws reuse a bounded GLES vertex buffer and emit transformed sprite vertices without per-sprite corner arrays.
 - Cached 20×20 board geometry with reusable GLES vertex buffers; camera projection is rebuilt only after pan, zoom, or surface resize.
 - JNI bridge for the Rust gameplay session: catalogue building placement, unit training, move/attack orders, simulation ticks, JSON snapshots, and save/restore.
