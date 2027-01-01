@@ -5,7 +5,7 @@
 
 use serde::{Deserialize, Serialize};
 use std::cmp::Reverse;
-use std::collections::{BTreeMap, BinaryHeap};
+use std::collections::{BTreeMap, BTreeSet, BinaryHeap};
 
 pub mod assets;
 pub mod atlas;
@@ -539,6 +539,55 @@ impl World {
     }
 }
 
+/// Immutable occupancy indexes reused by every A* candidate in one path request.
+/// Building footprints are expanded once instead of scanning every object per neighbour.
+struct PathBlockers {
+    building_cells: BTreeSet<GridPoint>,
+    unit_positions: BTreeSet<GridPoint>,
+    unit_targets: BTreeSet<GridPoint>,
+}
+
+impl PathBlockers {
+    fn from_world(world: &World) -> Self {
+        let mut blockers = Self {
+            building_cells: BTreeSet::new(),
+            unit_positions: BTreeSet::new(),
+            unit_targets: BTreeSet::new(),
+        };
+        let map_right = world.width as i32;
+        let map_bottom = world.height as i32;
+        for building in world.buildings.values() {
+            let left = building.position.x.max(0);
+            let top = building.position.y.max(0);
+            let right = building.position.x
+                .saturating_add(building.footprint_width as i32)
+                .min(map_right);
+            let bottom = building.position.y
+                .saturating_add(building.footprint_height as i32)
+                .min(map_bottom);
+            for y in top..bottom {
+                for x in left..right {
+                    blockers.building_cells.insert(GridPoint { x, y });
+                }
+            }
+        }
+        for unit in world.units.values() {
+            blockers.unit_positions.insert(unit.position);
+            if let Some(target) = unit.movement_target {
+                blockers.unit_targets.insert(target);
+            }
+        }
+        blockers
+    }
+
+    #[inline]
+    fn blocks(&self, point: GridPoint, start: GridPoint, goal: GridPoint) -> bool {
+        self.building_cells.contains(&point)
+            || (point != start && self.unit_positions.contains(&point))
+            || (point != goal && self.unit_targets.contains(&point))
+    }
+}
+
 /// Deterministic A* path search on the base grid. Building footprints are solid obstacles.
 pub fn find_path(
     world: &World,
@@ -546,22 +595,24 @@ pub fn find_path(
     goal: GridPoint,
     max_expansions: usize,
 ) -> Result<Vec<GridPoint>, EngineError> {
+    let blockers = PathBlockers::from_world(world);
+    find_path_with_blockers(world, start, goal, max_expansions, &blockers)
+}
+
+fn find_path_with_blockers(
+    world: &World,
+    start: GridPoint,
+    goal: GridPoint,
+    max_expansions: usize,
+    blockers: &PathBlockers,
+) -> Result<Vec<GridPoint>, EngineError> {
     let in_bounds = |p: GridPoint| {
         p.x >= 0 && p.y >= 0 && p.x < world.width as i32 && p.y < world.height as i32
     };
     if !in_bounds(start) || !in_bounds(goal) {
         return Err(EngineError::OutOfBounds);
     }
-    let blocked = |p: GridPoint| {
-        world.buildings.values().any(|building| {
-            p.x >= building.position.x
-                && p.y >= building.position.y
-                && p.x < building.position.x + building.footprint_width as i32
-                && p.y < building.position.y + building.footprint_height as i32
-        }) || (p != start && world.units.values().any(|unit| unit.position == p))
-            || (p != goal && world.units.values().any(|unit| unit.movement_target == Some(p)))
-    };
-    if blocked(start) || blocked(goal) {
+    if blockers.blocks(start, start, goal) || blockers.blocks(goal, start, goal) {
         return Err(EngineError::PathNotFound);
     }
 
@@ -601,7 +652,7 @@ pub fn find_path(
             GridPoint { x, y: y - 1 },
         ];
         for next in neighbours {
-            if !in_bounds(next) || blocked(next) {
+            if !in_bounds(next) || blockers.blocks(next, start, goal) {
                 continue;
             }
             let next_cost = cost + 1;
@@ -716,12 +767,16 @@ fn nearest_attack_path(
         GridPoint { x: nearest_x, y: top - 1 },
         GridPoint { x: nearest_x, y: bottom },
     ];
+    // All four candidate approaches share one world occupancy index.
+    let blockers = PathBlockers::from_world(world);
     let mut best: Option<Vec<GridPoint>> = None;
     for goal in candidates {
         if goal.x < 0 || goal.y < 0 || goal.x >= world.width as i32 || goal.y >= world.height as i32 {
             continue;
         }
-        let Ok(path) = find_path(world, start, goal, max_expansions) else { continue };
+        let Ok(path) = find_path_with_blockers(
+            world, start, goal, max_expansions, &blockers,
+        ) else { continue };
         let replace = best.as_ref().is_none_or(|current| {
             (path.len(), path.last().map(|p| (p.x, p.y)))
                 < (current.len(), current.last().map(|p| (p.x, p.y)))
@@ -1311,6 +1366,25 @@ mod tests {
         assert_eq!(path.first(), Some(&GridPoint { x: 0, y: 2 }));
         assert_eq!(path.last(), Some(&GridPoint { x: 4, y: 2 }));
         assert!(path.iter().all(|point| !(point.x >= 1 && point.x < 3 && point.y >= 1 && point.y < 3)));
+    }
+
+    #[test]
+    fn pathfinder_keeps_unit_endpoint_exceptions_after_occupancy_indexing() {
+        let mut world = World::new(6, 6, ResourceBundle::default()).unwrap();
+        let soldier = unit(2, 10, 1);
+        let moving = world.spawn_unit(&soldier, GridPoint { x: 0, y: 2 }, PLAYER_SELF).unwrap();
+        let other = world.spawn_unit(&soldier, GridPoint { x: 5, y: 5 }, PLAYER_SELF).unwrap();
+        world.units.get_mut(&other).unwrap().movement_target =
+            Some(GridPoint { x: 5, y: 2 });
+
+        // A unit's own start cell is not treated as a wall, and an occupied
+        // movement target remains a valid goal for the unit travelling there.
+        let path = find_path(
+            &world, GridPoint { x: 0, y: 2 }, GridPoint { x: 5, y: 2 }, 100,
+        ).unwrap();
+        assert_eq!(path.first(), Some(&GridPoint { x: 0, y: 2 }));
+        assert_eq!(path.last(), Some(&GridPoint { x: 5, y: 2 }));
+        assert!(world.units.contains_key(&moving));
     }
 
     #[test]
