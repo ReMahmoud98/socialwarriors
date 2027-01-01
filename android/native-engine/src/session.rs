@@ -3597,6 +3597,7 @@ fn advance_level_progression(
             session.world.record_resource_collection(ResourceKind::Gold, 150);
             session.world.record_resource_collection(ResourceKind::Gold, 200);
             session.world.record_resource_collection(ResourceKind::Wood, 50);
+            session.world.record_unit_trained(1007);
             session.world.lifetime_trees_harvested = 7;
             assert_ne!(session.world_checksum(), before_checksum);
             assert_eq!(session.goal_progress(12), Some((3, 3, true)));
@@ -3606,6 +3607,7 @@ fn advance_level_progression(
             let restored = NativeSession::from_save(&encoded).unwrap();
             assert_eq!(restored.world.lifetime_collected_resources.gold, 450);
             assert_eq!(restored.world.lifetime_collection_events.gold, 3);
+            assert_eq!(restored.world.lifetime_units_trained.get(&1007), Some(&1));
             assert_eq!(restored.world.lifetime_trees_harvested, 7);
             assert_eq!(restored.goal_progress(12), Some((3, 3, true)));
             assert_eq!(restored.goal_progress(5), Some((7, 7, true)));
