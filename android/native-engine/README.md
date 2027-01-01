@@ -118,6 +118,13 @@ The offline world stores a player-chosen empire name and exposes a sequence-chec
 longer than 24 Unicode characters are rejected. The name is included in save/restore,
 the world checksum, and Goal 31 progress; older saves default to an empty name.
 
+## Original font assets
+
+The preserved repository contains the original Arial Rounded Bold and Komika Axis fonts as two
+compressed SWF files under `assets/fonts/`; it does not contain standalone TTF/OTF/WOFF files.
+The native text renderer still needs a bounded, non-ActionScript glyph-outline/atlas extraction
+path before these fonts can replace the Android system fallback.
+
 ## Verifiable single-player goals
 
 Goal rewards are checked against explicit native gameplay metrics rather than broad keyword guesses.
