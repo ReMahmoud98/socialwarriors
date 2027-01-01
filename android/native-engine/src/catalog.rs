@@ -1012,6 +1012,9 @@ mod tests {
         );
         let soldier = catalog.units.get(&1007).unwrap();
         assert!(!soldier.is_worker);
+        assert!(!catalog.units.get(&1187).unwrap().is_armored);
+        assert!(!catalog.units.get(&1260).unwrap().is_armored);
+        assert!(catalog.units.get(&1207).unwrap().is_armored);
         assert_eq!(soldier.experience_reward, 3);
         assert_eq!(soldier.min_level, 1);
         assert_eq!(catalog.units.get(&1027).unwrap().min_level, 4);
