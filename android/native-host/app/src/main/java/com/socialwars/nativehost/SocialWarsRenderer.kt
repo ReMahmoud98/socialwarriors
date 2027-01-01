@@ -121,7 +121,7 @@ internal class SocialWarsRenderer(
     private var gridScreenPoints = Array(21 * 21) { FloatArray(2) }
     private var nativeSceneSprites: List<NativeSceneSprite> = emptyList()
     private val activeCombatEffects = ArrayList<ActiveCombatEffect>()
-    private var selectedUnitInstanceId: Long? = null
+    private var selectedUnitInstanceIds: Set<Long> = emptySet()
     @Volatile private var placementPreview: PlacementPreviewState? = null
     private val processedCombatEvents = LinkedHashSet<String>()
     private var lastSessionSnapshotNanos = 0L
@@ -410,7 +410,7 @@ internal class SocialWarsRenderer(
         nativeSceneSprites = emptyList()
         activeCombatEffects.clear()
         processedCombatEvents.clear()
-        selectedUnitInstanceId = null
+        selectedUnitInstanceIds = emptySet()
         placementPreview = null
         lastResourceStatus = null
         lastSessionSnapshotNanos = 0L
@@ -421,7 +421,11 @@ internal class SocialWarsRenderer(
 
 
     fun setSelectedUnit(instanceId: Long?) {
-        selectedUnitInstanceId = instanceId
+        selectedUnitInstanceIds = if (instanceId == null) emptySet() else setOf(instanceId)
+    }
+
+    fun setSelectedUnits(instanceIds: Collection<Long>) {
+        selectedUnitInstanceIds = instanceIds.toSet()
     }
 
     fun clearPlacementPreview() {
@@ -625,30 +629,32 @@ internal class SocialWarsRenderer(
     }
 
     private fun drawSelectedUnitHighlight() {
-        val selected = selectedUnitInstanceId ?: return
-        val item = nativeSceneSprites.firstOrNull {
-            it.instanceId == selected && (it.layer == 1 || it.layer == 2)
-        } ?: return
-        val x = if (item.domain == 1) item.worldX - 0.45f else item.worldX
-        val y = if (item.domain == 1) item.worldY - 0.45f else item.worldY
-        val p0 = selectedHighlightPoints[0]
-        val p1 = selectedHighlightPoints[1]
-        val p2 = selectedHighlightPoints[2]
-        val p3 = selectedHighlightPoints[3]
-        if (!projectInto(x, y, p0)
-            || !projectInto(x + 1f, y, p1)
-            || !projectInto(x + 1f, y + 1f, p2)
-            || !projectInto(x, y + 1f, p3)
-        ) return
+        if (selectedUnitInstanceIds.isEmpty()) return
+        for (selected in selectedUnitInstanceIds) {
+            val item = nativeSceneSprites.firstOrNull {
+                it.instanceId == selected && (it.layer == 1 || it.layer == 2)
+            } ?: continue
+            val x = if (item.domain == 1) item.worldX - 0.45f else item.worldX
+            val y = if (item.domain == 1) item.worldY - 0.45f else item.worldY
+            val p0 = selectedHighlightPoints[0]
+            val p1 = selectedHighlightPoints[1]
+            val p2 = selectedHighlightPoints[2]
+            val p3 = selectedHighlightPoints[3]
+            if (!projectInto(x, y, p0)
+                || !projectInto(x + 1f, y, p1)
+                || !projectInto(x + 1f, y + 1f, p2)
+                || !projectInto(x, y + 1f, p3)
+            ) continue
 
-        val geometry = selectedHighlightGeometry
-        geometry.clear()
-        val color = selectedHighlightColor
-        line(geometry, p0, p1, color)
-        line(geometry, p1, p2, color)
-        line(geometry, p2, p3, color)
-        line(geometry, p3, p0, color)
-        drawSolidGeometry(geometry)
+            val geometry = selectedHighlightGeometry
+            geometry.clear()
+            val color = selectedHighlightColor
+            line(geometry, p0, p1, color)
+            line(geometry, p1, p2, color)
+            line(geometry, p2, p3, color)
+            line(geometry, p3, p0, color)
+            drawSolidGeometry(geometry)
+        }
     }
 
     private fun drawPlacementPreview() {
