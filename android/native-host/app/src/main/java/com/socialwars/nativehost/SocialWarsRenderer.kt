@@ -385,7 +385,7 @@ internal class SocialWarsRenderer(
             centerX, centerY, zoom, width, height, tileWidth, tileHeight,
             item.worldX, item.worldY
         ) ?: return null
-        val asset = runtimeSpriteAssets.firstOrNull { it.source.spriteKey == item.spriteKey }
+        val asset = runtimeSpriteAssetsByKey[item.spriteKey]
         val scale = zoom.coerceIn(0.55f, 2.5f) * 0.42f
         var minX = Double.POSITIVE_INFINITY
         var minY = Double.POSITIVE_INFINITY
