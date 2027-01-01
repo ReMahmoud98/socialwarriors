@@ -712,6 +712,14 @@ Source-only verification status: all Rust, C header, C++ JNI, and Android Kotlin
 
 Source-only verification status: all modifications across Rust, C ABI, C++ JNI, Python SWF tools, and Android Kotlin were statically reviewed without running builds, tests, or APK packaging.
 
+### 1 January 2027 — persistent local empire identity
+
+- Added a native verified command to set the local empire name, with trimmed input, a 24-character limit, and rejection of blank/control-character values.
+- Persisted the empire name in the native world with backwards-compatible empty defaults for older saves; included it in the deterministic world checksum and exposed both name and command sequence in the Android snapshot.
+- Added the Android economy-panel editor and bound original Goal 31 to the persisted empire-name state. Successful naming is automatically saved.
+
+Source-only implementation. Compilation, test execution, emulator/device validation, and APK packaging remain deferred until approval.
+
 ### 1 January 2027 — verifiable single-player goals and lifetime progress
 
 - Replaced the goal-description keyword heuristic with explicit source-catalogue mappings for supported build, population, worker, training, farm, tree-harvest, decoration, wonder, market, and facility objectives. Target counts are read from goal titles only; unrelated numbers in hints/descriptions can no longer inflate requirements.
