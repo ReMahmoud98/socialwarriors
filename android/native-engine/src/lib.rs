@@ -282,6 +282,9 @@ pub struct UnitDefinition {
     /// Source properties identifying workers and resource-harvesting units.
     pub is_worker: bool,
     pub is_harvester: bool,
+    /// Original source armor flag; used to distinguish light ranged units.
+    #[serde(default)]
+    pub is_armored: bool,
     #[serde(default)]
     pub domain: UnitDomain,
 }
