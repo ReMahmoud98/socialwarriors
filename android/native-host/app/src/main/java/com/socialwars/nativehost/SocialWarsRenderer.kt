@@ -139,6 +139,8 @@ internal class SocialWarsRenderer(
     private val tileHeight = 32f
     private val worldGeometry = FloatGeometry(44_800)
     private val constructionGeometry = FloatGeometry(720)
+    private val timelineBatchGeometry = FloatGeometry(MAX_TIMELINE_SPRITES * 24)
+    private lateinit var timelineBatchBuffer: FloatBuffer
     private val lightTileColor = floatArrayOf(0.19f, 0.29f, 0.27f, 1f)
     private val darkTileColor = floatArrayOf(0.22f, 0.32f, 0.30f, 1f)
     private val gridEdgeColor = floatArrayOf(0.34f, 0.49f, 0.48f, 1f)
@@ -154,6 +156,7 @@ internal class SocialWarsRenderer(
         worldColorBuffer = emptyFloatBuffer(30_000)
         solidPositionBuffer = emptyFloatBuffer(4_096)
         solidColorBuffer = emptyFloatBuffer(8_192)
+        timelineBatchBuffer = emptyFloatBuffer(MAX_TIMELINE_SPRITES * 24)
         gridGeometryDirty = true
         program = GLES20.glCreateProgram().also {
             val vertex = compile(GLES20.GL_VERTEX_SHADER, vertexShader)
@@ -1249,7 +1252,8 @@ internal class SocialWarsRenderer(
         if (instances.isEmpty() || (textures.isEmpty() && shapes.isEmpty())) return
         val anchor = project(worldX, worldY) ?: return
         val scale = zoom.coerceIn(0.55f, 2.5f) * 0.42
-        val pending = FloatGeometry(min(instances.size, MAX_TIMELINE_SPRITES) * 24)
+        val pending = timelineBatchGeometry
+        pending.clear()
         var pendingKey: TimelineBatchKey? = null
 
         fun flushBatch() {
@@ -1263,7 +1267,8 @@ internal class SocialWarsRenderer(
                 pendingKey = null
                 return
             }
-            val buffer = floatBuffer(pending.toFloatArray())
+            pending.writeInterleaved(timelineBatchBuffer)
+            val buffer = timelineBatchBuffer
             GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, textures[key.pageIndex])
             GLES20.glUniform4f(
                 textureColorMultiplyHandle, Float.fromBits(key.mr), Float.fromBits(key.mg),
@@ -1290,7 +1295,8 @@ internal class SocialWarsRenderer(
         GLES20.glEnableVertexAttribArray(texturePositionHandle)
         GLES20.glEnableVertexAttribArray(textureCoordHandle)
 
-        for (instance in instances.take(MAX_TIMELINE_SPRITES)) {
+        for (instanceIndex in 0 until min(instances.size, MAX_TIMELINE_SPRITES)) {
+            val instance = instances[instanceIndex]
             val region = regions[instance.characterId]
             if (region == null) {
                 val vectorShape = shapes[instance.characterId] ?: continue
@@ -1720,6 +1726,13 @@ internal class SocialWarsRenderer(
             }
             positions.flip()
             colors.flip()
+        }
+
+        fun writeInterleaved(buffer: FloatBuffer) {
+            check(buffer.capacity() >= size) { "Timeline batch exceeds its reusable GPU buffer" }
+            buffer.clear()
+            buffer.put(values, 0, size)
+            buffer.flip()
         }
     }
 
