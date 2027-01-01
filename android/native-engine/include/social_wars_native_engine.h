@@ -60,7 +60,8 @@ typedef struct SWNativeSession SWNativeSession;
  * -16 definition mismatch; -17 collection counter overflow; -18 cooldown;
  * -19 invalid timestamp; -20 experience overflow; -22 level requirement not met;
  * -23 no eligible training facility; -24 building is under construction;
- * -25 construction timestamp overflow.
+ * -25 construction timestamp overflow; -44 unit is not player-owned;
+ * -45 attack target is owned by the attacking player.
  */
 SWNativeSession *sw_native_session_create(
     uint32_t width, uint32_t height,
