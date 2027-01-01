@@ -104,6 +104,13 @@ This is an evolving native gameplay slice, not full Social Wars parity. The Andr
 - [x] 12-stage offline campaign progression implemented in Rust/JNI/Android (pending on-device verification).
 - [ ] Online services and server-authoritative battles (out of scope for offline single-player).
 
+## Legacy map-expansion progress
+
+Legacy import reads the selected map's original `expansions` ID array, de-duplicates positive IDs,
+and stores the total beyond the four initial plots. Goals 43/53/65/78/89 use the imported
+permanent expansion count. This is migration-only progress: native land purchases, adjacent-plot
+validation, and source-accurate expansion costs are not implemented yet.
+
 ## Multi-unit movement
 
 The native session accepts a verified `order_move_group` command for 2–16 locally owned units.
@@ -129,7 +136,7 @@ path before these fonts can replace the Android system fallback.
 
 Goal rewards are checked against explicit native gameplay metrics rather than broad keyword guesses.
 Supported objectives read source catalogue IDs/properties for farms, decorations, wonders, and training facilities,
-include real worker assignments to farms, distinguish light archers from armored ranged units, count distinct collected farm buildings, and use persisted lifetime counters for resource collections, completed player training, harvested trees, group moves, and combat results.
+include real worker assignments to farms, distinguish light archers from armored ranged units, count distinct collected farm buildings, restore historical map-expansion milestones from legacy saves, and use persisted lifetime counters for resource collections, completed player training, harvested trees, group moves, and combat results.
 Cow/Sheep inventory objects are not treated as capture proof because they can also be purchased; objectives requiring an actual capture/drop event, ranch-deposit action, absent online/social mechanics, or Gold Mine/Gold Vein objects remain unavailable instead of being granted
 for unrelated actions. The lifetime counters are serde-defaulted for older saves and included in
 the deterministic world checksum. This keeps resource spending from erasing historical quest
