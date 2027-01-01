@@ -278,6 +278,8 @@ struct UpgradeOption<'a> {
 #[derive(Serialize)]
 struct SessionSnapshot<'a> {
     schema_version: u32,
+    command_seq: u64,
+    empire_name: &'a str,
     tick: u64,
     width: u16,
     height: u16,
@@ -425,6 +427,20 @@ impl NativeSession {
     pub fn set_storage_caps_active(&mut self, active: bool) {
         self.world.storage_caps_active = active;
     }
+
+    /// Set the player's local empire name for offline single-player progression.
+    pub fn set_empire_name(&mut self, name: &str) -> Result<(), SessionError> {
+        let normalized = name.trim();
+        if normalized.is_empty()
+            || normalized.chars().count() > 24
+            || normalized.chars().any(char::is_control)
+        {
+            return Err(SessionError::Engine(EngineError::InvalidCommand));
+        }
+        self.world.empire_name = normalized.to_owned();
+        Ok(())
+    }
+
 
     pub fn world_checksum(&self) -> u64 {
         legacy_import::world_state_checksum(&self.world)
@@ -1579,6 +1595,9 @@ impl NativeSession {
             VerifiedCommandKind::ClaimGoal { goal_id } => {
                 self.claim_goal(goal_id)?;
             }
+            VerifiedCommandKind::SetEmpireName { name } => {
+                self.set_empire_name(&name)?;
+            }
             VerifiedCommandKind::AdvanceTick => {
                 self.advance_tick()?;
             }
@@ -2095,6 +2114,8 @@ impl NativeSession {
 
         let snapshot = SessionSnapshot {
             schema_version: 12,
+            command_seq: self.world.command_seq,
+            empire_name: self.world.empire_name.as_str(),
             tick: self.world.tick,
             width: self.world.width,
             height: self.world.height,
@@ -2369,6 +2390,8 @@ fn evaluate_goal_progress(
         ),
         // Goal 17 is for a sheep ranch, which is absent from the preserved catalogue.
         17 => 0,
+        // Empire naming is a local single-player action with persisted world state.
+        31 => u64::from(!world.empire_name.trim().is_empty()),
         // The preserved 1.5.4 catalogue has no Gold Mine/Gold Vein entity.
         // Ordinary building gold collection must not satisfy vein-mining objectives.
         12 | 38 | 49 | 61 | 73 => 0,
