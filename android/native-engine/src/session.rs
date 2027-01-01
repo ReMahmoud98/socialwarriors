@@ -3727,6 +3727,7 @@ fn advance_level_progression(
                 "lifetime_collected_resources",
                 "lifetime_collection_events",
                 "lifetime_units_trained",
+                "lifetime_group_move_orders",
                 "lifetime_trees_harvested",
                 "enemy_buildings_destroyed",
                 "enemy_units_defeated",
@@ -3739,6 +3740,7 @@ fn advance_level_progression(
             assert_eq!(migrated.world.lifetime_collected_resources, ResourceBundle::default());
             assert_eq!(migrated.world.lifetime_collection_events, ResourceBundle::default());
             assert!(migrated.world.lifetime_units_trained.is_empty());
+            assert_eq!(migrated.world.lifetime_group_move_orders, 0);
             assert_eq!(migrated.world.lifetime_trees_harvested, 0);
         }
 
