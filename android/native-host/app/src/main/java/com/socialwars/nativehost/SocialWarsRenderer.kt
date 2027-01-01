@@ -140,6 +140,8 @@ internal class SocialWarsRenderer(
     private val selectedHighlightGeometry = FloatGeometry(96)
     private val selectedHighlightColor = floatArrayOf(1f, 0.76f, 0.22f, 0.96f)
     private val selectedHighlightPoints = Array(4) { FloatArray(2) }
+    private val constructionBackgroundColor = floatArrayOf(0.035f, 0.055f, 0.07f, 0.92f)
+    private val constructionProgressColor = floatArrayOf(0.20f, 0.72f, 0.48f, 1f)
     private val lightTileColor = floatArrayOf(0.19f, 0.29f, 0.27f, 1f)
     private val darkTileColor = floatArrayOf(0.22f, 0.32f, 0.30f, 1f)
     private val gridEdgeColor = floatArrayOf(0.34f, 0.49f, 0.48f, 1f)
@@ -1501,23 +1503,27 @@ internal class SocialWarsRenderer(
         val barLeft = left[0] + (right[0] - left[0] - barWidth) / 2f
         val barBottom = min(left[1], right[1]) - 0.038f
         val barHeight = 0.012f
-        val background = floatArrayOf(0.035f, 0.055f, 0.07f, 0.92f)
-        val progressColor = floatArrayOf(0.20f, 0.72f, 0.48f, 1f)
-        val a = floatArrayOf(barLeft, barBottom)
-        val b = floatArrayOf(barLeft + barWidth, barBottom)
-        val c = floatArrayOf(barLeft + barWidth, barBottom + barHeight)
-        val d = floatArrayOf(barLeft, barBottom + barHeight)
-        quad(out, a, b, c, d, background)
+        quad(
+            out,
+            barLeft, barBottom,
+            barLeft + barWidth, barBottom,
+            barLeft + barWidth, barBottom + barHeight,
+            barLeft, barBottom + barHeight,
+            constructionBackgroundColor
+        )
 
         val progress = (1.0 - remaining.toDouble() / total.toDouble())
             .toFloat().coerceIn(0f, 1f)
         val fillWidth = barWidth * progress
         if (fillWidth > 0.002f) {
-            val p0 = floatArrayOf(barLeft, barBottom)
-            val p1 = floatArrayOf(barLeft + fillWidth, barBottom)
-            val p2 = floatArrayOf(barLeft + fillWidth, barBottom + barHeight)
-            val p3 = floatArrayOf(barLeft, barBottom + barHeight)
-            quad(out, p0, p1, p2, p3, progressColor)
+            quad(
+                out,
+                barLeft, barBottom,
+                barLeft + fillWidth, barBottom,
+                barLeft + fillWidth, barBottom + barHeight,
+                barLeft, barBottom + barHeight,
+                constructionProgressColor
+            )
         }
     }
 
@@ -1565,14 +1571,15 @@ internal class SocialWarsRenderer(
         val v0 = region.y.toFloat() / region.pageHeight
         val u1 = (region.x + region.width).toFloat() / region.pageWidth
         val v1 = (region.y + region.height).toFloat() / region.pageHeight
-        val vertices = floatBuffer(floatArrayOf(
-            left, top, u0, v0,
-            left, bottom, u0, v1,
-            right, bottom, u1, v1,
-            left, top, u0, v0,
-            right, bottom, u1, v1,
-            right, top, u1, v0
-        ))
+        val vertices = timelineBatchBuffer
+        vertices.clear()
+        vertices.put(left).put(top).put(u0).put(v0)
+        vertices.put(left).put(bottom).put(u0).put(v1)
+        vertices.put(right).put(bottom).put(u1).put(v1)
+        vertices.put(left).put(top).put(u0).put(v0)
+        vertices.put(right).put(bottom).put(u1).put(v1)
+        vertices.put(right).put(top).put(u1).put(v0)
+        vertices.flip()
         GLES20.glUseProgram(textureProgram)
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, textures[region.pageIndex])
@@ -1674,6 +1681,18 @@ internal class SocialWarsRenderer(
 
     private fun quad(out: FloatGeometry, a: FloatArray, b: FloatArray, c: FloatArray, d: FloatArray, color: FloatArray) {
         triangle(out, a, b, c, color); triangle(out, a, c, d, color)
+    }
+
+    private fun quad(
+        out: FloatGeometry,
+        ax: Float, ay: Float,
+        bx: Float, by: Float,
+        cx: Float, cy: Float,
+        dx: Float, dy: Float,
+        color: FloatArray
+    ) {
+        triangle(out, ax, ay, bx, by, cx, cy, color)
+        triangle(out, ax, ay, cx, cy, dx, dy, color)
     }
     private fun line(out: FloatGeometry, a: FloatArray, b: FloatArray, color: FloatArray) {
         val dx = b[0] - a[0]
