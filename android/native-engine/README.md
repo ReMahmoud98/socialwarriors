@@ -104,6 +104,16 @@ This is an evolving native gameplay slice, not full Social Wars parity. The Andr
 - [x] 12-stage offline campaign progression implemented in Rust/JNI/Android (pending on-device verification).
 - [ ] Online services and server-authoritative battles (out of scope for offline single-player).
 
+## Verifiable single-player goals
+
+Goal rewards are checked against explicit native gameplay metrics rather than broad keyword guesses.
+Supported objectives read source catalogue IDs/properties for structures and training facilities,
+and use persisted lifetime counters for resource collections, harvested trees, and combat results.
+Objectives that require absent online/social mechanics remain unavailable instead of being granted
+for unrelated actions. The lifetime counters are serde-defaulted for older saves and included in
+the deterministic world checksum. This keeps resource spending from erasing historical quest
+progress and makes collection/combat milestones survive save/restore.
+
 ## Simulation transaction boundary
 
 The Android-facing native session commits each simulation tick atomically: all unit movement/combat results, worker-job cleanup, combat events, and the tick counter are accepted together or none are committed. This protects saved world state from a partial update if pathfinding or combat returns an error.
