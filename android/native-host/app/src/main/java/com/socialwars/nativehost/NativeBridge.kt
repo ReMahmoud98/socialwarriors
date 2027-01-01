@@ -93,4 +93,18 @@ internal object NativeBridge {
         worldX: Float,
         worldY: Float
     ): FloatArray?
+
+    /** Write screen x/y into a caller-owned two-element array to avoid JNI result allocations. */
+    external fun projectInto(
+        centerX: Float,
+        centerY: Float,
+        zoom: Float,
+        viewportWidth: Int,
+        viewportHeight: Int,
+        tileWidth: Float,
+        tileHeight: Float,
+        worldX: Float,
+        worldY: Float,
+        output: FloatArray
+    ): Boolean
 }
