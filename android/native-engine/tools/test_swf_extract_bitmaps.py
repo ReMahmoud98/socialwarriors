@@ -163,6 +163,32 @@ class BitmapExtractionTests(unittest.TestCase):
             self.assertEqual(result["compression"], "lzma")
             self.assertEqual(result["bitmap_count"], 1)
 
+    def test_reconstructs_legacy_define_bits_from_jpeg_tables(self):
+        tables = b"\\xff\\xd8\\xff\\xdb\\x00\\x04\\x00\\x00\\xff\\xd9"
+        image_data = tiny_jpeg()[2:-2]
+        jpeg_tables = tag(8, tables)
+        define_bits = tag(6, struct.pack("<H", 51) + image_data)
+        with tempfile.TemporaryDirectory() as tmp:
+            result = extract_bytes(
+                movie(jpeg_tables + define_bits + tag(0)),
+                Path(tmp),
+                "legacy-jpeg.swf"
+            )
+            self.assertEqual(result["bitmap_count"], 1)
+            self.assertEqual(result["bitmaps"][0]["character_id"], 51)
+            saved = (Path(tmp) / "character_00051.jpg").read_bytes()
+            self.assertTrue(saved.startswith(b"\\xff\\xd8"))
+            self.assertTrue(saved.endswith(b"\\xff\\xd9"))
+            self.assertEqual(result["unsupported_bitmaps"], [])
+
+    def test_records_define_bits_without_tables_instead_of_silently_dropping(self):
+        payload = struct.pack("<H", 52) + b"truncated-jpeg-data"
+        with tempfile.TemporaryDirectory() as tmp:
+            result = extract_bytes(movie(tag(6, payload) + tag(0)), Path(tmp), "missing-tables.swf")
+            self.assertEqual(result["bitmap_count"], 0)
+            self.assertEqual(result["unsupported_bitmaps"][0]["character_id"], 52)
+            self.assertIn("JPEGTables", result["unsupported_bitmaps"][0]["reason"])
+
     def test_rejects_zws_dictionary_above_limit(self):
         payload = struct.pack("<HBHH", 50, 5, 1, 1) + zlib.compress(bytes((0, 1, 2, 3)))
         raw = bytearray(zws_movie(tag(20, payload) + tag(0)))
