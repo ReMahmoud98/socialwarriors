@@ -2767,7 +2767,9 @@ class MainActivity : Activity() {
             val collected = questStats?.optJSONObject("lifetime_collected_resources")
             val events = questStats?.optJSONObject("lifetime_collection_events")
             root.addView(TextView(this).apply {
-                text = "إحصاءاتك الدائمة\n" +
+                val empireName = snapshot.optString("empire_name", "").ifBlank { "لم يُحدد بعد" }
+                text = "الإمبراطورية: $empireName\n" +
+                    "إحصاءاتك الدائمة\n" +
                     "ذهب ${collected?.optLong("gold", 0L) ?: 0L}  •  نقد ${collected?.optLong("cash", 0L) ?: 0L}  •  خشب ${collected?.optLong("wood", 0L) ?: 0L}\n" +
                     "نفط ${collected?.optLong("oil", 0L) ?: 0L}  •  فولاذ ${collected?.optLong("steel", 0L) ?: 0L}\n" +
                     "مرات جمع الذهب: ${events?.optLong("gold", 0L) ?: 0L}  •  مرات جمع الخشب: ${events?.optLong("wood", 0L) ?: 0L}\n" +
