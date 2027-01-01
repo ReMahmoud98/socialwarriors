@@ -497,6 +497,7 @@ pub enum VerifiedCommandKind {
     CollectAllReady { timestamp: u64 },
     TrainUnit { definition_id: i64, x: i32, y: i32, timestamp: u64 },
     OrderMove { unit_id: u64, x: i32, y: i32 },
+    OrderMoveGroup { unit_ids: Vec<u64>, x: i32, y: i32 },
     OrderAttackBuilding { unit_id: u64, target_building_id: u64 },
     OrderAttackUnit { unit_id: u64, target_unit_id: u64 },
     StartResearch { tech_id: String, timestamp: u64 },
