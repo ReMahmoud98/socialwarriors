@@ -299,22 +299,161 @@ def stitch_edges(edges: list[dict[str, Any]]) -> list[list[list[Any]]]:
     return contours
 
 
-def parse_shape(payload: bytes, tag_code: int,
-                max_edges: int = MAX_EDGES_PER_SHAPE) -> dict[str, Any]:
-    version = SHAPE_TAGS[tag_code]
-    if len(payload) < 4:
-        raise ShapeError("truncated DefineShape payload")
-    character_id = struct.unpack_from("<H", payload, 0)[0]
-    reader = BitReader(payload, 2)
-    bounds = read_rect(reader)
-    edge_bounds = None
-    shape_flags = 0
-    if version == 4:
-        edge_bounds = read_rect(reader)
-        shape_flags = read_ui8(reader)
+def read_morph_fill_array(reader: BitReader, max_styles: int = 65535) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    reader.align()
+    count = read_ui8(reader)
+    if count == 0xFF:
+        count = read_ui16(reader)
+    if count > max_styles:
+        raise ShapeError("morph fill-style count exceeds safety limit")
+    start_fills: list[dict[str, Any]] = []
+    end_fills: list[dict[str, Any]] = []
+    for _ in range(count):
+        kind = read_ui8(reader)
+        if kind == 0:
+            start_fills.append({"type": "solid", "color": read_color(reader, True)})
+            end_fills.append({"type": "solid", "color": read_color(reader, True)})
+        elif kind in (0x10, 0x12, 0x13):
+            start_matrix = read_matrix(reader)
+            end_matrix = read_matrix(reader)
+            reader.align()
+            spread = reader.read(2)
+            interpolation = reader.read(2)
+            stops = reader.read(4)
+            if stops == 0 or stops > 15:
+                raise ShapeError("invalid SWF morph gradient stop count")
+            start_stops = []
+            end_stops = []
+            for _ in range(stops):
+                start_stops.append({"ratio": read_ui8(reader), "color": read_color(reader, True)})
+                end_stops.append({"ratio": read_ui8(reader), "color": read_color(reader, True)})
+            gtype = {0x10: "linear-gradient", 0x12: "radial-gradient", 0x13: "focal-gradient"}[kind]
+            sg: dict[str, Any] = {
+                "type": gtype, "matrix": start_matrix,
+                "spread_mode": spread, "interpolation_mode": interpolation, "stops": start_stops,
+            }
+            eg: dict[str, Any] = {
+                "type": gtype, "matrix": end_matrix,
+                "spread_mode": spread, "interpolation_mode": interpolation, "stops": end_stops,
+            }
+            if kind == 0x13:
+                reader.align()
+                sg["focal_point"] = read_si16(reader) / 256.0
+                eg["focal_point"] = read_si16(reader) / 256.0
+            start_fills.append(sg)
+            end_fills.append(eg)
+        elif 0x40 <= kind <= 0x43:
+            bitmap_id = read_ui16(reader)
+            start_matrix = read_matrix(reader)
+            end_matrix = read_matrix(reader)
+            start_fills.append({"type": "bitmap-fill", "bitmap_id": bitmap_id, "mode": kind, "matrix": start_matrix})
+            end_fills.append({"type": "bitmap-fill", "bitmap_id": bitmap_id, "mode": kind, "matrix": end_matrix})
+        else:
+            raise ShapeError(f"unsupported SWF morph fill style type 0x{kind:02x}")
+    return start_fills, end_fills
 
-    fills = read_fill_array(reader, version)
-    lines = read_line_array(reader, version)
+
+def read_morph_fill_single(reader: BitReader) -> tuple[dict[str, Any], dict[str, Any]]:
+    reader.align()
+    kind = read_ui8(reader)
+    if kind == 0:
+        return (
+            {"type": "solid", "color": read_color(reader, True)},
+            {"type": "solid", "color": read_color(reader, True)},
+        )
+    if kind in (0x10, 0x12, 0x13):
+        start_matrix = read_matrix(reader)
+        end_matrix = read_matrix(reader)
+        reader.align()
+        spread, interpolation, stops = reader.read(2), reader.read(2), reader.read(4)
+        if stops == 0 or stops > 15:
+            raise ShapeError("invalid SWF morph line gradient stop count")
+        start_stops, end_stops = [], []
+        for _ in range(stops):
+            start_stops.append({"ratio": read_ui8(reader), "color": read_color(reader, True)})
+            end_stops.append({"ratio": read_ui8(reader), "color": read_color(reader, True)})
+        gtype = {0x10: "linear-gradient", 0x12: "radial-gradient", 0x13: "focal-gradient"}[kind]
+        sg: dict[str, Any] = {
+            "type": gtype, "matrix": start_matrix,
+            "spread_mode": spread, "interpolation_mode": interpolation, "stops": start_stops,
+        }
+        eg: dict[str, Any] = {
+            "type": gtype, "matrix": end_matrix,
+            "spread_mode": spread, "interpolation_mode": interpolation, "stops": end_stops,
+        }
+        if kind == 0x13:
+            reader.align()
+            sg["focal_point"] = read_si16(reader) / 256.0
+            eg["focal_point"] = read_si16(reader) / 256.0
+        return sg, eg
+    if 0x40 <= kind <= 0x43:
+        bitmap_id = read_ui16(reader)
+        return (
+            {"type": "bitmap-fill", "bitmap_id": bitmap_id, "mode": kind, "matrix": read_matrix(reader)},
+            {"type": "bitmap-fill", "bitmap_id": bitmap_id, "mode": kind, "matrix": read_matrix(reader)},
+        )
+    raise ShapeError(f"unsupported SWF morph line fill type 0x{kind:02x}")
+
+
+def read_morph_line_array(reader: BitReader, tag_code: int, max_styles: int = 65535) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    reader.align()
+    count = read_ui8(reader)
+    if count == 0xFF:
+        count = read_ui16(reader)
+    if count > max_styles:
+        raise ShapeError("morph line-style count exceeds safety limit")
+    start_lines: list[dict[str, Any]] = []
+    end_lines: list[dict[str, Any]] = []
+    for _ in range(count):
+        start_width = read_ui16(reader)
+        end_width = read_ui16(reader)
+        if tag_code == 46:
+            sc = read_color(reader, True)
+            ec = read_color(reader, True)
+            start_lines.append({"width_twips": start_width, "color": sc, "style": "solid"})
+            end_lines.append({"width_twips": end_width, "color": ec, "style": "solid"})
+            continue
+        flags = reader.read(16)
+        start_cap = (flags >> 14) & 0x03
+        join = (flags >> 12) & 0x03
+        has_fill = bool(flags & (1 << 11))
+        no_hscale = bool(flags & (1 << 10))
+        no_vscale = bool(flags & (1 << 9))
+        pixel_hinting = bool(flags & (1 << 8))
+        no_close = bool(flags & (1 << 2))
+        end_cap = flags & 0x03
+        common = {
+            "style": "line-style-2", "start_cap": start_cap, "join": join, "end_cap": end_cap,
+            "no_horizontal_scale": no_hscale, "no_vertical_scale": no_vscale,
+            "pixel_hinting": pixel_hinting, "no_close": no_close,
+        }
+        sl: dict[str, Any] = {"width_twips": start_width, **common}
+        el: dict[str, Any] = {"width_twips": end_width, **common}
+        if join == 2:
+            miter = read_ui16(reader) / 256.0
+            sl["miter_limit"] = miter
+            el["miter_limit"] = miter
+        if has_fill:
+            sf, ef = read_morph_fill_single(reader)
+            sl["fill"] = sf
+            el["fill"] = ef
+        else:
+            sl["color"] = read_color(reader, True)
+            el["color"] = read_color(reader, True)
+        start_lines.append(sl)
+        end_lines.append(el)
+    return start_lines, end_lines
+
+
+def _decode_edge_records(
+    reader: BitReader,
+    payload_len: int,
+    version: int,
+    fills: list[dict[str, Any]],
+    lines: list[dict[str, Any]],
+    max_edges: int,
+    allow_morph_end_fallback: bool = False,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]], int]:
     fill_bits = reader.read(4)
     line_bits = reader.read(4)
     current = (0, 0)
@@ -326,7 +465,7 @@ def parse_shape(payload: bytes, tag_code: int,
     edge_count = 0
     terminated = False
 
-    while reader.bit < len(payload) * 8:
+    while reader.bit < payload_len * 8:
         type_flag = reader.read(1)
         if type_flag:
             straight = reader.read(1)
@@ -349,18 +488,20 @@ def parse_shape(payload: bytes, tag_code: int,
                 control = (current[0] + cdx, current[1] + cdy)
                 end = (control[0] + adx, control[1] + ady)
 
-            if fill1:
-                fill_edges[fill1].append({
-                    "start": current, "control": control, "end": end
-                })
-            if fill0:
-                fill_edges[fill0].append({
-                    "start": end, "control": control, "end": current
-                })
-            if line_style:
-                line_edges[line_style].append({
-                    "start": current, "control": control, "end": end
-                })
+            active_fill1 = fill1
+            active_fill0 = fill0
+            active_line = line_style
+            if allow_morph_end_fallback and active_fill1 == 0 and active_fill0 == 0 and active_line == 0:
+                if fills:
+                    active_fill1 = 1
+                elif lines:
+                    active_line = 1
+            if active_fill1:
+                fill_edges[active_fill1].append({"start": current, "control": control, "end": end})
+            if active_fill0:
+                fill_edges[active_fill0].append({"start": end, "control": control, "end": current})
+            if active_line:
+                line_edges[active_line].append({"start": current, "control": control, "end": end})
             current = end
             edge_count += 1
             if edge_count > min(MAX_EDGES_PER_SHAPE, max_edges):
@@ -380,7 +521,7 @@ def parse_shape(payload: bytes, tag_code: int,
             fill1 = reader.read(fill_bits)
         if flags & 0x08:
             line_style = reader.read(line_bits)
-        if flags & 0x10:
+        if flags & 0x10 and not allow_morph_end_fallback:
             reader.align()
             fills.extend(read_fill_array(reader, version))
             lines.extend(read_line_array(reader, version))
@@ -393,41 +534,49 @@ def parse_shape(payload: bytes, tag_code: int,
     if not terminated:
         raise ShapeError("shape edge stream has no EndShapeRecord")
 
-    invalid_fill_indices = sorted(
-        style_index for style_index in fill_edges if style_index > len(fills)
-    )
+    invalid_fill_indices = sorted(i for i in fill_edges if i > len(fills))
     if invalid_fill_indices:
         raise ShapeError(
             "shape references undefined fill style index "
             + ", ".join(str(index) for index in invalid_fill_indices)
         )
-    invalid_line_indices = sorted(
-        style_index for style_index in line_edges if style_index > len(lines)
-    )
+    invalid_line_indices = sorted(i for i in line_edges if i > len(lines))
     if invalid_line_indices:
         raise ShapeError(
             "shape references undefined line style index "
             + ", ".join(str(index) for index in invalid_line_indices)
         )
 
-    fill_records = []
-    for style_index in sorted(fill_edges):
-        style_index_zero = style_index - 1
-        paint = fills[style_index_zero]
-        fill_records.append({
-            "style_index": style_index,
-            "paint": paint,
-            "contours": stitch_edges(fill_edges[style_index]),
-        })
-    line_records = []
-    for style_index in sorted(line_edges):
-        style_index_zero = style_index - 1
-        paint = lines[style_index_zero]
-        line_records.append({
-            "style_index": style_index,
-            "paint": paint,
-            "contours": stitch_edges(line_edges[style_index]),
-        })
+    fill_records = [
+        {"style_index": idx, "paint": fills[idx - 1], "contours": stitch_edges(fill_edges[idx])}
+        for idx in sorted(fill_edges)
+    ]
+    line_records = [
+        {"style_index": idx, "paint": lines[idx - 1], "contours": stitch_edges(line_edges[idx])}
+        for idx in sorted(line_edges)
+    ]
+    return fill_records, line_records, edge_count
+
+
+def parse_shape(payload: bytes, tag_code: int,
+                max_edges: int = MAX_EDGES_PER_SHAPE) -> dict[str, Any]:
+    version = SHAPE_TAGS[tag_code]
+    if len(payload) < 4:
+        raise ShapeError("truncated DefineShape payload")
+    character_id = struct.unpack_from("<H", payload, 0)[0]
+    reader = BitReader(payload, 2)
+    bounds = read_rect(reader)
+    edge_bounds = None
+    shape_flags = 0
+    if version == 4:
+        edge_bounds = read_rect(reader)
+        shape_flags = read_ui8(reader)
+
+    fills = read_fill_array(reader, version)
+    lines = read_line_array(reader, version)
+    fill_records, line_records, edge_count = _decode_edge_records(
+        reader, len(payload), version, fills, lines, max_edges
+    )
     return {
         "character_id": character_id,
         "tag_code": tag_code,
@@ -440,6 +589,62 @@ def parse_shape(payload: bytes, tag_code: int,
         "edge_count": edge_count,
         "fills": fill_records,
         "lines": line_records,
+    }
+
+
+def parse_morph_shape(payload: bytes, tag_code: int,
+                      max_edges: int = MAX_EDGES_PER_SHAPE) -> dict[str, Any]:
+    if len(payload) < 10:
+        raise ShapeError("truncated DefineMorphShape payload")
+    character_id = struct.unpack_from("<H", payload, 0)[0]
+    reader = BitReader(payload, 2)
+    start_bounds = read_rect(reader)
+    end_bounds = read_rect(reader)
+    start_edge_bounds = None
+    end_edge_bounds = None
+    shape_flags = 0
+    if tag_code == 84:
+        start_edge_bounds = read_rect(reader)
+        end_edge_bounds = read_rect(reader)
+        shape_flags = read_ui8(reader)
+    offset_pos = reader.offset
+    if offset_pos + 4 > len(payload):
+        raise ShapeError("truncated DefineMorphShape end-edge offset")
+    end_rel_offset = struct.unpack_from("<I", payload, offset_pos)[0]
+    end_edges_abs = offset_pos + 4 + end_rel_offset
+    if end_edges_abs > len(payload):
+        raise ShapeError("DefineMorphShape end-edge offset exceeds payload")
+    reader.bit = (offset_pos + 4) * 8
+
+    start_fills, end_fills = read_morph_fill_array(reader)
+    start_lines, end_lines = read_morph_line_array(reader, tag_code)
+
+    start_fill_records, start_line_records, start_edge_count = _decode_edge_records(
+        reader, len(payload), 4 if tag_code == 84 else 3, start_fills, start_lines, max_edges
+    )
+    remaining_edges = max(0, max_edges - start_edge_count)
+    end_reader = BitReader(payload, end_edges_abs)
+    end_fill_records, end_line_records, end_edge_count = _decode_edge_records(
+        end_reader, len(payload), 4 if tag_code == 84 else 3,
+        end_fills, end_lines, remaining_edges, allow_morph_end_fallback=True
+    )
+    return {
+        "character_id": character_id,
+        "tag_code": tag_code,
+        "shape_version": 2 if tag_code == 84 else 1,
+        "is_morph": True,
+        "bounds_twips": start_bounds,
+        "end_bounds_twips": end_bounds,
+        "edge_bounds_twips": start_edge_bounds,
+        "end_edge_bounds_twips": end_edge_bounds,
+        "shape4_flags": shape_flags,
+        "fill_style_count": len(start_fills),
+        "line_style_count": len(start_lines),
+        "edge_count": start_edge_count + end_edge_count,
+        "fills": start_fill_records,
+        "lines": start_line_records,
+        "end_fills": end_fill_records,
+        "end_lines": end_line_records,
     }
 
 
@@ -462,17 +667,13 @@ def extract_shapes(raw: bytes, source_name: str = "input.swf") -> dict[str, Any]
             if character_id in seen_character_ids:
                 raise ShapeError(f"duplicate SWF shape character ID {character_id}")
             seen_character_ids.add(character_id)
-        if code in MORPH_SHAPE_TAGS:
-            failures.append({
-                "character_id": struct.unpack_from("<H", payload, 0)[0] if len(payload) >= 2 else None,
-                "tag_code": code,
-                "tag_depth": depth,
-                "reason": "DefineMorphShape start/end geometry is recognized but not yet decoded",
-            })
-            continue
         try:
             remaining_edges = MAX_TOTAL_EDGES - total_edges
-            shape = parse_shape(payload, code, remaining_edges)
+            shape = (
+                parse_morph_shape(payload, code, remaining_edges)
+                if code in MORPH_SHAPE_TAGS
+                else parse_shape(payload, code, remaining_edges)
+            )
             total_edges += shape["edge_count"]
             if total_edges > MAX_TOTAL_EDGES:
                 raise ShapeError("SWF total shape edge count exceeds safety limit")

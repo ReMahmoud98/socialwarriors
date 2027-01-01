@@ -687,3 +687,24 @@ The remaining native gameplay pillars were implemented across `android/native-en
 
 Source-only verification status: all Rust, C header, C++ JNI, and Android Kotlin edits were cross-checked at the source level; **no `cargo test`, Gradle compilation, emulator run, or APK build was executed**, in accordance with project constraints.
 
+### Single-player completion pass (economy guards, 12-stage campaigns, 14-tech Research Lab, SWF morph/filter/clip support & Android UI)
+
+1. **Research & Economy Hardening (`research.rs`, `session.rs`, `ffi.rs`, `native_bridge.cpp`, `NativeGameSession.kt`, `SocialWarsSurface.kt`)**:
+   - Expanded the Research Lab tree to 14 technologies with prerequisites, dedicated Research Lab (`256`) enforcement for advanced tiers, `collection_bonus_pct` economy scaling (up to +30%), and `cancel_research()` / `sw_native_session_cancel_research` full resource/inventory refunds.
+   - Enforced active-campaign home-empire mutation guards (`CampaignActive`), re-chained timed training queues with facility ownership checks, added startup `offline_summary` telemetry (preserving `schema_version = 12`), and imported `completed_research`, `completed_campaigns`/`questsRank`, `claimed_goals`/`completedGoals`, and `last_active_unix_seconds` in `legacy_import.rs`.
+   - Added deterministic rule-based progress evaluation (`evaluate_goal_progress`, `GoalNotCompleted` / `-54`) before claiming goal gold rewards.
+
+2. **12-Stage Campaigns & Air/Combat AI (`campaign.rs`, `lib.rs`)**:
+   - Expanded offline campaigns from 6 to 12 progressive stages (`1..=12`) with sequential `prerequisite_stage_id`, level gates, wider 4-column `deploy_zone` arrays, and non-repeatable first-win rewards.
+   - Enabled Air unit flight over building footprints (`order_unit_move_for_domain`), standoff ranged routing (`attack_range`), transient sidestep collision avoidance (`step_aside_toward`), `attack_cooldown` enforcement, anti-air Rocket Launcher prioritization (+50% damage bonus), and autonomous hostile target prioritization.
+
+3. **SWF Asset Extraction, Allow-Lists & GLES2 Renderer (`tools/`, `runtime-*.txt`, `NativeVectorShapeLoader.kt`, `NativeTimelinePlayer.kt`, `SocialWarsRenderer.kt`)**:
+   - Implemented `DefineMorphShape`/`DefineMorphShape2` start+end edge/style extraction in `swf_extract_shapes.py` (with bounded `endBitmap` rasterization and ratio-based selection in `NativeVectorShapeLoader.kt` / `SocialWarsRenderer.kt`), fixed gradient bounds and `swfMatrix` twip translation, and added `swf_timeline.py` `_parse_filter_list` parsing while preserving opaque fallback compatibility.
+   - Added animation-state segment selection (`idle`/`move`/`attack`/`die`), GL blend mode switching, and `GL_SCISSOR_TEST` clip-rect support in `NativeTimelinePlayer.kt` and `SocialWarsRenderer.kt`, fixed Air unit (`layer == 2`) hit-testing/FX/selection parity, and expanded `runtime-ui-assets.txt`, `runtime-audio-assets.txt`, `runtime-fx.txt`, and `NativeAudioAssets.kt`.
+
+4. **Android Native UI (`MainActivity.kt`)**:
+   - Added startup & save-restore Offline Resume Summary dialogs (`help_island_image.jpg`), automatic one-shot Campaign Victory/Defeat outcome modals (`WIN_MEN.jpg` / `LOOSE_MEN.jpg`), 12-stage Campaign cards with `chapters/chapter_1..12.jpg` thumbnails and enemy garrison counts, Research Lab collection-bonus display + active research cancellation, and Goal progress bars (`ProgressBar` + claimable-first sorting + `goals/1..10.png` icons).
+
+Source-only verification status: all modifications across Rust, C ABI, C++ JNI, Python SWF tools, and Android Kotlin were statically reviewed without running builds, tests, or APK packaging.
+
+

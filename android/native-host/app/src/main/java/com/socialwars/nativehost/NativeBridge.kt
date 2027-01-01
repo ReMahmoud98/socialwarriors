@@ -74,6 +74,7 @@ internal object NativeBridge {
     external fun cancelTraining(handle: Long, queueId: Long): Int
     external fun orderAttackUnit(handle: Long, unitId: Long, targetUnitId: Long): Int
     external fun startResearch(handle: Long, techIdUtf8: ByteArray, nowUnixSeconds: Long): Int
+    external fun cancelResearch(handle: Long): Int
     external fun startCampaign(handle: Long, stageId: Int, nowUnixSeconds: Long): Int
     external fun finishCampaign(handle: Long, nowUnixSeconds: Long): Int
     external fun claimGoal(handle: Long, goalId: Long): Long

@@ -211,6 +211,7 @@ fn session_error_code(error: SessionError) -> i32 {
         | SessionError::CampaignActive
         | SessionError::CampaignNotActive => -50,
         SessionError::GoalMissing | SessionError::GoalAlreadyClaimed => -51,
+        SessionError::GoalNotCompleted => -54,
         SessionError::TrainingQueueFull | SessionError::TrainingQueueItemMissing => -52,
         SessionError::LegacyImport(_) => -53,
         _ => -11,
@@ -728,6 +729,16 @@ pub unsafe extern "C" fn sw_native_session_start_research(
     let Ok(tech_str) = std::str::from_utf8(bytes) else { return -1 };
     let session = unsafe { &mut *session };
     session.inner.start_research(tech_str, now_unix_seconds)
+        .map_or_else(session_error_code, |_| 0)
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn sw_native_session_cancel_research(
+    session: *mut SWNativeSession,
+) -> i32 {
+    if session.is_null() { return -1; }
+    let session = unsafe { &mut *session };
+    session.inner.cancel_research()
         .map_or_else(session_error_code, |_| 0)
 }
 

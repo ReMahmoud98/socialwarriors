@@ -72,7 +72,12 @@ internal class SocialWarsRenderer(
         val xminTwips: Int,
         val yminTwips: Int,
         val xmaxTwips: Int,
-        val ymaxTwips: Int
+        val ymaxTwips: Int,
+        val endTextureId: Int = 0,
+        val endXminTwips: Int = xminTwips,
+        val endYminTwips: Int = yminTwips,
+        val endXmaxTwips: Int = xmaxTwips,
+        val endYmaxTwips: Int = ymaxTwips
     )
     private val textureVertexShader = """
         attribute vec2 aPosition;
@@ -308,7 +313,8 @@ internal class SocialWarsRenderer(
 
             // First pass: air-unit ground shadows and enemy/neutral territory markers under sprites.
             for (item in nativeSceneSprites) {
-                if (item.layer == 1 && item.domain == 1) {
+                val isUnit = item.layer == 1 || item.layer == 2
+                if (isUnit && item.domain == 1) {
                     appendGroundShadow(overlays, item.worldX, item.worldY)
                 }
                 if (item.owner == 2 || item.owner == 3) {
@@ -328,12 +334,13 @@ internal class SocialWarsRenderer(
 
             for (item in nativeSceneSprites) {
                 // Air units hover visually above their tile along the vertical isometric screen axis.
-                val renderX = if (item.layer == 1 && item.domain == 1) item.worldX - 0.45f else item.worldX
-                val renderY = if (item.layer == 1 && item.domain == 1) item.worldY - 0.45f else item.worldY
+                val isUnit = item.layer == 1 || item.layer == 2
+                val renderX = if (isUnit && item.domain == 1) item.worldX - 0.45f else item.worldX
+                val renderY = if (isUnit && item.domain == 1) item.worldY - 0.45f else item.worldY
                 val asset = assetsByKey[item.spriteKey]
                 if (asset != null) {
                     val instances = asset.timelinePlayer
-                        ?.frameAt(now - asset.startNanos)
+                        ?.frameAt(now - asset.startNanos, item.animation)
                         .orEmpty()
                     if (instances.isNotEmpty()) {
                         drawTimelineBatch(
@@ -479,7 +486,7 @@ internal class SocialWarsRenderer(
                 ) {
                     return false
                 }
-            } else if (item.layer == 1) {
+            } else if (item.layer == 1 || (item.layer == 2 && item.domain != 1)) {
                 val ux = item.worldX.roundToInt()
                 val uy = item.worldY.roundToInt()
                 if (ux in x until right && uy in y until bottom) {
@@ -516,7 +523,7 @@ internal class SocialWarsRenderer(
         val padding = 12f * context.resources.displayMetrics.density
 
         for (item in nativeSceneSprites.asReversed()) {
-            if (item.layer != 1 || item.owner != 1) continue
+            if ((item.layer != 1 && item.layer != 2) || item.owner != 1) continue
             val bounds = spriteHitBounds(item, now) ?: continue
             val dx = when {
                 screenX < bounds[0] -> bounds[0] - screenX
@@ -559,7 +566,7 @@ internal class SocialWarsRenderer(
         }
 
         if (asset != null) {
-            val instances = asset.timelinePlayer?.frameAt(nowNanos - asset.startNanos).orEmpty()
+            val instances = asset.timelinePlayer?.frameAt(nowNanos - asset.startNanos, item.animation).orEmpty()
             for (instance in instances.take(MAX_TIMELINE_SPRITES)) {
                 val region = asset.regionsById[instance.characterId]
                 val shape = asset.shapesById[instance.characterId]
@@ -620,7 +627,7 @@ internal class SocialWarsRenderer(
     private fun drawSelectedUnitHighlight() {
         val selected = selectedUnitInstanceId ?: return
         val item = nativeSceneSprites.firstOrNull {
-            it.instanceId == selected && it.layer == 1
+            it.instanceId == selected && (it.layer == 1 || it.layer == 2)
         } ?: return
         val x = if (item.domain == 1) item.worldX - 0.45f else item.worldX
         val y = if (item.domain == 1) item.worldY - 0.45f else item.worldY
@@ -723,7 +730,7 @@ internal class SocialWarsRenderer(
         ) return
         val barWidth = ((right[0] - left[0]) * 0.72f).coerceIn(0.025f, 0.22f)
         val barLeft = (left[0] + right[0]) * 0.5f - barWidth * 0.5f
-        val barBottom = max(left[1], right[1]) + if (item.layer == 1) 0.055f else 0.032f
+        val barBottom = max(left[1], right[1]) + if (item.layer == 1 || item.layer == 2) 0.055f else 0.032f
         val barHeight = 0.011f
         quad(
             out,
@@ -962,7 +969,7 @@ internal class SocialWarsRenderer(
         var bestUnitDist = Float.POSITIVE_INFINITY
         val padding = 16f * context.resources.displayMetrics.density
         for (item in nativeSceneSprites.asReversed()) {
-            if (item.layer != 1 || item.owner == 1) continue
+            if ((item.layer != 1 && item.layer != 2) || item.owner == 1) continue
             val bounds = spriteHitBounds(item, now) ?: continue
             val dx = when {
                 screenX < bounds[0] -> bounds[0] - screenX
@@ -1288,30 +1295,43 @@ internal class SocialWarsRenderer(
                 processedCombatEvents.remove(first)
             }
 
-            val attackerKey = itemsById[attackerId]?.spriteKey.orEmpty()
+            val attackerSprite = itemsById[attackerId]
+            val targetSprite = itemsById[targetId]
+            val attackerKey = attackerSprite?.spriteKey.orEmpty().lowercase()
             val attackerIsBuilding = event.optBoolean("attacker_is_building", false)
             val destroyed = event.optBoolean("target_destroyed", false)
+            val targetIsUnit = targetSprite != null && (targetSprite.layer == 1 || targetSprite.layer == 2)
             val effectKey = when {
+                destroyed && targetIsUnit -> "fx/b.plasmaExplosion.swf"
                 destroyed -> "fx/b.fireExplosion.swf"
                 attackerIsBuilding -> "fx/b.laserBlue.swf"
+                attackerKey.contains("dragon") -> "fx/p.dragonFireBall.swf"
+                attackerKey.contains("laser") || attackerKey.contains("gundam") -> "fx/p.laserBeam.swf"
                 attackerKey.contains("1245_reptile_gun") -> "fx/b.nuclear.swf"
-                attackerKey.contains("1002_Red_Tank") -> "fx/p.tankMissile.swf"
+                attackerKey.contains("1002_red_tank") || attackerKey.contains("tank") -> "fx/p.tankMissile.swf"
                 attackerKey.contains("1006_red_bazooka_jeep") -> "fx/b.missile.swf"
                 attackerKey.contains("1008_bazooka") -> "fx/b.bazooka.swf"
                 attackerKey.contains("1007_soldier") -> "fx/p.bulletRifle.swf"
-                attackerKey.contains("1015_aircraft") -> "fx/p.bulletAir.swf"
+                attackerKey.contains("1015_aircraft") || attackerSprite?.domain == 1 -> "fx/p.bulletAir.swf"
                 attackerKey.contains("1010_apc") -> "fx/p.bulletBig.swf"
-                attackerKey.contains("1287_avenger_mech") -> "fx/b.laserBlue.swf"
+                attackerKey.contains("1287_avenger_mech") || attackerKey.contains("mech") -> "fx/p.blueLaserShot.swf"
+                attackerKey.contains("tesla") || attackerKey.contains("electric") -> "fx/p.lightningBlue.swf"
+                attackerKey.contains("sword") || attackerKey.contains("knight") -> "fx/p.energyBall.swf"
                 else -> "fx/p.bullet.swf"
             }
             val soundName = when {
-                destroyed -> "explo1.mp3"
+                destroyed && targetSprite?.domain == 1 -> "105_dragondeath.mp3"
+                destroyed && targetIsUnit -> "108_die-M.mp3"
+                destroyed -> "destroy_building.mp3"
                 attackerIsBuilding -> "misil.mp3"
-                attackerKey.contains("1245_reptile_gun") -> "misil.mp3"
-                attackerKey.contains("1002_Red_Tank") ||
-                    attackerKey.contains("1006_red_bazooka_jeep") -> "misil.mp3"
+                attackerKey.contains("dragon") -> "104_dragonMove.mp3"
+                attackerKey.contains("1245_reptile_gun") -> "explo1.mp3"
+                attackerKey.contains("1002_red_tank") || attackerKey.contains("1006_red_bazooka_jeep") -> "misil.mp3"
                 attackerKey.contains("1008_bazooka") -> "antitank.mp3"
-                attackerKey.contains("1287_avenger_mech") -> "laserRobot.mp3"
+                attackerKey.contains("1015_aircraft") || attackerSprite?.domain == 1 -> "119_jetmove.mp3"
+                attackerKey.contains("1287_avenger_mech") || attackerKey.contains("mech") -> "106_powerLaser.mp3"
+                attackerKey.contains("laser") -> "107_laser4.mp3"
+                attackerKey.contains("sword") || attackerKey.contains("knight") -> "126_sword2.mp3"
                 attackerKey.contains("1007_soldier") -> "gunloop_1.mp3"
                 else -> "RobotShot1.mp3"
             }
@@ -1488,6 +1508,36 @@ internal class SocialWarsRenderer(
                     GLES20.glDeleteTextures(1, texture, 0)
                     continue
                 }
+                var endTextureId = 0
+                val endBitmap = pendingShape.endBitmap
+                if (endBitmap != null) {
+                    val endTex = IntArray(1)
+                    GLES20.glGenTextures(1, endTex, 0)
+                    if (endTex[0] != 0) {
+                        var endUploaded = false
+                        try {
+                            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, endTex[0])
+                            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
+                            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
+                            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
+                            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
+                            android.opengl.GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, endBitmap, 0)
+                            endUploaded = GLES20.glGetError() == GLES20.GL_NO_ERROR
+                        } catch (_: Exception) {
+                            endUploaded = false
+                        } finally {
+                            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
+                            if (!endBitmap.isRecycled) endBitmap.recycle()
+                        }
+                        if (endUploaded) {
+                            endTextureId = endTex[0]
+                        } else {
+                            GLES20.glDeleteTextures(1, endTex, 0)
+                        }
+                    } else if (!endBitmap.isRecycled) {
+                        endBitmap.recycle()
+                    }
+                }
                 shapesById[pendingShape.characterId] = RuntimeVectorShape(
                     textureId = texture[0],
                     width = bitmapWidth,
@@ -1495,7 +1545,12 @@ internal class SocialWarsRenderer(
                     xminTwips = pendingShape.xminTwips,
                     yminTwips = pendingShape.yminTwips,
                     xmaxTwips = pendingShape.xmaxTwips,
-                    ymaxTwips = pendingShape.ymaxTwips
+                    ymaxTwips = pendingShape.ymaxTwips,
+                    endTextureId = endTextureId,
+                    endXminTwips = pendingShape.endXminTwips,
+                    endYminTwips = pendingShape.endYminTwips,
+                    endXmaxTwips = pendingShape.endXmaxTwips,
+                    endYmaxTwips = pendingShape.endYmaxTwips
                 )
                 val vectorPixels = bitmapWidth.toLong() * bitmapHeight.toLong()
                 if (isFx) {
@@ -1574,6 +1629,31 @@ internal class SocialWarsRenderer(
         var pendingAb = 0
         var pendingAa = 0
 
+        var pendingBlendMode = 0
+        var pendingClipRect: FloatArray? = null
+
+        fun applyClipAndBlend(blendMode: Int, clipRectTwips: FloatArray?) {
+            if (blendMode == 8 || blendMode == 9) { // Add / Subtract additive highlight
+                GLES20.glBlendFunc(GLES20.GL_ONE, GLES20.GL_ONE)
+            } else {
+                GLES20.glBlendFunc(GLES20.GL_ONE, GLES20.GL_ONE_MINUS_SRC_ALPHA)
+            }
+            if (clipRectTwips != null) {
+                val rawMinX = ((anchor[0] + (clipRectTwips[0] / 20.0 * scale * 2.0 / width).toFloat()) + 1f) * 0.5f * width
+                val rawMaxX = ((anchor[0] + (clipRectTwips[2] / 20.0 * scale * 2.0 / width).toFloat()) + 1f) * 0.5f * width
+                val rawBottomY = ((anchor[1] - (clipRectTwips[3] / 20.0 * scale * 2.0 / height).toFloat()) + 1f) * 0.5f * height
+                val rawTopY = ((anchor[1] - (clipRectTwips[1] / 20.0 * scale * 2.0 / height).toFloat()) + 1f) * 0.5f * height
+                val sx = rawMinX.roundToInt().coerceIn(0, width)
+                val sy = rawBottomY.roundToInt().coerceIn(0, height)
+                val ex = rawMaxX.roundToInt().coerceIn(sx, width)
+                val ey = rawTopY.roundToInt().coerceIn(sy, height)
+                GLES20.glEnable(GLES20.GL_SCISSOR_TEST)
+                GLES20.glScissor(sx, sy, (ex - sx).coerceAtLeast(0), (ey - sy).coerceAtLeast(0))
+            } else {
+                GLES20.glDisable(GLES20.GL_SCISSOR_TEST)
+            }
+        }
+
         fun flushBatch() {
             val pageIndex = pendingPageIndex
             if (pageIndex < 0) return
@@ -1586,6 +1666,7 @@ internal class SocialWarsRenderer(
                 pendingPageIndex = -1
                 return
             }
+            applyClipAndBlend(pendingBlendMode, pendingClipRect)
             pending.writeInterleaved(timelineBatchBuffer)
             val buffer = timelineBatchBuffer
             GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, textures[pageIndex])
@@ -1620,6 +1701,7 @@ internal class SocialWarsRenderer(
             if (region == null) {
                 val vectorShape = shapes[instance.characterId] ?: continue
                 flushBatch()
+                applyClipAndBlend(instance.blendMode, instance.clipRectTwips)
                 drawVectorShapeInstance(instance, worldX, worldY, vectorShape)
                 continue
             }
@@ -1634,8 +1716,17 @@ internal class SocialWarsRenderer(
             val ag = colorTransform.add[1].toBits()
             val ab = colorTransform.add[2].toBits()
             val aa = colorTransform.add[3].toBits()
+            val pClip = pendingClipRect
+            val iClip = instance.clipRectTwips
+            val clipChanged = when {
+                pClip === iClip -> false
+                pClip == null || iClip == null -> true
+                else -> !pClip.contentEquals(iClip)
+            }
             if (pendingPageIndex >= 0 && (
                 pendingPageIndex != pageIndex ||
+                    pendingBlendMode != instance.blendMode ||
+                    clipChanged ||
                     pendingMr != mr || pendingMg != mg ||
                     pendingMb != mb || pendingMa != ma ||
                     pendingAr != ar || pendingAg != ag ||
@@ -1645,6 +1736,8 @@ internal class SocialWarsRenderer(
             }
             if (pendingPageIndex < 0) {
                 pendingPageIndex = pageIndex
+                pendingBlendMode = instance.blendMode
+                pendingClipRect = instance.clipRectTwips
                 pendingMr = mr
                 pendingMg = mg
                 pendingMb = mb
@@ -1688,6 +1781,8 @@ internal class SocialWarsRenderer(
             pending.add(p1x); pending.add(p1y); pending.add(u1); pending.add(v0)
         }
         flushBatch()
+        GLES20.glDisable(GLES20.GL_SCISSOR_TEST)
+        GLES20.glBlendFunc(GLES20.GL_ONE, GLES20.GL_ONE_MINUS_SRC_ALPHA)
         GLES20.glDisableVertexAttribArray(texturePositionHandle)
         GLES20.glDisableVertexAttribArray(textureCoordHandle)
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
@@ -1701,15 +1796,17 @@ internal class SocialWarsRenderer(
         worldY: Float,
         shape: RuntimeVectorShape
     ) {
-        if (shape.textureId == 0) return
+        val useEndMorph = instance.ratio >= 32768 && shape.endTextureId != 0
+        val activeTexture = if (useEndMorph) shape.endTextureId else shape.textureId
+        if (activeTexture == 0) return
         val anchor = vectorShapeAnchorPoint
         if (!projectInto(worldX, worldY, anchor)) return
         val scale = zoom.coerceIn(0.55f, 2.5f) * 0.42
         val transform = instance.transform
-        val left = shape.xminTwips.toDouble()
-        val right = shape.xmaxTwips.toDouble()
-        val top = shape.yminTwips.toDouble()
-        val bottom = shape.ymaxTwips.toDouble()
+        val left = (if (useEndMorph) shape.endXminTwips else shape.xminTwips).toDouble()
+        val right = (if (useEndMorph) shape.endXmaxTwips else shape.xmaxTwips).toDouble()
+        val top = (if (useEndMorph) shape.endYminTwips else shape.yminTwips).toDouble()
+        val bottom = (if (useEndMorph) shape.endYmaxTwips else shape.ymaxTwips).toDouble()
         val x0 = transform.a * left + transform.c * top + transform.tx
         val y0 = transform.b * left + transform.d * top + transform.ty
         val x1 = transform.a * right + transform.c * top + transform.tx
@@ -1737,12 +1834,11 @@ internal class SocialWarsRenderer(
         vertices.flip()
         GLES20.glUseProgram(textureProgram)
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
-        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, shape.textureId)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, activeTexture)
         GLES20.glUniform1i(textureSamplerHandle, 0)
         GLES20.glUniform4fv(textureColorMultiplyHandle, 1, instance.colorTransform.multiply, 0)
         GLES20.glUniform4fv(textureColorAddHandle, 1, instance.colorTransform.add, 0)
         GLES20.glEnable(GLES20.GL_BLEND)
-        GLES20.glBlendFunc(GLES20.GL_ONE, GLES20.GL_ONE_MINUS_SRC_ALPHA)
         GLES20.glEnableVertexAttribArray(texturePositionHandle)
         GLES20.glEnableVertexAttribArray(textureCoordHandle)
         vertices.position(0)

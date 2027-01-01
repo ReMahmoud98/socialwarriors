@@ -18,6 +18,7 @@ import android.widget.ImageView
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.HorizontalScrollView
+import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.TextView
@@ -75,6 +76,7 @@ class MainActivity : Activity() {
     private var lastTrainingQueueCount = -1
     private var trainingQueueBadgeUpdater: ((Int) -> Unit)? = null
     private var lastCapsLimits: LongArray? = null
+    private var shownCampaignOutcomeKey: String? = null
 
     private val spawnCells = (0..19).flatMap { y ->
         (0..19).map { x -> x to y }
@@ -294,6 +296,7 @@ class MainActivity : Activity() {
 
         if (restoredAtStartup) {
             status.text = "تم استعادة عالمك تلقائياً"
+            root.post { maybeShowOfflineSummaryDialog() }
         } else if (startupSaveRejected) {
             status.text = "تعذر قراءة الحفظ السابق؛ تم إنشاء عالم جديد"
         }
@@ -352,8 +355,10 @@ class MainActivity : Activity() {
         if (banner != null && bannerText != null && finishBtn != null) {
             if (activeCampaign == null) {
                 banner.visibility = View.GONE
+                shownCampaignOutcomeKey = null
             } else {
                 banner.visibility = View.VISIBLE
+                val stageId = activeCampaign.optInt("stage_id", 0)
                 val title = activeCampaign.optString("title", "حملة عسكرية")
                 val outcome = activeCampaign.optString("outcome", "ongoing")
                 val enemyBuildings = activeCampaign.optInt("enemy_buildings_left", 0)
@@ -377,6 +382,15 @@ class MainActivity : Activity() {
                         else -> 0xDD2E1216.toInt()
                     }
                 )
+                if (outcome == "victory" || outcome == "defeat") {
+                    val outcomeKey = "$stageId:$outcome"
+                    if (shownCampaignOutcomeKey != outcomeKey && activityResumed) {
+                        shownCampaignOutcomeKey = outcomeKey
+                        showCampaignOutcomeDialog(snapshot, stageId, title, outcome == "victory")
+                    }
+                } else {
+                    shownCampaignOutcomeKey = null
+                }
             }
         }
         val queueLen = snapshot.optJSONArray("training_queue")?.length() ?: 0
@@ -2171,6 +2185,162 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun maybeShowOfflineSummaryDialog() {
+        try {
+            val snapshot = org.json.JSONObject(surface.snapshotJson())
+            val summary = snapshot.optJSONObject("offline_summary") ?: return
+            val elapsed = summary.optLong("elapsed_seconds", 0L)
+            val constructions = summary.optInt("completed_constructions", 0)
+            val training = summary.optInt("completed_training", 0)
+            val completedResearch = summary.optString("completed_research")
+                .takeIf { it.isNotBlank() && it != "null" }
+
+            var readyCollections = 0
+            snapshot.optJSONArray("collection_status")?.let { arr ->
+                for (i in 0 until arr.length()) {
+                    if (arr.optJSONObject(i)?.optBoolean("ready", false) == true) {
+                        readyCollections++
+                    }
+                }
+            }
+            var readyWorkerJobs = 0
+            snapshot.optJSONArray("worker_production_jobs")?.let { arr ->
+                for (i in 0 until arr.length()) {
+                    if (arr.optJSONObject(i)?.optBoolean("ready", false) == true) {
+                        readyWorkerJobs++
+                    }
+                }
+            }
+            val totalReady = readyCollections + readyWorkerJobs
+            if (elapsed < 60L && constructions == 0 && training == 0 &&
+                completedResearch == null && totalReady == 0
+            ) {
+                return
+            }
+
+            val hours = elapsed / 3600L
+            val minutes = (elapsed % 3600L) / 60L
+            val seconds = elapsed % 60L
+            val durationLabel = when {
+                hours > 0L -> "${hours}س ${minutes}د"
+                minutes > 0L -> "${minutes}د ${seconds}ث"
+                else -> "${seconds}ث"
+            }
+
+            val density = resources.displayMetrics.density
+            fun dp(value: Int): Int = (value * density).toInt()
+            val container = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(14), dp(10), dp(14), dp(8))
+            }
+            NativeUiAssets.drawable(this, "help_island_image.jpg")?.let { art ->
+                container.addView(ImageView(this).apply {
+                    setImageDrawable(art)
+                    scaleType = ImageView.ScaleType.CENTER_CROP
+                }, LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    dp(92)
+                ).apply {
+                    bottomMargin = dp(8)
+                })
+            }
+            val lines = ArrayList<String>()
+            if (elapsed > 0L) lines.add("• مدة الغياب عن الإمبراطورية: $durationLabel")
+            if (constructions > 0) lines.add("• مبانٍ اكتمل تشييدها/ترقيتها: $constructions")
+            if (training > 0) lines.add("• وحدات اكتمل تدريبها من الطابور: $training")
+            if (completedResearch != null) lines.add("• بحث علمي اكتمل: $completedResearch")
+            if (readyCollections > 0) lines.add("• مبانٍ إنتاجية جاهزة للتحصيل: $readyCollections")
+            if (readyWorkerJobs > 0) lines.add("• مهام عمال جاهزة للاستلام: $readyWorkerJobs")
+            if (lines.isEmpty()) lines.add("تم استئناف حالة إمبراطوريتك بنجاح.")
+
+            container.addView(TextView(this).apply {
+                text = lines.joinToString("\n")
+                textSize = 13f
+                setTextColor(0xFFE8F0F7.toInt())
+                setPadding(dp(4), dp(4), dp(4), dp(4))
+            })
+
+            val builder = AlertDialog.Builder(this)
+                .setTitle("ملخص العودة إلى الإمبراطورية")
+                .setView(container)
+                .setNegativeButton("متابعة اللعب", null)
+            if (totalReady > 0) {
+                builder.setPositiveButton("تحصيل الجاهز ($totalReady)") { _, _ ->
+                    collectAllReadyResources()
+                }
+            }
+            builder.show()
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun showCampaignOutcomeDialog(
+        snapshot: org.json.JSONObject,
+        stageId: Int,
+        title: String,
+        isVictory: Boolean
+    ) {
+        try {
+            val density = resources.displayMetrics.density
+            fun dp(value: Int): Int = (value * density).toInt()
+            val container = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(14), dp(10), dp(14), dp(8))
+            }
+            val artPath = if (isVictory) "WIN_MEN.jpg" else "LOOSE_MEN.jpg"
+            NativeUiAssets.drawable(this, artPath)?.let { drawable ->
+                container.addView(ImageView(this).apply {
+                    setImageDrawable(drawable)
+                    scaleType = ImageView.ScaleType.FIT_CENTER
+                }, LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    dp(120)
+                ).apply {
+                    bottomMargin = dp(8)
+                })
+            }
+            var rewardLine = ""
+            snapshot.optJSONArray("campaigns")?.let { stages ->
+                for (i in 0 until stages.length()) {
+                    val s = stages.optJSONObject(i) ?: continue
+                    if (s.optInt("id") == stageId) {
+                        val claimed = s.optBoolean("reward_claimed", false)
+                        val res = formatResourceCost(s.optJSONObject("reward_resources"))
+                        val xp = s.optLong("reward_experience", 0L)
+                        rewardLine = if (isVictory) {
+                            if (claimed) "\n(تم استلام مكافأة الإنجاز الأول مسبقاً)"
+                            else "\nالغنائم: $res  •  خبرة +$xp"
+                        } else {
+                            ""
+                        }
+                        break
+                    }
+                }
+            }
+            container.addView(TextView(this).apply {
+                text = if (isVictory) {
+                    "انتصار حاسم في مرحلة: $title!$rewardLine"
+                } else {
+                    "تراجع جيشك في مرحلة: $title.\nيمكنك العودة لإعادة تنظيم قواتك والمحاولة مجدداً."
+                }
+                textSize = 13f
+                setTextColor(0xFFE8F0F7.toInt())
+            })
+            if (isVictory) {
+                audio.play("collect.mp3")
+            }
+            AlertDialog.Builder(this)
+                .setTitle(if (isVictory) "انتصار في الحملة!" else "هزيمة في المعركة")
+                .setView(container)
+                .setPositiveButton(if (isVictory) "استلام والعودة" else "العودة للقاعدة") { _, _ ->
+                    finishActiveCampaign()
+                }
+                .setNegativeButton("بقاء في الخريطة", null)
+                .show()
+        } catch (_: Exception) {
+        }
+    }
+
     private fun showResearchDialog() {
         try {
             val snapshot = org.json.JSONObject(surface.snapshotJson())
@@ -2179,6 +2349,7 @@ class MainActivity : Activity() {
                 return
             }
             val bonuses = research.optJSONObject("bonuses")
+            val hasDedicatedLab = research.optBoolean("has_dedicated_lab", false)
             val activeTechId = research.optString("active_tech_id").takeIf { it.isNotBlank() && it != "null" }
             val activeRemaining = research.optLong("active_remaining_seconds", 0L)
             val techs = research.optJSONArray("techs")
@@ -2186,25 +2357,62 @@ class MainActivity : Activity() {
             fun dp(value: Int): Int = (value * density).toInt()
             var dialog: AlertDialog? = null
 
+            val techNamesById = HashMap<String, String>()
+            if (techs != null) {
+                for (i in 0 until techs.length()) {
+                    val t = techs.optJSONObject(i) ?: continue
+                    val tid = t.optString("id")
+                    if (tid.isNotBlank()) techNamesById[tid] = t.optString("name", tid)
+                }
+            }
+
             val root = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(dp(12), dp(8), dp(12), dp(8))
             }
             val bonusLine = bonuses?.let {
-                "مكافآت الأبحاث: ضرر +${it.optInt("unit_damage_bonus_pct")}% • صحة +${it.optInt("unit_hp_bonus_pct")}% • مدى +${it.optInt("unit_range_bonus")} • تدريب أسرع ${it.optInt("training_speed_bonus_pct")}% • أبراج +${it.optInt("turret_damage_bonus_pct")}%"
+                "مكافآت الأبحاث: ضرر +${it.optInt("unit_damage_bonus_pct")}% • صحة +${it.optInt("unit_hp_bonus_pct")}% • مدى +${it.optInt("unit_range_bonus")} • تدريب أسرع ${it.optInt("training_speed_bonus_pct")}% • أبراج +${it.optInt("turret_damage_bonus_pct")}% • تحصيل +${it.optInt("collection_bonus_pct")}%"
             } ?: "لا توجد مكافآت مفعلة بعد"
-            val activeLine = if (activeTechId != null) {
-                "\nبحث جارٍ الآن: $activeTechId (متبقي ${activeRemaining}ث)"
+            val activeTechTitle = activeTechId?.let { techNamesById[it] ?: it }
+            val activeLine = if (activeTechTitle != null) {
+                "\nبحث جارٍ الآن: $activeTechTitle (متبقي ${activeRemaining}ث)"
             } else {
                 ""
             }
-            root.addView(TextView(this).apply {
+            val summaryBox = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(10), dp(8), dp(10), dp(8))
+                setBackgroundColor(0xFF172838.toInt())
+            }
+            summaryBox.addView(TextView(this).apply {
                 text = bonusLine + activeLine
                 textSize = 12f
                 setTextColor(0xFFE3D2A8.toInt())
-                setPadding(dp(10), dp(8), dp(10), dp(8))
-                setBackgroundColor(0xFF172838.toInt())
             })
+            if (!hasDedicatedLab) {
+                summaryBox.addView(TextView(this).apply {
+                    text = "تنبيه: أنشئ 'مختبر الأبحاث' (Research Lab) وأكمل تشييده لفتح التقنيات المتقدمة."
+                    textSize = 11f
+                    setTextColor(0xFFFFB770.toInt())
+                    setPadding(0, dp(4), 0, 0)
+                })
+            }
+            if (activeTechId != null) {
+                summaryBox.addView(makeButton("إلغاء البحث واسترداد الموارد") {
+                    try {
+                        surface.cancelResearch()
+                        status.text = "تم إلغاء البحث الجاري واسترداد موارده بالكامل"
+                        requestAutomaticSave()
+                        dialog?.dismiss()
+                        showResearchDialog()
+                    } catch (error: Exception) {
+                        status.text = error.message ?: "تعذر إلغاء البحث"
+                    }
+                }.apply {
+                    setPadding(dp(8), dp(4), dp(8), dp(4))
+                })
+            }
+            root.addView(summaryBox)
 
             val list = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
@@ -2217,6 +2425,7 @@ class MainActivity : Activity() {
                     val name = tech.optString("name", id)
                     val desc = tech.optString("description", "")
                     val minLvl = tech.optInt("min_level", 1)
+                    val requiresDedicatedLab = tech.optBoolean("requires_dedicated_lab", false)
                     val dur = tech.optLong("duration_seconds", 0L)
                     val xp = tech.optLong("experience_reward", 0L)
                     val completed = tech.optBoolean("completed", false)
@@ -2225,13 +2434,15 @@ class MainActivity : Activity() {
                     val canAfford = tech.optBoolean("can_afford", false)
                     val remSecs = tech.optLong("remaining_seconds", 0L)
                     val prereqs = tech.optJSONArray("prerequisite_ids")?.let { arr ->
-                        (0 until arr.length()).mapNotNull { arr.optString(it).takeIf { s -> s.isNotBlank() } }
-                            .joinToString("، ")
+                        (0 until arr.length()).mapNotNull { idx ->
+                            arr.optString(idx).takeIf { s -> s.isNotBlank() }?.let { pid -> techNamesById[pid] ?: pid }
+                        }.joinToString("، ")
                     }.orEmpty()
                     val costStr = formatResourceCost(tech.optJSONObject("cost"))
                     val badge = when {
                         completed -> "مكتمل"
                         active -> "قيد البحث (${remSecs}ث)"
+                        requiresDedicatedLab && !hasDedicatedLab -> "يتطلب مختبر أبحاث"
                         !unlocked -> "يتطلب مستوى $minLvl" + if (prereqs.isNotBlank()) " / أبحاث سابقة" else ""
                         !canAfford -> "موارد غير كافية"
                         else -> "متاح للبحث"
@@ -2248,8 +2459,10 @@ class MainActivity : Activity() {
                         setTextColor(0xFFE8F0F7.toInt())
                         setTypeface(typeface, android.graphics.Typeface.BOLD)
                     })
+                    val prereqLine = if (prereqs.isNotBlank()) "\nالمتطلب السابق: $prereqs" else ""
+                    val labTag = if (requiresDedicatedLab) " • يتطلب مختبر أبحاث" else ""
                     card.addView(TextView(this).apply {
-                        text = "$desc\nالتكلفة: $costStr  •  المدة: ${dur}ث  •  خبرة +$xp"
+                        text = "$desc$prereqLine\nالتكلفة: $costStr  •  المدة: ${dur}ث  •  خبرة +$xp$labTag"
                         textSize = 12f
                         setTextColor(0xFFCAD5DF.toInt())
                         setPadding(0, dp(4), 0, dp(4))
@@ -2309,9 +2522,27 @@ class MainActivity : Activity() {
             val density = resources.displayMetrics.density
             fun dp(value: Int): Int = (value * density).toInt()
             var dialog: AlertDialog? = null
-            val list = LinearLayout(this).apply {
+            var completedCount = 0
+            val totalCount = stages?.length() ?: 0
+            if (stages != null) {
+                for (i in 0 until totalCount) {
+                    if (stages.optJSONObject(i)?.optBoolean("completed", false) == true) completedCount++
+                }
+            }
+            val root = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(dp(12), dp(8), dp(12), dp(8))
+            }
+            root.addView(TextView(this).apply {
+                text = "التقدم في الحملات الفردية: $completedCount / $totalCount مراحل مكتملة"
+                textSize = 12f
+                setTextColor(0xFFE3D2A8.toInt())
+                setPadding(dp(8), dp(6), dp(8), dp(6))
+                setBackgroundColor(0xFF172838.toInt())
+            })
+            val list = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(0, dp(8), 0, dp(4))
             }
             if (stages != null) {
                 for (i in 0 until stages.length()) {
@@ -2320,15 +2551,21 @@ class MainActivity : Activity() {
                     val title = stage.optString("title", "مرحلة $stageId")
                     val desc = stage.optString("description", "")
                     val minLvl = stage.optInt("min_level", 1)
+                    val prereqStageId = if (stage.isNull("prerequisite_stage_id")) 0 else stage.optInt("prerequisite_stage_id", 0)
                     val unlocked = stage.optBoolean("unlocked", false)
                     val completed = stage.optBoolean("completed", false)
                     val claimed = stage.optBoolean("reward_claimed", false)
+                    val mapW = stage.optInt("map_width", 20)
+                    val mapH = stage.optInt("map_height", 20)
+                    val enemyBuildings = stage.optInt("enemy_building_count", 0)
+                    val enemyUnits = stage.optInt("enemy_unit_count", 0)
                     val rewardStr = formatResourceCost(stage.optJSONObject("reward_resources"))
                     val xp = stage.optLong("reward_experience", 0L)
                     val stateBadge = when {
                         completed && claimed -> "مكتملة (تم الاستلام)"
                         completed -> "مكتملة"
                         unlocked -> "متاحة للهجوم"
+                        prereqStageId > 0 -> "يتطلب مستوى $minLvl وإتمام المرحلة #$prereqStageId"
                         else -> "مقفلة (مستوى $minLvl+)"
                     }
                     val card = LinearLayout(this).apply {
@@ -2336,14 +2573,43 @@ class MainActivity : Activity() {
                         setPadding(dp(10), dp(8), dp(10), dp(8))
                         setBackgroundColor(if (completed) 0xFF19322B.toInt() else 0xFF172838.toInt())
                     }
-                    card.addView(TextView(this).apply {
-                        text = "$stageId. $title  [$stateBadge]"
+                    val headerRow = LinearLayout(this).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.CENTER_VERTICAL
+                    }
+                    NativeUiAssets.drawable(this, "chapters/chapter_${stageId}.jpg")?.let { art ->
+                        headerRow.addView(ImageView(this).apply {
+                            setImageDrawable(art)
+                            scaleType = ImageView.ScaleType.CENTER_CROP
+                        }, LinearLayout.LayoutParams(dp(76), dp(52)).apply {
+                            marginEnd = dp(8)
+                        })
+                    }
+                    val titleCol = LinearLayout(this).apply {
+                        orientation = LinearLayout.VERTICAL
+                    }
+                    titleCol.addView(TextView(this).apply {
+                        text = "$stageId. $title"
                         textSize = 14f
                         setTextColor(0xFFE8F0F7.toInt())
                         setTypeface(typeface, android.graphics.Typeface.BOLD)
                     })
+                    titleCol.addView(TextView(this).apply {
+                        text = stateBadge
+                        textSize = 11f
+                        setTextColor(if (unlocked) 0xFF9EC7B2.toInt() else 0xFFFFB770.toInt())
+                    })
+                    headerRow.addView(titleCol, LinearLayout.LayoutParams(
+                        0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
+                    ))
+                    card.addView(headerRow)
                     card.addView(TextView(this).apply {
-                        text = "$desc\nغنائم أول فوز: $rewardStr  •  خبرة +$xp"
+                        val garrisonInfo = if (enemyBuildings > 0 || enemyUnits > 0) {
+                            "\nساحة $mapW×$mapH  •  $enemyBuildings مبانٍ  •  $enemyUnits وحدات معادية"
+                        } else {
+                            ""
+                        }
+                        text = "$desc$garrisonInfo\nغنائم أول فوز: $rewardStr  •  خبرة +$xp"
                         textSize = 12f
                         setTextColor(0xFFCAD5DF.toInt())
                         setPadding(0, dp(4), 0, dp(4))
@@ -2351,6 +2617,7 @@ class MainActivity : Activity() {
                     if (unlocked) {
                         card.addView(makeButton(if (completed) "إعادة المعركة" else "بدء الحملة") {
                             try {
+                                shownCampaignOutcomeKey = null
                                 surface.startCampaign(stageId)
                                 status.text = "بدأت معركة الحملة: $title — وجّه وحداتك نحو الأعداء"
                                 audio.play("RobotShot1.mp3")
@@ -2368,9 +2635,13 @@ class MainActivity : Activity() {
                     })
                 }
             }
+            root.addView(ScrollView(this).apply { addView(list) }, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                (resources.displayMetrics.heightPixels * 0.54f).toInt().coerceAtLeast(dp(140))
+            ))
             dialog = AlertDialog.Builder(this)
-                .setTitle("حملات الإمبراطورية")
-                .setView(ScrollView(this).apply { addView(list) })
+                .setTitle("حملات الإمبراطورية (12 مرحلة)")
+                .setView(root)
                 .setNegativeButton("إغلاق", null)
                 .create()
             dialog.show()
@@ -2386,44 +2657,131 @@ class MainActivity : Activity() {
             val density = resources.displayMetrics.density
             fun dp(value: Int): Int = (value * density).toInt()
             var dialog: AlertDialog? = null
-            val list = LinearLayout(this).apply {
+            val allGoals = ArrayList<org.json.JSONObject>()
+            var readyCount = 0
+            var claimedCount = 0
+            if (goals != null) {
+                for (i in 0 until goals.length()) {
+                    val g = goals.optJSONObject(i) ?: continue
+                    val claimed = g.optBoolean("claimed", false)
+                    val completed = g.optBoolean("completed", false)
+                    if (claimed) claimedCount++ else if (completed) readyCount++
+                    allGoals.add(g)
+                }
+            }
+            // Show claimable goals first, then active in-progress goals, then claimed goals.
+            allGoals.sortWith(compareBy(
+                { g ->
+                    val claimed = g.optBoolean("claimed", false)
+                    val completed = g.optBoolean("completed", false)
+                    when {
+                        !claimed && completed -> 0
+                        !claimed -> 1
+                        else -> 2
+                    }
+                },
+                { g -> g.optLong("id") }
+            ))
+
+            val root = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(dp(12), dp(8), dp(12), dp(8))
             }
-            if (goals == null || goals.length() == 0) {
+            root.addView(TextView(this).apply {
+                text = "جاهزة للاستلام: $readyCount  •  مستلمة: $claimedCount / ${allGoals.size}"
+                textSize = 12f
+                setTextColor(0xFFE3D2A8.toInt())
+                setPadding(dp(8), dp(6), dp(8), dp(6))
+                setBackgroundColor(0xFF172838.toInt())
+            })
+
+            val list = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(0, dp(8), 0, dp(4))
+            }
+            if (allGoals.isEmpty()) {
                 list.addView(TextView(this).apply {
                     text = "لا توجد مهام مسجلة حالياً."
                     setTextColor(0xFFCAD5DF.toInt())
                 })
             } else {
-                val limit = goals.length().coerceAtMost(80)
+                val limit = allGoals.size.coerceAtMost(95)
                 for (i in 0 until limit) {
-                    val goal = goals.optJSONObject(i) ?: continue
+                    val goal = allGoals[i]
                     val goalId = goal.optLong("id")
                     val title = goal.optString("title", "مهمة #$goalId")
                     val hint = goal.optString("hint", "")
                     val desc = goal.optString("description", "")
                     val reward = goal.optLong("reward", 0L)
                     val claimed = goal.optBoolean("claimed", false)
+                    val progress = goal.optLong("progress", 0L)
+                    val target = goal.optLong("target", 1L).coerceAtLeast(1L)
+                    val completed = goal.optBoolean("completed", false)
 
+                    val cardColor = when {
+                        claimed -> 0xFF1A2A28.toInt()
+                        completed -> 0xFF1A3A2E.toInt()
+                        else -> 0xFF172838.toInt()
+                    }
                     val card = LinearLayout(this).apply {
                         orientation = LinearLayout.VERTICAL
                         setPadding(dp(10), dp(8), dp(10), dp(8))
-                        setBackgroundColor(if (claimed) 0xFF1A2A28.toInt() else 0xFF172838.toInt())
+                        setBackgroundColor(cardColor)
                     }
-                    card.addView(TextView(this).apply {
-                        text = "$title  •  +$reward ذهب"
-                        textSize = 14f
-                        setTextColor(if (claimed) 0xFF9EC7B2.toInt() else 0xFFE8F0F7.toInt())
+                    val headerRow = LinearLayout(this).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.CENTER_VERTICAL
+                    }
+                    val iconIndex = (((goalId - 1L).coerceAtLeast(0L) % 10L) + 1L).toInt()
+                    NativeUiAssets.drawable(this, "goals/$iconIndex.png")?.let { icon ->
+                        headerRow.addView(ImageView(this).apply {
+                            setImageDrawable(icon)
+                            scaleType = ImageView.ScaleType.FIT_CENTER
+                        }, LinearLayout.LayoutParams(dp(30), dp(30)).apply {
+                            marginEnd = dp(8)
+                        })
+                    }
+                    val statusTag = when {
+                        claimed -> "مستلمة"
+                        completed -> "جاهزة للاستلام!"
+                        else -> "قيد التنفيذ"
+                    }
+                    headerRow.addView(TextView(this).apply {
+                        text = "$title  •  +$reward ذهب [$statusTag]"
+                        textSize = 13f
+                        setTextColor(
+                            when {
+                                claimed -> 0xFF9EC7B2.toInt()
+                                completed -> 0xFFFFE6A6.toInt()
+                                else -> 0xFFE8F0F7.toInt()
+                            }
+                        )
                         setTypeface(typeface, android.graphics.Typeface.BOLD)
-                    })
+                    }, LinearLayout.LayoutParams(
+                        0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
+                    ))
+                    card.addView(headerRow)
                     card.addView(TextView(this).apply {
                         text = listOf(hint, desc).filter { it.isNotBlank() }.joinToString("\n")
                         textSize = 12f
                         setTextColor(0xFFCAD5DF.toInt())
                         setPadding(0, dp(4), 0, dp(4))
                     })
-                    if (!claimed) {
+                    val shownProgress = if (claimed) target else progress.coerceAtMost(target)
+                    card.addView(ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+                        max = target.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+                        setProgress(shownProgress.coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
+                    }, LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        dp(8)
+                    ))
+                    card.addView(TextView(this).apply {
+                        text = "التقدم: $shownProgress / $target"
+                        textSize = 11f
+                        setTextColor(if (completed) 0xFF9EC7B2.toInt() else 0xFF9BAAB8.toInt())
+                        setPadding(0, dp(2), 0, dp(4))
+                    })
+                    if (!claimed && completed) {
                         card.addView(makeButton("استلام المكافأة") {
                             try {
                                 val gained = surface.claimGoal(goalId)
@@ -2445,9 +2803,13 @@ class MainActivity : Activity() {
                     })
                 }
             }
+            root.addView(ScrollView(this).apply { addView(list) }, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                (resources.displayMetrics.heightPixels * 0.54f).toInt().coerceAtLeast(dp(140))
+            ))
             dialog = AlertDialog.Builder(this)
                 .setTitle("المهام والأهداف")
-                .setView(ScrollView(this).apply { addView(list) })
+                .setView(root)
                 .setNegativeButton("إغلاق", null)
                 .create()
             dialog.show()
@@ -2513,6 +2875,7 @@ class MainActivity : Activity() {
             gameSession = imported
             selectedUnitId = null
             nextSpawnCell = 0
+            shownCampaignOutcomeKey = null
             surface.replaceSession(imported)
             persistWorldAtomically(surface.saveSession())
             status.text = "تم استيراد الحفظ القديم وحفظه في النظام الجديد بنجاح"
@@ -2594,8 +2957,10 @@ class MainActivity : Activity() {
             gameSession = restored
             selectedUnitId = null
             nextSpawnCell = 0
+            shownCampaignOutcomeKey = null
             surface.replaceSession(restored)
             status.text = "تم استعادة العالم؛ درّب وحدة لإصدار الأوامر"
+            maybeShowOfflineSummaryDialog()
         } catch (error: Exception) {
             status.text = error.message ?: "تعذر استعادة العالم"
         }

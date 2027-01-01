@@ -360,6 +360,14 @@ internal class NativeGameSession private constructor(initialHandle: Long) : Auto
     }
 
     @Synchronized
+    fun cancelResearch() {
+        checkStatus(
+            NativeBridge.cancelResearch(checkedHandle()),
+            "cancel research"
+        )
+    }
+
+    @Synchronized
     fun startCampaign(stageId: Int) {
         require(stageId > 0) { "Campaign stage ID must be positive" }
         val nowUnixSeconds = System.currentTimeMillis() / 1_000L
@@ -566,6 +574,7 @@ internal class NativeGameSession private constructor(initialHandle: Long) : Auto
             -51 -> "المهمة غير موجودة أو تم استلام مكافأتها مسبقاً"
             -52 -> "طابور التدريب ممتلئ أو العنصر غير موجود"
             -53 -> "تعذر قراءة ملف الحفظ القديم؛ تأكد من صحة تنسيق JSON"
+            -54 -> "لم تكتمل شروط هذه المهمة بعد"
             else -> "native engine error ($status)"
         }
         throw NativeGameCommandException(operation, reason, status)

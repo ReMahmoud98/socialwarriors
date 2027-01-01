@@ -32,6 +32,8 @@ pub struct ResearchTechDefinition {
     pub unit_speed_bonus: u16,
     pub turret_damage_bonus_pct: u32,
     pub training_speed_bonus_pct: u32,
+    #[serde(default)]
+    pub collection_bonus_pct: u32,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -49,6 +51,8 @@ pub struct ResearchBonusSummary {
     pub unit_speed_bonus: u16,
     pub turret_damage_bonus_pct: u32,
     pub training_speed_bonus_pct: u32,
+    #[serde(default)]
+    pub collection_bonus_pct: u32,
 }
 
 impl ResearchBonusSummary {
@@ -70,6 +74,15 @@ impl ResearchBonusSummary {
         } else {
             scale_pct(base, self.turret_damage_bonus_pct)
         }
+    }
+
+    pub fn scale_collection(self, base: i64) -> i64 {
+        if base <= 0 || self.collection_bonus_pct == 0 {
+            return base;
+        }
+        let numerator = (base as i128).saturating_mul(100_i128 + self.collection_bonus_pct as i128);
+        let scaled = (numerator + 50) / 100;
+        i64::try_from(scaled).unwrap_or(i64::MAX)
     }
 }
 
@@ -106,6 +119,7 @@ pub fn research_catalog() -> Vec<ResearchTechDefinition> {
             unit_speed_bonus: 0,
             turret_damage_bonus_pct: 0,
             training_speed_bonus_pct: 0,
+            collection_bonus_pct: 0,
         },
         ResearchTechDefinition {
             id: "weapons_1".to_owned(),
@@ -129,10 +143,11 @@ pub fn research_catalog() -> Vec<ResearchTechDefinition> {
             unit_speed_bonus: 0,
             turret_damage_bonus_pct: 0,
             training_speed_bonus_pct: 0,
+            collection_bonus_pct: 0,
         },
         ResearchTechDefinition {
             id: "defense_1".to_owned(),
-            name: "شبكة الدفاع الآلي".to_owned(),
+            name: "شبكة الدفاع الآلي I".to_owned(),
             description: "يزيد ضرر الأبراج والمخابئ الدفاعية بنسبة 25%".to_owned(),
             min_level: 2,
             requires_dedicated_lab: false,
@@ -152,6 +167,31 @@ pub fn research_catalog() -> Vec<ResearchTechDefinition> {
             unit_speed_bonus: 0,
             turret_damage_bonus_pct: 25,
             training_speed_bonus_pct: 0,
+            collection_bonus_pct: 0,
+        },
+        ResearchTechDefinition {
+            id: "economy_1".to_owned(),
+            name: "تكرير وتعدين الموارد I".to_owned(),
+            description: "يرفع عائد تحصيل الذهب والخشب والنفط والفولاذ من المصانع بنسبة 15%".to_owned(),
+            min_level: 2,
+            requires_dedicated_lab: false,
+            prerequisite_ids: Vec::new(),
+            duration_seconds: 35,
+            cost: ResourceBundle {
+                gold: 650,
+                wood: 400,
+                steel: 350,
+                ..Default::default()
+            },
+            required_inventory: BTreeMap::new(),
+            experience_reward: 25,
+            unit_hp_bonus_pct: 0,
+            unit_damage_bonus_pct: 0,
+            unit_range_bonus: 0,
+            unit_speed_bonus: 0,
+            turret_damage_bonus_pct: 0,
+            training_speed_bonus_pct: 0,
+            collection_bonus_pct: 15,
         },
         ResearchTechDefinition {
             id: "engines_1".to_owned(),
@@ -175,6 +215,7 @@ pub fn research_catalog() -> Vec<ResearchTechDefinition> {
             unit_speed_bonus: 1,
             turret_damage_bonus_pct: 0,
             training_speed_bonus_pct: 0,
+            collection_bonus_pct: 0,
         },
         ResearchTechDefinition {
             id: "optics_1".to_owned(),
@@ -198,10 +239,11 @@ pub fn research_catalog() -> Vec<ResearchTechDefinition> {
             unit_speed_bonus: 0,
             turret_damage_bonus_pct: 0,
             training_speed_bonus_pct: 0,
+            collection_bonus_pct: 0,
         },
         ResearchTechDefinition {
             id: "logistics_1".to_owned(),
-            name: "لوجستيات التدريب السريع".to_owned(),
+            name: "لوجستيات التدريب السريع I".to_owned(),
             description: "يقلص وقت تدريب الوحدات في الثكنات والمصانع بنسبة 20%".to_owned(),
             min_level: 4,
             requires_dedicated_lab: false,
@@ -221,6 +263,7 @@ pub fn research_catalog() -> Vec<ResearchTechDefinition> {
             unit_speed_bonus: 0,
             turret_damage_bonus_pct: 0,
             training_speed_bonus_pct: 20,
+            collection_bonus_pct: 0,
         },
         ResearchTechDefinition {
             id: "armor_2".to_owned(),
@@ -244,6 +287,56 @@ pub fn research_catalog() -> Vec<ResearchTechDefinition> {
             unit_speed_bonus: 0,
             turret_damage_bonus_pct: 0,
             training_speed_bonus_pct: 0,
+            collection_bonus_pct: 0,
+        },
+        ResearchTechDefinition {
+            id: "defense_2".to_owned(),
+            name: "رادارات وأبراج الدفاع الموجهة II".to_owned(),
+            description: "يتطلب مختبر أبحاث: يرفع ضرر الأبراج والمخابئ بنسبة 35% إضافية".to_owned(),
+            min_level: 5,
+            requires_dedicated_lab: true,
+            prerequisite_ids: vec!["defense_1".to_owned()],
+            duration_seconds: 60,
+            cost: ResourceBundle {
+                gold: 1_800,
+                oil: 1_000,
+                steel: 1_300,
+                ..Default::default()
+            },
+            required_inventory: BTreeMap::new(),
+            experience_reward: 55,
+            unit_hp_bonus_pct: 0,
+            unit_damage_bonus_pct: 0,
+            unit_range_bonus: 0,
+            unit_speed_bonus: 0,
+            turret_damage_bonus_pct: 35,
+            training_speed_bonus_pct: 0,
+            collection_bonus_pct: 0,
+        },
+        ResearchTechDefinition {
+            id: "economy_2".to_owned(),
+            name: "مناجم ومصافي آلية II".to_owned(),
+            description: "يتطلب مختبر أبحاث: يزيد عائد تحصيل الموارد بنسبة 25% إضافية".to_owned(),
+            min_level: 5,
+            requires_dedicated_lab: true,
+            prerequisite_ids: vec!["economy_1".to_owned()],
+            duration_seconds: 65,
+            cost: ResourceBundle {
+                gold: 1_900,
+                wood: 1_100,
+                oil: 800,
+                steel: 900,
+                ..Default::default()
+            },
+            required_inventory: BTreeMap::new(),
+            experience_reward: 55,
+            unit_hp_bonus_pct: 0,
+            unit_damage_bonus_pct: 0,
+            unit_range_bonus: 0,
+            unit_speed_bonus: 0,
+            turret_damage_bonus_pct: 0,
+            training_speed_bonus_pct: 0,
+            collection_bonus_pct: 25,
         },
         ResearchTechDefinition {
             id: "weapons_2".to_owned(),
@@ -267,6 +360,80 @@ pub fn research_catalog() -> Vec<ResearchTechDefinition> {
             unit_speed_bonus: 0,
             turret_damage_bonus_pct: 0,
             training_speed_bonus_pct: 0,
+            collection_bonus_pct: 0,
+        },
+        ResearchTechDefinition {
+            id: "logistics_2".to_owned(),
+            name: "خطوط التجميع العسكري II".to_owned(),
+            description: "يتطلب مختبر أبحاث: يقلص زمن طابور التدريب بنسبة 25% إضافية".to_owned(),
+            min_level: 6,
+            requires_dedicated_lab: true,
+            prerequisite_ids: vec!["logistics_1".to_owned()],
+            duration_seconds: 70,
+            cost: ResourceBundle {
+                gold: 2_200,
+                wood: 1_400,
+                oil: 1_000,
+                steel: 1_500,
+                ..Default::default()
+            },
+            required_inventory: BTreeMap::new(),
+            experience_reward: 70,
+            unit_hp_bonus_pct: 0,
+            unit_damage_bonus_pct: 0,
+            unit_range_bonus: 0,
+            unit_speed_bonus: 0,
+            turret_damage_bonus_pct: 0,
+            training_speed_bonus_pct: 25,
+            collection_bonus_pct: 0,
+        },
+        ResearchTechDefinition {
+            id: "armor_3".to_owned(),
+            name: "دروع البلازما المتقدمة III".to_owned(),
+            description: "يتطلب مختبر أبحاث: يرفع صحة وحداتك بنسبة 25% إضافية".to_owned(),
+            min_level: 7,
+            requires_dedicated_lab: true,
+            prerequisite_ids: vec!["armor_2".to_owned()],
+            duration_seconds: 90,
+            cost: ResourceBundle {
+                gold: 3_200,
+                oil: 2_200,
+                steel: 2_600,
+                ..Default::default()
+            },
+            required_inventory: BTreeMap::new(),
+            experience_reward: 95,
+            unit_hp_bonus_pct: 25,
+            unit_damage_bonus_pct: 0,
+            unit_range_bonus: 0,
+            unit_speed_bonus: 0,
+            turret_damage_bonus_pct: 0,
+            training_speed_bonus_pct: 0,
+            collection_bonus_pct: 0,
+        },
+        ResearchTechDefinition {
+            id: "weapons_3".to_owned(),
+            name: "مدافع الأيون والليزر الثقيل III".to_owned(),
+            description: "يتطلب مختبر أبحاث: يرفع ضرر وحداتك القتالية بنسبة 30% إضافية".to_owned(),
+            min_level: 8,
+            requires_dedicated_lab: true,
+            prerequisite_ids: vec!["weapons_2".to_owned()],
+            duration_seconds: 100,
+            cost: ResourceBundle {
+                gold: 3_800,
+                oil: 2_800,
+                steel: 3_000,
+                ..Default::default()
+            },
+            required_inventory: BTreeMap::new(),
+            experience_reward: 110,
+            unit_hp_bonus_pct: 0,
+            unit_damage_bonus_pct: 30,
+            unit_range_bonus: 0,
+            unit_speed_bonus: 0,
+            turret_damage_bonus_pct: 0,
+            training_speed_bonus_pct: 0,
+            collection_bonus_pct: 0,
         },
     ]
 }
@@ -288,6 +455,7 @@ pub fn compute_research_bonuses(completed_research: &BTreeSet<String>) -> Resear
             summary.unit_speed_bonus = summary.unit_speed_bonus.saturating_add(tech.unit_speed_bonus);
             summary.turret_damage_bonus_pct = summary.turret_damage_bonus_pct.saturating_add(tech.turret_damage_bonus_pct);
             summary.training_speed_bonus_pct = summary.training_speed_bonus_pct.saturating_add(tech.training_speed_bonus_pct);
+            summary.collection_bonus_pct = summary.collection_bonus_pct.saturating_add(tech.collection_bonus_pct);
         }
     }
     summary
@@ -304,11 +472,14 @@ mod tests {
         completed.insert("armor_2".to_owned());
         completed.insert("weapons_1".to_owned());
         completed.insert("optics_1".to_owned());
+        completed.insert("economy_1".to_owned());
         let summary = compute_research_bonuses(&completed);
         assert_eq!(summary.unit_hp_bonus_pct, 35);
         assert_eq!(summary.unit_damage_bonus_pct, 15);
         assert_eq!(summary.unit_range_bonus, 1);
+        assert_eq!(summary.collection_bonus_pct, 15);
         assert_eq!(summary.scale_unit_hp(100), 135);
         assert_eq!(summary.scale_unit_damage(20), 23);
+        assert_eq!(summary.scale_collection(100), 115);
     }
 }

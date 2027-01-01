@@ -650,21 +650,34 @@ impl World {
     }
 
     pub fn order_unit_move(&mut self, unit_id: u64, target: GridPoint) -> Result<(), EngineError> {
+        self.order_unit_move_for_domain(unit_id, target, UnitDomain::Ground)
+    }
+
+    pub fn order_unit_move_for_domain(
+        &mut self,
+        unit_id: u64,
+        target: GridPoint,
+        domain: UnitDomain,
+    ) -> Result<(), EngineError> {
         if target.x < 0 || target.y < 0
             || target.x >= self.width as i32 || target.y >= self.height as i32
         {
             return Err(EngineError::OutOfBounds);
         }
         let moving_unit = self.units.get(&unit_id).ok_or(EngineError::UnitMissing)?;
-        if self.buildings.values().any(|building| {
-            target.x >= building.position.x
-                && target.y >= building.position.y
-                && target.x < building.position.x + building.footprint_width as i32
-                && target.y < building.position.y + building.footprint_height as i32
-        }) || self.units.values().any(|unit| {
-            unit.instance_id != unit_id
-                && (unit.position == target || unit.movement_target == Some(target))
-        }) {
+        let blocked_by_building = domain != UnitDomain::Air
+            && self.buildings.values().any(|building| {
+                target.x >= building.position.x
+                    && target.y >= building.position.y
+                    && target.x < building.position.x + building.footprint_width as i32
+                    && target.y < building.position.y + building.footprint_height as i32
+            });
+        if blocked_by_building
+            || self.units.values().any(|unit| {
+                unit.instance_id != unit_id
+                    && (unit.position == target || unit.movement_target == Some(target))
+            })
+        {
             return Err(EngineError::Occupied);
         }
         let already_there = moving_unit.position == target;
@@ -1049,20 +1062,46 @@ fn nearest_attack_path(
     start: GridPoint,
     target: &BuildingInstance,
     domain: UnitDomain,
+    attack_range: u16,
     max_expansions: usize,
 ) -> Result<Vec<GridPoint>, EngineError> {
+    let eff_range = (attack_range as i32).max(1);
     let left = target.position.x;
     let top = target.position.y;
     let right = left + target.footprint_width as i32;
     let bottom = top + target.footprint_height as i32;
     let nearest_x = start.x.clamp(left, right - 1);
     let nearest_y = start.y.clamp(top, bottom - 1);
-    let candidates = [
-        GridPoint { x: left - 1, y: nearest_y },
-        GridPoint { x: right, y: nearest_y },
-        GridPoint { x: nearest_x, y: top - 1 },
-        GridPoint { x: nearest_x, y: bottom },
-    ];
+    let mut candidates = Vec::new();
+    if eff_range <= 1 {
+        candidates.push(GridPoint { x: left - 1, y: nearest_y });
+        candidates.push(GridPoint { x: right, y: nearest_y });
+        candidates.push(GridPoint { x: nearest_x, y: top - 1 });
+        candidates.push(GridPoint { x: nearest_x, y: bottom });
+    } else {
+        // Ranged attackers evaluate firing cells around the building up to `eff_range`,
+        // preferring cells closest to `start` along cardinal firing lines and outer ring.
+        let min_x = (left - eff_range).max(0);
+        let max_x = (right - 1 + eff_range).min(world.width as i32 - 1);
+        let min_y = (top - eff_range).max(0);
+        let max_y = (bottom - 1 + eff_range).min(world.height as i32 - 1);
+        for y in min_y..=max_y {
+            for x in min_x..=max_x {
+                let p = GridPoint { x, y };
+                let dist = distance_to_building(p, target);
+                if dist >= 1 && dist <= eff_range {
+                    candidates.push(p);
+                }
+            }
+        }
+        candidates.sort_by_key(|p| {
+            let walk_est = (p.x - start.x).abs() + (p.y - start.y).abs();
+            // Slightly prefer maximum standoff distance on equal walk cost.
+            (walk_est, -distance_to_building(*p, target), p.x, p.y)
+        });
+        candidates.truncate(16);
+    }
+
     let mut best: Option<Vec<GridPoint>> = None;
     for goal in candidates {
         if goal.x < 0 || goal.y < 0 || goal.x >= world.width as i32 || goal.y >= world.height as i32 {
@@ -1085,14 +1124,37 @@ fn nearest_unit_approach_path(
     start: GridPoint,
     target: GridPoint,
     domain: UnitDomain,
+    attack_range: u16,
     max_expansions: usize,
 ) -> Result<Vec<GridPoint>, EngineError> {
-    let candidates = [
-        GridPoint { x: target.x - 1, y: target.y },
-        GridPoint { x: target.x + 1, y: target.y },
-        GridPoint { x: target.x, y: target.y - 1 },
-        GridPoint { x: target.x, y: target.y + 1 },
-    ];
+    let eff_range = (attack_range as i32).max(1);
+    let mut candidates = Vec::new();
+    if eff_range <= 1 {
+        candidates.push(GridPoint { x: target.x - 1, y: target.y });
+        candidates.push(GridPoint { x: target.x + 1, y: target.y });
+        candidates.push(GridPoint { x: target.x, y: target.y - 1 });
+        candidates.push(GridPoint { x: target.x, y: target.y + 1 });
+    } else {
+        let min_x = (target.x - eff_range).max(0);
+        let max_x = (target.x + eff_range).min(world.width as i32 - 1);
+        let min_y = (target.y - eff_range).max(0);
+        let max_y = (target.y + eff_range).min(world.height as i32 - 1);
+        for y in min_y..=max_y {
+            for x in min_x..=max_x {
+                let d = (x - target.x).abs() + (y - target.y).abs();
+                if d >= 1 && d <= eff_range {
+                    candidates.push(GridPoint { x, y });
+                }
+            }
+        }
+        candidates.sort_by_key(|p| {
+            let walk_est = (p.x - start.x).abs() + (p.y - start.y).abs();
+            let dist_target = (p.x - target.x).abs() + (p.y - target.y).abs();
+            (walk_est, -dist_target, p.x, p.y)
+        });
+        candidates.truncate(16);
+    }
+
     let mut best: Option<Vec<GridPoint>> = None;
     for goal in candidates {
         if goal.x < 0 || goal.y < 0 || goal.x >= world.width as i32 || goal.y >= world.height as i32 {
@@ -1110,6 +1172,33 @@ fn nearest_unit_approach_path(
         }
     }
     best.ok_or(EngineError::PathNotFound)
+}
+
+fn step_aside_toward(
+    world: &World,
+    start: GridPoint,
+    goal: GridPoint,
+    domain: UnitDomain,
+) -> Option<GridPoint> {
+    let ignore_buildings = domain == UnitDomain::Air;
+    let blockers = PathBlockers::from_world(world, ignore_buildings, false);
+    let current_dist = (start.x - goal.x).abs() + (start.y - goal.y).abs();
+    let mut candidates = [
+        GridPoint { x: start.x + 1, y: start.y },
+        GridPoint { x: start.x, y: start.y + 1 },
+        GridPoint { x: start.x - 1, y: start.y },
+        GridPoint { x: start.x, y: start.y - 1 },
+    ];
+    candidates.sort_by_key(|p| ((p.x - goal.x).abs() + (p.y - goal.y).abs(), p.x, p.y));
+    for c in candidates {
+        if c.x >= 0 && c.y >= 0 && c.x < world.width as i32 && c.y < world.height as i32
+            && !blockers.blocks(c, start, goal)
+            && ((c.x - goal.x).abs() + (c.y - goal.y).abs()) <= current_dist
+        {
+            return Some(c);
+        }
+    }
+    None
 }
 
 /// Advance one deterministic simulation tick using base definitions.
@@ -1158,8 +1247,11 @@ pub fn advance_simulation_tick_full(
     }
 
     // Autonomous AI target acquisition:
-    // 1) Hostile (PLAYER_ENEMY) non-worker idle units acquire nearest player building or unit.
-    // 2) Friendly (PLAYER_SELF) non-worker idle combat units acquire nearby hostile units within guard radius.
+    // 1) Hostile (PLAYER_ENEMY) non-worker idle units prioritize nearby threatening player units,
+    //    falling back to nearest player building or unit.
+    // 2) Friendly (PLAYER_SELF) non-worker idle combat units acquire nearby hostile units within guard
+    //    radius, and during active campaigns advance against enemy units/structures automatically.
+    let in_campaign = world.active_campaign.is_some();
     let mut building_orders: Vec<(u64, u64)> = Vec::new();
     let mut unit_orders: Vec<(u64, u64)> = Vec::new();
     for unit in world.units.values() {
@@ -1173,6 +1265,18 @@ pub fn advance_simulation_tick_full(
             continue;
         }
         if unit.owner == PLAYER_ENEMY {
+            let threat_radius = (def.attack_range as i32).saturating_add(4);
+            let nearest_combat_threat = world.units.values()
+                .filter(|other| other.owner == PLAYER_SELF)
+                .filter(|other| {
+                    unit_definitions.get(&other.definition_id)
+                        .is_none_or(|odef| !odef.is_worker && odef.damage > 0)
+                })
+                .map(|other| (
+                    (unit.position.x - other.position.x).abs() + (unit.position.y - other.position.y).abs(),
+                    other.instance_id,
+                ))
+                .min();
             let nearest_building = world.buildings.values()
                 .filter(|building| building.owner == PLAYER_SELF)
                 .map(|building| (distance_to_building(unit.position, building), building.instance_id))
@@ -1184,6 +1288,12 @@ pub fn advance_simulation_tick_full(
                     other.instance_id,
                 ))
                 .min();
+            if let Some((td, tid)) = nearest_combat_threat {
+                if td <= threat_radius {
+                    unit_orders.push((unit.instance_id, tid));
+                    continue;
+                }
+            }
             match (nearest_building, nearest_player_unit) {
                 (Some((bd, bid)), Some((ud, uid))) => {
                     if ud < bd {
@@ -1197,17 +1307,41 @@ pub fn advance_simulation_tick_full(
                 (None, None) => {}
             }
         } else if unit.owner == PLAYER_SELF {
-            let guard_radius = (def.attack_range.saturating_add(research_bonuses.unit_range_bonus) as i32).max(3);
-            if let Some((dist, eid)) = world.units.values()
+            let eff_range = def.attack_range.saturating_add(research_bonuses.unit_range_bonus) as i32;
+            let guard_radius = eff_range.max(4);
+            let nearest_enemy_unit = world.units.values()
                 .filter(|other| other.owner == PLAYER_ENEMY)
                 .map(|other| (
                     (unit.position.x - other.position.x).abs() + (unit.position.y - other.position.y).abs(),
                     other.instance_id,
                 ))
-                .min()
-            {
-                if dist <= guard_radius {
-                    unit_orders.push((unit.instance_id, eid));
+                .min();
+            if let Some((dist, eid)) = nearest_enemy_unit {
+                if in_campaign || dist <= guard_radius {
+                    if !in_campaign {
+                        unit_orders.push((unit.instance_id, eid));
+                        continue;
+                    }
+                    let nearest_enemy_bldg = world.buildings.values()
+                        .filter(|b| b.owner == PLAYER_ENEMY)
+                        .map(|b| (distance_to_building(unit.position, b), b.instance_id))
+                        .min();
+                    match nearest_enemy_bldg {
+                        Some((bd, bid)) if bd + 1 < dist => {
+                            building_orders.push((unit.instance_id, bid));
+                        }
+                        _ => unit_orders.push((unit.instance_id, eid)),
+                    }
+                    continue;
+                }
+            }
+            if in_campaign {
+                if let Some((_, bid)) = world.buildings.values()
+                    .filter(|b| b.owner == PLAYER_ENEMY)
+                    .map(|b| (distance_to_building(unit.position, b), b.instance_id))
+                    .min()
+                {
+                    building_orders.push((unit.instance_id, bid));
                 }
             }
         }
@@ -1259,19 +1393,38 @@ pub fn advance_simulation_tick_full(
             let dist = (unit.position.x - target.position.x).abs()
                 + (unit.position.y - target.position.y).abs();
             if dist <= eff_range as i32 {
-                combat_events.push(resolve_unit_attack_with_stats(
+                if unit.attack_cooldown > 0 {
+                    if let Some(current) = world.units.get_mut(&unit_id) {
+                        current.attack_cooldown -= 1;
+                    }
+                    continue;
+                }
+                let event = resolve_unit_attack_with_stats(
                     world, &unit, definition, target_uid, eff_damage, eff_range,
-                )?);
+                )?;
+                if let Some(current) = world.units.get_mut(&unit_id) {
+                    current.attack_cooldown = 1;
+                }
+                combat_events.push(event);
                 continue;
             }
+            if unit.attack_cooldown > 0 {
+                if let Some(current) = world.units.get_mut(&unit_id) {
+                    current.attack_cooldown -= 1;
+                }
+            }
             if let Ok(path) = nearest_unit_approach_path(
-                world, unit.position, target.position, definition.domain, max_path_expansions,
+                world, unit.position, target.position, definition.domain, eff_range, max_path_expansions,
             ) {
                 let travel = (eff_move as usize).min(path.len().saturating_sub(1));
                 if travel > 0 {
                     if let Some(current) = world.units.get_mut(&unit_id) {
                         current.position = path[travel];
                     }
+                }
+            } else if let Some(step) = step_aside_toward(world, unit.position, target.position, definition.domain) {
+                if let Some(current) = world.units.get_mut(&unit_id) {
+                    current.position = step;
                 }
             }
             continue;
@@ -1286,25 +1439,63 @@ pub fn advance_simulation_tick_full(
             };
 
             if distance_to_building(unit.position, &target) <= eff_range as i32 {
-                combat_events.push(resolve_building_attack_with_stats(
+                if unit.attack_cooldown > 0 {
+                    if let Some(current) = world.units.get_mut(&unit_id) {
+                        current.attack_cooldown -= 1;
+                    }
+                    continue;
+                }
+                let event = resolve_building_attack_with_stats(
                     world, &unit, definition, target_id, eff_damage, eff_range,
-                )?);
+                )?;
+                if let Some(current) = world.units.get_mut(&unit_id) {
+                    current.attack_cooldown = 1;
+                }
+                combat_events.push(event);
                 continue;
             }
 
-            let path = nearest_attack_path(
-                world, unit.position, &target, definition.domain, max_path_expansions,
-            )?;
-            let travel = (eff_move as usize).min(path.len().saturating_sub(1));
-            if travel > 0 {
+            if unit.attack_cooldown > 0 {
                 if let Some(current) = world.units.get_mut(&unit_id) {
-                    current.position = path[travel];
+                    current.attack_cooldown -= 1;
                 }
+            }
+            match nearest_attack_path(
+                world, unit.position, &target, definition.domain, eff_range, max_path_expansions,
+            ) {
+                Ok(path) => {
+                    let travel = (eff_move as usize).min(path.len().saturating_sub(1));
+                    if travel > 0 {
+                        if let Some(current) = world.units.get_mut(&unit_id) {
+                            current.position = path[travel];
+                        }
+                    }
+                }
+                Err(EngineError::PathNotFound) | Err(EngineError::PathSearchLimit) => {
+                    if let Some(step) = step_aside_toward(world, unit.position, target.position, definition.domain) {
+                        if let Some(current) = world.units.get_mut(&unit_id) {
+                            current.position = step;
+                        }
+                    }
+                }
+                Err(other) => return Err(other),
             }
             continue;
         }
 
-        let Some(goal) = unit.movement_target else { continue };
+        let Some(goal) = unit.movement_target else {
+            if unit.attack_cooldown > 0 {
+                if let Some(current) = world.units.get_mut(&unit_id) {
+                    current.attack_cooldown -= 1;
+                }
+            }
+            continue;
+        };
+        if unit.attack_cooldown > 0 {
+            if let Some(current) = world.units.get_mut(&unit_id) {
+                current.attack_cooldown -= 1;
+            }
+        }
         if unit.position == goal {
             if let Some(current) = world.units.get_mut(&unit_id) {
                 current.movement_target = None;
@@ -1326,6 +1517,8 @@ pub fn advance_simulation_tick_full(
     }
 
     // Autonomous defensive turret / bunker fire against hostile units in range.
+    // Rocket Launchers (id == 128) specialize in Anti-Air priority (+50% bonus vs Air);
+    // Bunkers & standard turrets prioritize ground/naval threats first before targeting air.
     if !building_definitions.is_empty() {
         let building_ids: Vec<u64> = world.buildings.keys().copied().collect();
         for b_id in building_ids {
@@ -1350,18 +1543,39 @@ pub fn advance_simulation_tick_full(
                 PLAYER_ENEMY => PLAYER_SELF,
                 _ => continue,
             };
-            let Some((_, target_uid)) = world.units.values()
+            let is_anti_air = building.definition_id == 128;
+            let Some((_, target_uid, target_domain)) = world.units.values()
                 .filter(|u| u.owner == target_owner)
-                .map(|u| (distance_to_building(u.position, &building), u.instance_id))
-                .filter(|(d, _)| *d <= def.attack_range as i32)
-                .min()
+                .filter_map(|u| {
+                    let dist = distance_to_building(u.position, &building);
+                    if dist > def.attack_range as i32 {
+                        return None;
+                    }
+                    let domain = unit_definitions.get(&u.definition_id)
+                        .map(|ud| ud.domain)
+                        .unwrap_or(UnitDomain::Ground);
+                    let domain_priority = if is_anti_air {
+                        if domain == UnitDomain::Air { 0_u8 } else { 1_u8 }
+                    } else if domain == UnitDomain::Air {
+                        1_u8
+                    } else {
+                        0_u8
+                    };
+                    Some(((domain_priority, dist, u.instance_id), u.instance_id, domain))
+                })
+                .min_by_key(|(key, _, _)| *key)
             else {
                 continue;
             };
-            let turret_damage = if building.owner == PLAYER_SELF {
-                research_bonuses.scale_turret_damage(def.attack_damage)
+            let base_turret_damage = if is_anti_air && target_domain == UnitDomain::Air {
+                def.attack_damage.saturating_add(def.attack_damage / 2)
             } else {
                 def.attack_damage
+            };
+            let turret_damage = if building.owner == PLAYER_SELF {
+                research_bonuses.scale_turret_damage(base_turret_damage)
+            } else {
+                base_turret_damage
             };
             let (tx, ty, target_hp) = {
                 let target = &world.units[&target_uid];

@@ -23,3 +23,15 @@ p.missileS.swf
 p.redMissile.swf
 p.tankMissile.swf
 p.water.swf
+b.bigElectrical.swf
+b.plasmaExplosion.swf
+b.largeFlames.swf
+b.redFireBall.swf
+p.dragonFireBall.swf
+p.laserBeam.swf
+p.laserRed.swf
+p.lightningBlue.swf
+p.fireBall.swf
+p.cannon.swf
+p.grenade.swf
+p.energyBall.swf

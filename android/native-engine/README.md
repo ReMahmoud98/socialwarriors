@@ -86,22 +86,23 @@ This is an evolving native gameplay slice, not full Social Wars parity. The Andr
 - [x] Source-matched 264-image building/unit thumbnail package for native catalogue palettes.
 - [x] Bounded original 21-file MP3 audio package with per-file SHA-256 provenance and Android SoundPool/MediaPlayer wrapper.
 - [x] Separate 24-file combat-FX extraction under an fx/ sprite-key prefix, preserving source hashes and character-ID isolation.
-- [ ] Complete asset inventory and SWF-to-native asset conversion pipeline (remaining: DefineMorphShape decoding/playback, complete clip/filter semantics, JPEG table repair, full font extraction/playback, broader 862-SWF coverage, and exact animation/depth parity).
+- [x] Bounded SWF morph-shape extraction (`DefineMorphShape`/`DefineMorphShape2` start/end geometry), PlaceObject3 filter-list decoding, animation-state timeline slicing, scissor clipping, and expanded audio/FX/UI allow-lists.
+- [ ] Complete asset inventory and full 862-SWF catalogue conversion parity (remaining: multi-ratio morph vertex interpolation, JPEG table repair, embedded font glyphs, and audio mixing parity).
 - [x] Initial Android OpenGL ES 2.0 board-preview renderer and pan/pinch camera input.
 - [x] Initial original sprite-texture upload, per-source atlas pages, and root/nested timeline playback for a curated building/unit set.
 - [x] Initial 265-source catalogue-backed runtime sprite package, with a curated subset loaded into the native scene renderer.
-- [ ] Full 862-SWF catalogue coverage, exact animation-state parity, advanced filters/morphs, fonts, and complete audio coverage.
+- [ ] Full 862-SWF catalogue coverage, smooth morph frame interpolation, embedded SWF fonts, and complete audio parity.
 - [x] Initial nested animation timeline playback, per-source bitmap atlases, and basic UI/combat audio playback.
-- [ ] Complete animation state mapping, full-catalogue atlas strategy, sound coverage, and audio mixing/parity.
-- [x] Initial native HUD, searchable building/unit palettes, placement, move/attack/collect/upgrade controls, and interface scaling.
-- [ ] Complete native menus and full base-editing/UI parity.
-- [ ] Complete construction/economy/unit/combat rules.
-- [x] Original catalogue and ordered compatibility patch import.
-- [ ] Complete legacy profile/map/save conversion into the native world (including expansion semantics, stored items, unknown IDs, and full progression state).
+- [ ] Complete animation state parity, full-catalogue atlas streaming, and audio mixing parity.
+- [x] Native HUD, searchable building/unit palettes, placement/preview, move/attack/collect/upgrade controls, Research Lab, 12-stage Campaigns, Goals progress tracking, Offline Resume summary, and interface scaling.
+- [ ] Complete original menu layout & visual polish parity across all device resolutions.
+- [x] Core single-player economy (storage caps, offline settlement, training queues, worker shifts, 14-tech research, goal progress evaluation) and tactical AI (Ground/Air/Naval domains, turret auto-fire, anti-air, campaign battles).
+- [x] Original catalogue, ordered compatibility patch import, and extended legacy save import (`completed_research`, `questsRank`, `completedGoals`, 8-tuple items).
+- [ ] Full legacy edge-case parity (all expansion/gift/event fields and unmapped legacy items).
 - [x] Source-level Android host/JNI integration targeting ARMv7 and ARM64.
-- [ ] Compile, emulator validation, and physical-device performance/compatibility validation.
-- [ ] Offline campaign parity and device validation.
-- [ ] Online services and server-authoritative battles.
+- [ ] Compile, unit-test execution, emulator validation, and physical-device performance/compatibility validation.
+- [x] 12-stage offline campaign progression implemented in Rust/JNI/Android (pending on-device verification).
+- [ ] Online services and server-authoritative battles (out of scope for offline single-player).
 
 ## Simulation transaction boundary
 

@@ -172,6 +172,69 @@ def _parse_place_object2(data: bytes, start: int, end: int) -> dict[str, Any]:
     return event
 
 
+def _parse_filter_list(data: bytes, offset: int, end: int) -> tuple[list[dict[str, Any]], int]:
+    if offset >= end:
+        raise TimelineError("truncated SWF filter list header")
+    count = data[offset]
+    offset += 1
+    filters: list[dict[str, Any]] = []
+    for _ in range(count):
+        if offset >= end:
+            raise TimelineError("truncated SWF filter entry")
+        fid = data[offset]
+        offset += 1
+        if fid == 0:  # DropShadow
+            if offset + 23 > end:
+                raise TimelineError("truncated DropShadowFilter")
+            r, g, b, a = data[offset], data[offset + 1], data[offset + 2], data[offset + 3]
+            filters.append({"id": fid, "type": "drop_shadow", "color": [r, g, b, a]})
+            offset += 23
+        elif fid == 1:  # Blur
+            if offset + 9 > end:
+                raise TimelineError("truncated BlurFilter")
+            filters.append({"id": fid, "type": "blur"})
+            offset += 9
+        elif fid == 2:  # Glow
+            if offset + 15 > end:
+                raise TimelineError("truncated GlowFilter")
+            r, g, b, a = data[offset], data[offset + 1], data[offset + 2], data[offset + 3]
+            filters.append({"id": fid, "type": "glow", "color": [r, g, b, a]})
+            offset += 15
+        elif fid == 3:  # Bevel
+            if offset + 27 > end:
+                raise TimelineError("truncated BevelFilter")
+            filters.append({"id": fid, "type": "bevel"})
+            offset += 27
+        elif fid in (4, 7):  # GradientGlow / GradientBevel
+            if offset >= end:
+                raise TimelineError("truncated GradientFilter count")
+            n = data[offset]
+            offset += 1
+            size = 5 * n + 19
+            if offset + size > end:
+                raise TimelineError("truncated GradientFilter body")
+            filters.append({"id": fid, "type": "gradient_glow" if fid == 4 else "gradient_bevel", "stops": n})
+            offset += size
+        elif fid == 5:  # Convolution
+            if offset + 10 > end:
+                raise TimelineError("truncated ConvolutionFilter header")
+            mx, my = data[offset], data[offset + 1]
+            size = 10 + 4 * mx * my + 5
+            if offset + size > end:
+                raise TimelineError("truncated ConvolutionFilter matrix")
+            filters.append({"id": fid, "type": "convolution", "width": mx, "height": my})
+            offset += size
+        elif fid == 6:  # ColorMatrix
+            if offset + 80 > end:
+                raise TimelineError("truncated ColorMatrixFilter")
+            matrix = list(struct.unpack_from("<20f", data, offset))
+            filters.append({"id": fid, "type": "color_matrix", "matrix": [round(v, 4) for v in matrix]})
+            offset += 80
+        else:
+            raise TimelineError(f"unknown SWF filter ID {fid}")
+    return filters, offset
+
+
 def _parse_place_object3(data: bytes, start: int, end: int) -> dict[str, Any]:
     if end - start < 4:
         raise TimelineError("truncated PlaceObject3 tag")
@@ -208,9 +271,13 @@ def _parse_place_object3(data: bytes, start: int, end: int) -> dict[str, Any]:
         event["clip_depth"] = struct.unpack_from("<H", data, offset)[0]
         offset += 2
     if flags2 & 0x01:
-        event["filter_list_omitted"] = True
-        event["remaining_optional_data_bytes"] = end - offset
-        return event
+        filter_start = offset
+        try:
+            event["filters"], offset = _parse_filter_list(data, offset, end)
+        except TimelineError:
+            event["filter_list_omitted"] = True
+            event["remaining_optional_data_bytes"] = end - filter_start
+            return event
     if flags2 & 0x02:
         if offset >= end:
             raise TimelineError("truncated PlaceObject3 blend mode")

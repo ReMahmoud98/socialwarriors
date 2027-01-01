@@ -20,3 +20,14 @@ BACKGROUND.mp3
 battle_1.mp3
 antitank.mp3
 laserRobot.mp3
+102_recived.mp3
+103_dragonclick.mp3
+104_dragonMove.mp3
+105_dragondeath.mp3
+106_powerLaser.mp3
+107_laser4.mp3
+108_die-M.mp3
+109_die-W.mp3
+119_jetmove.mp3
+126_sword2.mp3
+127_swordOK.mp3

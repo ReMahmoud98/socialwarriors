@@ -22,7 +22,12 @@ internal data class PendingVectorShape(
     val xminTwips: Int,
     val yminTwips: Int,
     val xmaxTwips: Int,
-    val ymaxTwips: Int
+    val ymaxTwips: Int,
+    val endBitmap: Bitmap? = null,
+    val endXminTwips: Int = xminTwips,
+    val endYminTwips: Int = yminTwips,
+    val endXmaxTwips: Int = xmaxTwips,
+    val endYmaxTwips: Int = ymaxTwips
 )
 
 /**
@@ -123,15 +128,50 @@ internal object NativeVectorShapeLoader {
             if (pixels > maxTotalPixels - totalPixels) continue
 
             val bitmap = try {
-                rasterize(record, width, height, xmin, ymin, bitmapFillCache)
+                rasterize(record, width, height, xmin, ymin, bitmapFillCache, fillsKey = "fills", linesKey = "lines")
             } catch (_: Exception) {
                 null
             } ?: continue
 
             totalPixels += pixels
+
+            var endBitmap: Bitmap? = null
+            var endXmin = xmin
+            var endYmin = ymin
+            var endXmax = xmax
+            var endYmax = ymax
+            if (record.optBoolean("is_morph", false)) {
+                val endBounds = record.optJSONObject("end_bounds_twips")
+                if (endBounds != null) {
+                    endXmin = endBounds.optInt("xmin", xmin)
+                    endYmin = endBounds.optInt("ymin", ymin)
+                    endXmax = endBounds.optInt("xmax", xmax)
+                    endYmax = endBounds.optInt("ymax", ymax)
+                    val endW = ceil((endXmax - endXmin).coerceAtLeast(1) / TWIPS_PER_PIXEL).toInt()
+                    val endH = ceil((endYmax - endYmin).coerceAtLeast(1) / TWIPS_PER_PIXEL).toInt()
+                    val endPixels = endW.toLong() * endH.toLong()
+                    if (endW in 1..MAX_SHAPE_DIMENSION && endH in 1..MAX_SHAPE_DIMENSION &&
+                        endPixels <= maxTotalPixels - totalPixels
+                    ) {
+                        endBitmap = try {
+                            rasterize(
+                                record, endW, endH, endXmin, endYmin, bitmapFillCache,
+                                fillsKey = "end_fills", linesKey = "end_lines"
+                            )
+                        } catch (_: Exception) {
+                            null
+                        }
+                        if (endBitmap != null) {
+                            totalPixels += endPixels
+                        }
+                    }
+                }
+            }
+
             result.add(
                 PendingVectorShape(
-                    characterId, bitmap, xmin, ymin, xmax, ymax
+                    characterId, bitmap, xmin, ymin, xmax, ymax,
+                    endBitmap, endXmin, endYmin, endXmax, endYmax
                 )
             )
             if (totalPixels >= maxTotalPixels) break
@@ -148,10 +188,12 @@ internal object NativeVectorShapeLoader {
         height: Int,
         xmin: Int,
         ymin: Int,
-        bitmapFillCache: BitmapFillCache
+        bitmapFillCache: BitmapFillCache,
+        fillsKey: String = "fills",
+        linesKey: String = "lines"
     ): Bitmap? {
-        val fills = record.optJSONArray("fills") ?: JSONArray()
-        val lines = record.optJSONArray("lines") ?: JSONArray()
+        val fills = record.optJSONArray(fillsKey) ?: JSONArray()
+        val lines = record.optJSONArray(linesKey) ?: JSONArray()
         if (fills.length() == 0 && lines.length() == 0) return null
 
         val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
@@ -282,15 +324,15 @@ internal object NativeVectorShapeLoader {
                     }
                     val shader = if (type == "linear-gradient") {
                         LinearGradient(
-                            -819.2f, 0f, 819.2f, 0f, colors, positions, tileMode
+                            -16384f, 0f, 16384f, 0f, colors, positions, tileMode
                         )
                     } else {
                         RadialGradient(
-                            0f, 0f, 819.2f, colors, positions, tileMode
+                            0f, 0f, 16384f, colors, positions, tileMode
                         )
                     }
                     fill.optJSONObject("matrix")?.let { matrixJson ->
-                        val matrix = swfMatrix(matrixJson, xmin, ymin)
+                        val matrix = swfMatrix(matrixJson)
                         shader.setLocalMatrix(matrix)
                     }
                     paint.shader = shader
@@ -306,7 +348,7 @@ internal object NativeVectorShapeLoader {
                 }
                 val shader = BitmapShader(bitmap, tileMode, tileMode)
                 fill.optJSONObject("matrix")?.let { matrixJson ->
-                    shader.setLocalMatrix(swfMatrix(matrixJson, xmin, ymin))
+                    shader.setLocalMatrix(swfMatrix(matrixJson))
                 }
                 paint.isFilterBitmap = mode == 0x40 || mode == 0x41
                 paint.shader = shader
@@ -317,7 +359,7 @@ internal object NativeVectorShapeLoader {
         return paint
     }
 
-    private fun swfMatrix(matrixJson: JSONObject, xmin: Int, ymin: Int): Matrix {
+    private fun swfMatrix(matrixJson: JSONObject): Matrix {
         val sx = matrixJson.optDouble("scale_x", 1.0).toFloat()
         val sy = matrixJson.optDouble("scale_y", 1.0).toFloat()
         val r0 = matrixJson.optDouble("rotate_skew_0", 0.0).toFloat()
@@ -327,8 +369,8 @@ internal object NativeVectorShapeLoader {
         val matrix = Matrix()
         matrix.setValues(
             floatArrayOf(
-                sx, r0, (tx - xmin) / 20f,
-                r1, sy, (ty - ymin) / 20f,
+                sx, r0, tx,
+                r1, sy, ty,
                 0f, 0f, 1f
             )
         )

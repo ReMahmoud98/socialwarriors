@@ -65,7 +65,7 @@ typedef struct SWNativeSession SWNativeSession;
  * -47 storage cap reached; -48 invalid/replayed verified command;
  * -49 research unavailable/active/completed; -50 campaign locked/active/inactive;
  * -51 goal missing or already claimed; -52 training queue full or item missing;
- * -53 legacy save import error.
+ * -53 legacy save import error; -54 goal requirements not completed yet.
  */
 SWNativeSession *sw_native_session_create(
     uint32_t width, uint32_t height,
@@ -171,6 +171,7 @@ int32_t sw_native_session_order_attack_unit(
 int32_t sw_native_session_start_research(
     SWNativeSession *session, const uint8_t *tech_id, uintptr_t tech_id_len, uint64_t now_unix_seconds
 );
+int32_t sw_native_session_cancel_research(SWNativeSession *session);
 int32_t sw_native_session_start_campaign(
     SWNativeSession *session, uint32_t stage_id, uint64_t now_unix_seconds
 );

@@ -566,6 +566,14 @@ Java_com_socialwars_nativehost_NativeBridge_startResearch(
 }
 
 extern "C" JNIEXPORT jint JNICALL
+Java_com_socialwars_nativehost_NativeBridge_cancelResearch(
+    JNIEnv *, jclass, jlong handle) {
+    SWNativeSession *session = sessionFromHandle(handle);
+    if (session == nullptr) return -1;
+    return static_cast<jint>(sw_native_session_cancel_research(session));
+}
+
+extern "C" JNIEXPORT jint JNICALL
 Java_com_socialwars_nativehost_NativeBridge_startCampaign(
     JNIEnv *, jclass, jlong handle, jint stageId, jlong nowUnixSeconds) {
     SWNativeSession *session = sessionFromHandle(handle);

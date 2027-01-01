@@ -51,7 +51,10 @@ internal class NativeAudioAssets(context: Context) : AutoCloseable {
         "destroy_building.mp3", "explo1.mp3", "misil.mp3", "gunloop_1.mp3",
         "RobotShot1.mp3", "levelUP_1.mp3", "lumber.mp3", "gold.mp3",
         "metal.mp3", "curar_2.mp3", "collect.mp3", "100_enabled2.mp3",
-        "101_imready.mp3", "antitank.mp3", "laserRobot.mp3"
+        "101_imready.mp3", "102_recived.mp3", "antitank.mp3", "laserRobot.mp3",
+        "103_dragonclick.mp3", "104_dragonMove.mp3", "105_dragondeath.mp3",
+        "106_powerLaser.mp3", "107_laser4.mp3", "108_die-M.mp3", "109_die-W.mp3",
+        "119_jetmove.mp3", "126_sword2.mp3", "127_swordOK.mp3"
     )
 
     init {

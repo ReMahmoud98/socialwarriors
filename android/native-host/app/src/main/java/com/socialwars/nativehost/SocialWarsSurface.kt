@@ -210,6 +210,7 @@ internal class SocialWarsSurface(
     @Synchronized fun cancelTraining(queueId: Long) = gameSession.cancelTraining(queueId)
     @Synchronized fun upgradeBuilding(instanceId: Long): Long = gameSession.upgradeBuilding(instanceId)
     @Synchronized fun startResearch(techId: String) = gameSession.startResearch(techId)
+    @Synchronized fun cancelResearch() = gameSession.cancelResearch()
     @Synchronized fun startCampaign(stageId: Int) = gameSession.startCampaign(stageId)
     @Synchronized fun finishCampaign(): Boolean = gameSession.finishCampaign()
     @Synchronized fun claimGoal(goalId: Long): Long = gameSession.claimGoal(goalId)
@@ -438,6 +439,7 @@ internal class SocialWarsSurface(
                     x, y, unitId!!, productionOptionIndex!!, 1
                 )
                 CommandMode.MOVE_BUILDING -> ""
+                CommandMode.UPGRADE_BUILDING -> ""
                 CommandMode.NONE -> ""
             }
             post { onCommandFeedback?.invoke(result) }

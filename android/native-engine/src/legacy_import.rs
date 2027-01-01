@@ -1,13 +1,16 @@
 //! Legacy Social Wars JSON save importer and authoritative command verification helpers.
 //!
 //! Supports importing original Flash/offline-core save files (`playerInfo`, `maps[i].items`
-//! 8-element tuples, `privateState.inventoryItems`, `xp`, `level`) directly into the native
-//! Rust `World`, plus deterministic state checksums and replay-protected command envelopes.
+//! 8-element tuples, `privateState.inventoryItems`, `completed_research`, `completed_campaigns`,
+//! `claimed_goals`, `xp`, `level`) directly into the native Rust `World`, plus deterministic
+//! state checksums and replay-protected command envelopes.
 
 use crate::{
     BuildingInstance, GridPoint, NativeCatalog, ResourceBundle, UnitInstance, World,
     PLAYER_NEUTRAL, PLAYER_SELF,
 };
+use crate::research;
+use crate::campaign;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -18,6 +21,14 @@ pub struct LegacyImportReport {
     pub skipped_items: usize,
     pub world_width: u16,
     pub world_height: u16,
+    #[serde(default)]
+    pub imported_inventory: usize,
+    #[serde(default)]
+    pub imported_research: usize,
+    #[serde(default)]
+    pub imported_campaigns: usize,
+    #[serde(default)]
+    pub imported_goals: usize,
 }
 
 /// Parse an original Social Wars JSON save (`maps[]`, `playerInfo`, `privateState`) into a
@@ -102,6 +113,24 @@ pub fn import_legacy_save_to_world(
         level = catalog.levels.len() as u16;
     }
     world.level = level.max(1);
+    if let Some(last_ts) = as_i64(root.get("last_active_unix_seconds"))
+        .or_else(|| as_i64(map.get("timestamp")))
+        .and_then(|v| u64::try_from(v).ok())
+    {
+        world.last_active_unix_seconds = last_ts;
+    }
+
+    let mut report = LegacyImportReport {
+        imported_buildings: 0,
+        imported_units: 0,
+        skipped_items: 0,
+        world_width: width,
+        world_height: height,
+        imported_inventory: 0,
+        imported_research: 0,
+        imported_campaigns: 0,
+        imported_goals: 0,
+    };
 
     if let Some(inv_obj) = root
         .get("privateState")
@@ -114,19 +143,76 @@ pub fn import_legacy_save_to_world(
                 if item_id > 0 && qty > 0 && catalog.inventory_items.contains_key(&item_id) {
                     if let Ok(qty_u32) = u32::try_from(qty) {
                         world.inventory.insert(item_id, qty_u32);
+                        report.imported_inventory += 1;
                     }
                 }
             }
         }
     }
 
-    let mut report = LegacyImportReport {
-        imported_buildings: 0,
-        imported_units: 0,
-        skipped_items: 0,
-        world_width: width,
-        world_height: height,
-    };
+    // Import completed research if present in root or privateState
+    if let Some(research_val) = root
+        .get("completed_research")
+        .or_else(|| root.get("privateState").and_then(|s| s.get("completed_research")))
+        .and_then(Value::as_array)
+    {
+        for entry in research_val {
+            if let Some(tech_id) = entry.as_str() {
+                if research::find_research_tech(tech_id).is_some()
+                    && world.completed_research.insert(tech_id.to_owned())
+                {
+                    report.imported_research += 1;
+                }
+            }
+        }
+    }
+
+    // Import completed/claimed campaign stages if present
+    if let Some(campaigns_val) = root
+        .get("completed_campaigns")
+        .or_else(|| root.get("privateState").and_then(|s| s.get("completed_campaigns")))
+        .or_else(|| root.get("privateState").and_then(|s| s.get("questsRank")))
+    {
+        if let Some(arr) = campaigns_val.as_array() {
+            for entry in arr {
+                if let Some(stage_id) = as_i64(Some(entry)).and_then(|v| u32::try_from(v).ok()) {
+                    if campaign::find_campaign_stage(stage_id).is_some()
+                        && world.completed_campaigns.insert(stage_id)
+                    {
+                        world.claimed_campaigns.insert(stage_id);
+                        report.imported_campaigns += 1;
+                    }
+                }
+            }
+        } else if let Some(obj) = campaigns_val.as_object() {
+            for raw_id in obj.keys() {
+                if let Ok(stage_id) = raw_id.parse::<u32>() {
+                    if campaign::find_campaign_stage(stage_id).is_some()
+                        && world.completed_campaigns.insert(stage_id)
+                    {
+                        world.claimed_campaigns.insert(stage_id);
+                        report.imported_campaigns += 1;
+                    }
+                }
+            }
+        }
+    }
+
+    // Import claimed goals if present
+    if let Some(goals_val) = root
+        .get("claimed_goals")
+        .or_else(|| root.get("privateState").and_then(|s| s.get("completedGoals")))
+        .or_else(|| root.get("privateState").and_then(|s| s.get("goals")))
+        .and_then(Value::as_array)
+    {
+        for entry in goals_val {
+            if let Some(goal_id) = as_i64(Some(entry)) {
+                if catalog.goals.iter().any(|g| g.id == goal_id) && world.claimed_goals.insert(goal_id) {
+                    report.imported_goals += 1;
+                }
+            }
+        }
+    }
 
     for item in raw_items {
         if item.x < 0 || item.y < 0 || item.owner > PLAYER_NEUTRAL {
