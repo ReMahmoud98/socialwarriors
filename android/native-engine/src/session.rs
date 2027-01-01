@@ -725,20 +725,29 @@ impl NativeSession {
     }
 
     pub fn advance_tick(&mut self) -> Result<&[CombatEvent], SessionError> {
-        self.last_combat_events = advance_simulation_tick(
-            &mut self.world,
+        // Resolve the entire simulation tick on a private copy. Pathfinding or combat
+        // failures must not leave earlier unit movements, removals, or tick increments
+        // committed while later units in the same tick failed to resolve.
+        let mut next_world = self.world.clone();
+        let combat_events = advance_simulation_tick(
+            &mut next_world,
             &self.catalog.units,
             MAX_PATH_EXPANSIONS_PER_TICK,
         ).map_err(SessionError::Engine)?;
-        // Release assignments whose worker or production building no longer exists.
+
+        // Release assignments whose worker or production building no longer exists,
+        // but only after the full tick has resolved successfully.
         let live_workers: std::collections::BTreeSet<u64> =
-            self.world.units.keys().copied().collect();
+            next_world.units.keys().copied().collect();
         let live_buildings: std::collections::BTreeSet<u64> =
-            self.world.buildings.keys().copied().collect();
-        self.world.worker_jobs.retain(|worker_id, job| {
+            next_world.buildings.keys().copied().collect();
+        next_world.worker_jobs.retain(|worker_id, job| {
             live_workers.contains(worker_id)
                 && live_buildings.contains(&job.building_instance_id)
         });
+
+        self.world = next_world;
+        self.last_combat_events = combat_events;
         Ok(&self.last_combat_events)
     }
 
@@ -1530,6 +1539,59 @@ fn advance_level_progression(
             assert_eq!(claimed.building_instance_id, factory_id);
             assert_eq!(restored.world.resources.wood, 1_000_037);
             assert!(!restored.world.worker_jobs.contains_key(&worker_id));
+        }
+
+        #[test]
+        fn failed_simulation_tick_does_not_commit_partial_unit_movement() {
+            let mut session = NativeSession::new(10, 10, rich_resources()).unwrap();
+            let first = session.seed_unit(
+                1007, GridPoint { x: 0, y: 0 }, crate::PLAYER_SELF,
+            ).unwrap();
+            let second = session.seed_unit(
+                1007, GridPoint { x: 5, y: 5 }, crate::PLAYER_SELF,
+            ).unwrap();
+
+            // Enclose the second unit's destination. The first unit has a short,
+            // valid path, but the later unit cannot reach its destination.
+            let obstacles = [
+                GridPoint { x: 7, y: 8 },
+                GridPoint { x: 9, y: 8 },
+                GridPoint { x: 8, y: 7 },
+                GridPoint { x: 8, y: 9 },
+            ];
+            for (offset, position) in obstacles.into_iter().enumerate() {
+                let instance_id = 3 + offset as u64;
+                session.world.buildings.insert(instance_id, crate::BuildingInstance {
+                    instance_id,
+                    definition_id: 1,
+                    position,
+                    rotation_quadrants: 0,
+                    footprint_width: 1,
+                    footprint_height: 1,
+                    health: 100,
+                    level: 1,
+                    owner: crate::PLAYER_NEUTRAL,
+                    collections_used: 0,
+                    last_collected_at: 0,
+                    construction_started_at: 0,
+                    construction_complete_at: 0,
+                    construction_xp_pending: false,
+                });
+            }
+            session.world.next_instance_id = 7;
+            session.order_unit_move(first, GridPoint { x: 1, y: 0 }).unwrap();
+            session.order_unit_move(second, GridPoint { x: 8, y: 8 }).unwrap();
+
+            assert!(matches!(
+                session.advance_tick(),
+                Err(SessionError::Engine(EngineError::PathNotFound))
+            ));
+            assert_eq!(session.world.tick, 0);
+            assert_eq!(session.world.units[&first].position, GridPoint { x: 0, y: 0 });
+            assert_eq!(
+                session.world.units[&second].movement_target,
+                Some(GridPoint { x: 8, y: 8 })
+            );
         }
 
         #[test]
