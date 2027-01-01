@@ -447,6 +447,11 @@ pub fn world_state_checksum(world: &World) -> u64 {
     mix(&mut hash, world.lifetime_collection_events.wood as u64);
     mix(&mut hash, world.lifetime_collection_events.oil as u64);
     mix(&mut hash, world.lifetime_collection_events.steel as u64);
+    mix(&mut hash, world.lifetime_units_trained.len() as u64);
+    for (definition_id, count) in &world.lifetime_units_trained {
+        mix(&mut hash, *definition_id as u64);
+        mix(&mut hash, *count);
+    }
     mix(&mut hash, world.lifetime_trees_harvested);
     mix(&mut hash, world.enemy_buildings_destroyed);
     mix(&mut hash, world.enemy_units_defeated);
