@@ -958,6 +958,9 @@ mod tests {
         assert_eq!(catalog.buildings.get(&90).unwrap().upgrade_inventory_requirements,
             [(1, 2), (16, 1), (38, 1)].into_iter().collect());
         assert!(catalog.buildings.get(&932).unwrap().is_silo);
+        assert!(catalog.buildings.get(&108).unwrap().is_farm);
+        assert!(catalog.buildings.get(&109).unwrap().is_farm);
+        assert!(!catalog.buildings.get(&2).unwrap().is_farm);
         assert_eq!(catalog.buildings.get(&932).unwrap().population, 20_000);
         assert_eq!(catalog.buildings.get(&941).unwrap().population, 25_000);
         assert_eq!(catalog.buildings.get(&942).unwrap().population, 30_000);
