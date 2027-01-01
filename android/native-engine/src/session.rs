@@ -3425,6 +3425,7 @@ fn advance_level_progression(
                 1007, GridPoint { x: 6, y: 6 }, 1, 1_700_000_001,
             ).unwrap();
             assert!(soldier > 0);
+            assert_eq!(session.world.lifetime_units_trained.get(&1007), Some(&1));
 
             assert!(matches!(
                 session.train_unit(1027, GridPoint { x: 7, y: 6 }, 1, 1_700_000_002),
@@ -3545,6 +3546,7 @@ fn advance_level_progression(
             assert!(session.world.completed_research.contains("armor_1"));
             assert!(session.world.training_queue.is_empty());
             assert_eq!(session.world.units.len(), 1);
+            assert_eq!(session.world.lifetime_units_trained.get(&1007), Some(&1));
             let soldier_def = &session.catalog.units[&1007];
             let spawned = session.world.units.values().next().unwrap();
             let expected_hp = research::compute_research_bonuses(&session.world.completed_research)
@@ -3612,6 +3614,7 @@ fn advance_level_progression(
             for key in [
                 "lifetime_collected_resources",
                 "lifetime_collection_events",
+                "lifetime_units_trained",
                 "lifetime_trees_harvested",
                 "enemy_buildings_destroyed",
                 "enemy_units_defeated",
@@ -3622,7 +3625,23 @@ fn advance_level_progression(
             let migrated = NativeSession::from_save(&legacy_save.to_string()).unwrap();
             assert_eq!(migrated.world.lifetime_collected_resources, ResourceBundle::default());
             assert_eq!(migrated.world.lifetime_collection_events, ResourceBundle::default());
+            assert!(migrated.world.lifetime_units_trained.is_empty());
             assert_eq!(migrated.world.lifetime_trees_harvested, 0);
+        }
+
+        #[test]
+        fn training_goals_count_completed_training_not_seeded_units() {
+            let mut session = NativeSession::new(20, 20, rich_resources()).unwrap();
+            session.seed_unit(1001, GridPoint { x: 0, y: 0 }, PLAYER_SELF).unwrap();
+            assert_eq!(session.goal_progress(2), Some((0, 1, false)));
+
+            session.seed_building(26, GridPoint { x: 2, y: 2 }, 0).unwrap();
+            session.train_unit(1001, GridPoint { x: 1, y: 0 }, PLAYER_SELF, 1_700_000_000).unwrap();
+            assert_eq!(session.goal_progress(2), Some((1, 1, true)));
+
+            session.seed_building(30, GridPoint { x: 8, y: 2 }, 0).unwrap();
+            assert_eq!(session.goal_progress(8), Some((1, 1, true)));
+            assert_eq!(session.goal_progress(9), Some((0, 3, false)));
         }
 
         #[test]
