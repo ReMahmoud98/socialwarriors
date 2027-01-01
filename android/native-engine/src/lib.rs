@@ -356,6 +356,22 @@ pub struct World {
     pub claimed_campaigns: BTreeSet<u32>,
     #[serde(default)]
     pub claimed_goals: BTreeSet<i64>,
+    /// Lifetime player resource collection totals; independent of current spendable balances.
+    #[serde(default)]
+    pub lifetime_collected_resources: ResourceBundle,
+    /// Number of successful collection actions per resource.
+    #[serde(default)]
+    pub lifetime_collection_events: ResourceBundle,
+    /// Lifetime count of successful tree-resource collections.
+    #[serde(default)]
+    pub lifetime_trees_harvested: u64,
+    /// Lifetime combat results caused by the local player against enemy-owned targets.
+    #[serde(default)]
+    pub enemy_buildings_destroyed: u64,
+    #[serde(default)]
+    pub enemy_units_defeated: u64,
+    #[serde(default)]
+    pub trolls_defeated: u64,
     #[serde(default)]
     pub active_campaign: Option<campaign::ActiveCampaignState>,
     #[serde(default)]
@@ -383,6 +399,12 @@ impl World {
             completed_campaigns: BTreeSet::new(),
             claimed_campaigns: BTreeSet::new(),
             claimed_goals: BTreeSet::new(),
+            lifetime_collected_resources: ResourceBundle::default(),
+            lifetime_collection_events: ResourceBundle::default(),
+            lifetime_trees_harvested: 0,
+            enemy_buildings_destroyed: 0,
+            enemy_units_defeated: 0,
+            trolls_defeated: 0,
             active_campaign: None,
             storage_caps_active: false,
             command_seq: 0,
@@ -390,6 +412,38 @@ impl World {
             next_instance_id: 1,
             tick: 0,
         })
+    }
+
+    /// Record an amount successfully added to the player's lifetime collection statistics.
+    /// This is separate from current balances so spending resources cannot undo quest progress.
+    pub fn record_resource_collection(&mut self, resource: ResourceKind, amount: i64) {
+        let amount = amount.max(0);
+        let (total, events) = match resource {
+            ResourceKind::Gold => (
+                &mut self.lifetime_collected_resources.gold,
+                &mut self.lifetime_collection_events.gold,
+            ),
+            ResourceKind::Cash => (
+                &mut self.lifetime_collected_resources.cash,
+                &mut self.lifetime_collection_events.cash,
+            ),
+            ResourceKind::Wood => (
+                &mut self.lifetime_collected_resources.wood,
+                &mut self.lifetime_collection_events.wood,
+            ),
+            ResourceKind::Oil => (
+                &mut self.lifetime_collected_resources.oil,
+                &mut self.lifetime_collection_events.oil,
+            ),
+            ResourceKind::Steel => (
+                &mut self.lifetime_collected_resources.steel,
+                &mut self.lifetime_collection_events.steel,
+            ),
+        };
+        *total = total.saturating_add(amount);
+        if amount > 0 {
+            *events = events.saturating_add(1);
+        }
     }
 
     pub fn collect_building(
@@ -447,6 +501,13 @@ impl World {
             .ok_or(EngineError::CollectionCountOverflow)?;
         self.resources = next_resources;
         self.experience = next_experience;
+        self.record_resource_collection(resource, granted_amount);
+        if resource == ResourceKind::Wood
+            && granted_amount > 0
+            && definition.name.to_ascii_lowercase().contains("tree")
+        {
+            self.lifetime_trees_harvested = self.lifetime_trees_harvested.saturating_add(1);
+        }
         let updated = self.buildings.get_mut(&building_id)
             .ok_or(EngineError::BuildingMissing)?;
         updated.collections_used = next_used;
