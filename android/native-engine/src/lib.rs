@@ -372,6 +372,9 @@ pub struct World {
     /// Lifetime unit training completions by source unit definition ID (seeded units excluded).
     #[serde(default)]
     pub lifetime_units_trained: BTreeMap<i64, u64>,
+    /// Number of successful local multi-unit move orders (Goal 29).
+    #[serde(default)]
+    pub lifetime_group_move_orders: u64,
     /// Lifetime count of successful tree-resource collections.
     #[serde(default)]
     pub lifetime_trees_harvested: u64,
@@ -413,6 +416,7 @@ impl World {
             lifetime_collected_resources: ResourceBundle::default(),
             lifetime_collection_events: ResourceBundle::default(),
             lifetime_units_trained: BTreeMap::new(),
+            lifetime_group_move_orders: 0,
             lifetime_trees_harvested: 0,
             enemy_buildings_destroyed: 0,
             enemy_units_defeated: 0,
