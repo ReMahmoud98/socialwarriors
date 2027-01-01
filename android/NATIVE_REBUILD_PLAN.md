@@ -618,3 +618,9 @@ Source corrections were committed directly to `main`: add `Serialize` to `Native
 All three workflows (`android-offline.yml`, `native-engine.yml`, and `native-host.yml`) were changed to manual `workflow_dispatch` only. APK packaging remains additionally gated by its explicit boolean input. This prevents ordinary source pushes from launching tests or builds before approval.
 
 The recorded earlier CI runs failed before these corrections. They were not rerun after the fixes. No APK was produced. A previously started host compile completed with failure from the same missing `Serialize` derive; the available GitHub connection did not expose a workflow-cancellation operation.
+
+### 1 January 2027 — atomic native simulation ticks
+
+The Android-facing native session now advances a simulation tick on a cloned world and commits it only after every unit's movement/combat processing succeeds. Worker-job cleanup and combat-event publication are also committed only after the complete tick succeeds. This prevents a pathfinding error on a later unit from leaving earlier movements, destroyed buildings, worker jobs, or the world tick partially committed.
+
+A regression test was added for a tick in which one unit has a valid short movement and a later unit has no route to its enclosed destination. It asserts that the entire tick remains unchanged on failure. This is source-only coverage; it has not been run.
