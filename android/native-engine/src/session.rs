@@ -2333,9 +2333,9 @@ fn evaluate_goal_progress(
     // observe authoritatively. Social/legacy objectives without local mechanics remain at zero;
     // they must never become claimable because a generic keyword happened to match a building.
     let progress = match goal.id {
-        // Build/own farm-family structures (the preserved source subcategory is 129).
+        // Build/own only definitions explicitly marked as farms in source properties.
         1 | 6 | 18 | 45 | 57 | 69 | 84 => count_owned_buildings_matching(
-            world, catalog, |definition| definition.subcategory_id == 129
+            world, catalog, |definition| definition.is_farm
         ),
         // Build houses and reach the original population milestones.
         7 | 19 => count_owned_buildings_matching(
@@ -2364,9 +2364,11 @@ fn evaluate_goal_progress(
             definition.name.to_ascii_lowercase().contains("archer")
         }),
         // Source-specific collection and production objectives.
-        4 | 17 | 36 => sum_owned_collections_matching(
-            world, catalog, |definition| definition.subcategory_id == 129
+        4 | 36 => sum_owned_collections_matching(
+            world, catalog, |definition| definition.is_farm
         ),
+        // Goal 17 is for a sheep ranch, which is absent from the preserved catalogue.
+        17 => 0,
         // The preserved 1.5.4 catalogue has no Gold Mine/Gold Vein entity.
         // Ordinary building gold collection must not satisfy vein-mining objectives.
         12 | 38 | 49 | 61 | 73 => 0,
@@ -3729,6 +3731,7 @@ fn advance_level_progression(
         fn farm_objectives_count_only_farm_buildings_and_their_collections() {
             let mut session = NativeSession::new(20, 20, rich_resources()).unwrap();
             session.seed_building(2, GridPoint { x: 2, y: 2 }, 0).unwrap();
+            assert_eq!(session.goal_progress(1), Some((0, 1, false)));
             let farm_id = session.seed_building(108, GridPoint { x: 6, y: 2 }, 0).unwrap();
 
             assert_eq!(session.goal_progress(1), Some((1, 1, true)));
