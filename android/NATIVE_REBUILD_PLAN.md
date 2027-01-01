@@ -715,7 +715,7 @@ Source-only verification status: all modifications across Rust, C ABI, C++ JNI, 
 ### 1 January 2027 — source-backed farm, decoration and wonder objectives
 
 - Added typed source-property flags for `farm`, `decoration`, and `wonder` building records. Goal progress no longer treats the broad 129 subcategory as proof of a farm or 411 as proof of a decoration.
-- Goal 3 now requires a worker production job on an actual source-marked farm. Goal 28 counts only buildings marked `decoration`; wonder milestones count only source-marked `wonder` buildings.
+- Goal 3 now requires a worker production job on an actual source-marked farm. Goals 4/36 count distinct farm buildings that have been collected, not repeated collections from one field. Goal 22/23 use the source armor property to distinguish light-archer facilities and units. Goal 28 counts only buildings marked `decoration`; wonder milestones count only source-marked `wonder` buildings.
 - Added catalogue-parser and native-session regression cases for factory-vs-farm classification, farm-worker assignment, decoration construction, and multi-stage wonder counts.
 - The source catalogue contains Cow (64) and Sheep (63) inventory items, but both can also be purchased; inventory possession is not proof of capture. Capture, ranch-deposit, and bring-animal objectives remain unavailable until an authoritative resource-drop/capture event is wired into the native session.
 
