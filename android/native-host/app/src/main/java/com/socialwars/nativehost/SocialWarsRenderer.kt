@@ -136,6 +136,10 @@ internal class SocialWarsRenderer(
     private val constructionGeometry = FloatGeometry(720)
     private val timelineBatchGeometry = FloatGeometry(MAX_TIMELINE_SPRITES * 24)
     private lateinit var timelineBatchBuffer: FloatBuffer
+    // Reuse selection-highlight geometry and projected corners between frames.
+    private val selectedHighlightGeometry = FloatGeometry(96)
+    private val selectedHighlightColor = floatArrayOf(1f, 0.76f, 0.22f, 0.96f)
+    private val selectedHighlightPoints = Array(4) { FloatArray(2) }
     private val lightTileColor = floatArrayOf(0.19f, 0.29f, 0.27f, 1f)
     private val darkTileColor = floatArrayOf(0.22f, 0.32f, 0.30f, 1f)
     private val gridEdgeColor = floatArrayOf(0.34f, 0.49f, 0.48f, 1f)
@@ -461,45 +465,24 @@ internal class SocialWarsRenderer(
         } ?: return
         val x = item.worldX
         val y = item.worldY
-        val points = arrayOf(
-            project(x, y),
-            project(x + 1f, y),
-            project(x + 1f, y + 1f),
-            project(x, y + 1f)
-        )
-        if (points.any { it == null }) return
-        val color = floatArrayOf(1f, 0.76f, 0.22f, 0.96f)
-        val geometry = FloatGeometry(96)
-        line(geometry, points[0]!!, points[1]!!, color)
-        line(geometry, points[1]!!, points[2]!!, color)
-        line(geometry, points[2]!!, points[3]!!, color)
-        line(geometry, points[3]!!, points[0]!!, color)
+        val p0 = selectedHighlightPoints[0]
+        val p1 = selectedHighlightPoints[1]
+        val p2 = selectedHighlightPoints[2]
+        val p3 = selectedHighlightPoints[3]
+        if (!projectInto(x, y, p0)
+            || !projectInto(x + 1f, y, p1)
+            || !projectInto(x + 1f, y + 1f, p2)
+            || !projectInto(x, y + 1f, p3)
+        ) return
 
-        val packed = geometry.toFloatArray()
-        val positions = FloatArray(packed.size / 6 * 2)
-        val colors = FloatArray(packed.size / 6 * 4)
-        var positionIndex = 0
-        var colorIndex = 0
-        var index = 0
-        while (index < packed.size) {
-            positions[positionIndex++] = packed[index++]
-            positions[positionIndex++] = packed[index++]
-            colors[colorIndex++] = packed[index++]
-            colors[colorIndex++] = packed[index++]
-            colors[colorIndex++] = packed[index++]
-            colors[colorIndex++] = packed[index++]
-        }
-
-        GLES20.glUseProgram(program)
-        GLES20.glEnable(GLES20.GL_BLEND)
-        GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
-        GLES20.glEnableVertexAttribArray(positionHandle)
-        GLES20.glEnableVertexAttribArray(colorHandle)
-        GLES20.glVertexAttribPointer(positionHandle, 2, GLES20.GL_FLOAT, false, 0, floatBuffer(positions))
-        GLES20.glVertexAttribPointer(colorHandle, 4, GLES20.GL_FLOAT, false, 0, floatBuffer(colors))
-        GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, positions.size / 2)
-        GLES20.glDisableVertexAttribArray(positionHandle)
-        GLES20.glDisable(GLES20.GL_BLEND)
+        val geometry = selectedHighlightGeometry
+        geometry.clear()
+        val color = selectedHighlightColor
+        line(geometry, p0, p1, color)
+        line(geometry, p1, p2, color)
+        line(geometry, p2, p3, color)
+        line(geometry, p3, p0, color)
+        drawSolidGeometry(geometry)
     }
 
     fun orderMoveAt(screenX: Float, screenY: Float, unitId: Long): String {
@@ -1448,30 +1431,38 @@ internal class SocialWarsRenderer(
         if (region.pageIndex !in textures.indices) return
         val anchor = project(worldX, worldY) ?: return
         val scale = zoom.coerceIn(0.55f, 2.5f) * 0.42
-        val corners = arrayOf(
-            instance.transform.point(0.0, 0.0),
-            instance.transform.point(region.width * 20.0, 0.0),
-            instance.transform.point(region.width * 20.0, region.height * 20.0),
-            instance.transform.point(0.0, region.height * 20.0)
-        )
-        val positions = corners.map { point ->
-            floatArrayOf(
-                anchor[0] + (point.first / 20.0 * scale * 2.0 / width).toFloat(),
-                anchor[1] - (point.second / 20.0 * scale * 2.0 / height).toFloat()
-            )
-        }
+        val transform = instance.transform
+        val twipWidth = region.width * 20.0
+        val twipHeight = region.height * 20.0
+        val x0 = transform.tx
+        val y0 = transform.ty
+        val x1 = transform.a * twipWidth + transform.tx
+        val y1 = transform.b * twipWidth + transform.ty
+        val x2 = transform.a * twipWidth + transform.c * twipHeight + transform.tx
+        val y2 = transform.b * twipWidth + transform.d * twipHeight + transform.ty
+        val x3 = transform.c * twipHeight + transform.tx
+        val y3 = transform.d * twipHeight + transform.ty
+        val p0x = anchor[0] + (x0 / 20.0 * scale * 2.0 / width).toFloat()
+        val p0y = anchor[1] - (y0 / 20.0 * scale * 2.0 / height).toFloat()
+        val p1x = anchor[0] + (x1 / 20.0 * scale * 2.0 / width).toFloat()
+        val p1y = anchor[1] - (y1 / 20.0 * scale * 2.0 / height).toFloat()
+        val p2x = anchor[0] + (x2 / 20.0 * scale * 2.0 / width).toFloat()
+        val p2y = anchor[1] - (y2 / 20.0 * scale * 2.0 / height).toFloat()
+        val p3x = anchor[0] + (x3 / 20.0 * scale * 2.0 / width).toFloat()
+        val p3y = anchor[1] - (y3 / 20.0 * scale * 2.0 / height).toFloat()
         val u0 = region.x.toFloat() / region.pageWidth
         val v0 = region.y.toFloat() / region.pageHeight
         val u1 = (region.x + region.width).toFloat() / region.pageWidth
         val v1 = (region.y + region.height).toFloat() / region.pageHeight
-        val vertices = floatBuffer(floatArrayOf(
-            positions[0][0], positions[0][1], u0, v0,
-            positions[3][0], positions[3][1], u0, v1,
-            positions[2][0], positions[2][1], u1, v1,
-            positions[0][0], positions[0][1], u0, v0,
-            positions[2][0], positions[2][1], u1, v1,
-            positions[1][0], positions[1][1], u1, v0
-        ))
+        val vertices = timelineBatchBuffer
+        vertices.clear()
+        vertices.put(p0x).put(p0y).put(u0).put(v0)
+        vertices.put(p3x).put(p3y).put(u0).put(v1)
+        vertices.put(p2x).put(p2y).put(u1).put(v1)
+        vertices.put(p0x).put(p0y).put(u0).put(v0)
+        vertices.put(p2x).put(p2y).put(u1).put(v1)
+        vertices.put(p1x).put(p1y).put(u1).put(v0)
+        vertices.flip()
         GLES20.glUseProgram(textureProgram)
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, textures[region.pageIndex])
@@ -1660,6 +1651,15 @@ internal class SocialWarsRenderer(
             centerX, centerY, zoom, width, height, tileWidth, tileHeight, x, y
         ) ?: return null
         return floatArrayOf(point[0] / width * 2f - 1f, 1f - point[1] / height * 2f)
+    }
+
+    private fun projectInto(x: Float, y: Float, destination: FloatArray): Boolean {
+        val point = NativeBridge.project(
+            centerX, centerY, zoom, width, height, tileWidth, tileHeight, x, y
+        ) ?: return false
+        destination[0] = point[0] / width * 2f - 1f
+        destination[1] = 1f - point[1] / height * 2f
+        return true
     }
 
     private fun marker(out: FloatGeometry, x: Float, y: Float, r: Float, g: Float, b: Float) {
