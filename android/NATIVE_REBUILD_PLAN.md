@@ -638,3 +638,7 @@ The Android GLES renderer now reuses selection-highlight geometry and projected-
 The Android session caches immutable building/unit catalogue costs after their first read, while reading current resource balances from the live native snapshot for each affordability decision. This avoids repeatedly parsing the full catalogue without allowing stale resource balances to affect purchase availability.
 
 These changes are source-level optimisations and have not been compiled, benchmarked, tested, or visually validated. No emulator/device run or APK build was performed.
+
+The renderer/JNI follow-up adds a projection entry point that writes screen coordinates into a caller-owned two-float array. The renderer now reuses dedicated projection scratch arrays for selection highlights, timeline batches, vector shapes, atlas sprites, and construction bars, avoiding new JNI result arrays in those repeated draw paths. Session status aggregation also counts workers/jobs and finds nearest completion times with direct loops instead of allocating temporary mapped/filtered lists. Combat-effect and sprite-hit lookups use the existing runtime sprite-key index.
+
+This follow-up is likewise source-only and remains uncompiled and unmeasured pending explicit validation approval.
