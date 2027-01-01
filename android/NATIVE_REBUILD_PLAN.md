@@ -717,7 +717,7 @@ Source-only verification status: all modifications across Rust, C ABI, C++ JNI, 
 - Added typed source-property flags for `farm`, `decoration`, and `wonder` building records. Goal progress no longer treats the broad 129 subcategory as proof of a farm or 411 as proof of a decoration.
 - Goal 3 now requires a worker production job on an actual source-marked farm. Goal 28 counts only buildings marked `decoration`; wonder milestones count only source-marked `wonder` buildings.
 - Added catalogue-parser and native-session regression cases for factory-vs-farm classification, farm-worker assignment, decoration construction, and multi-stage wonder counts.
-- Animal/ranch objectives remain disabled because the preserved catalogue has no cow/sheep unit definitions or ranch facility; no fake animal actions are substituted.
+- Cow/sheep capture milestones now read the original Cow (64) and Sheep (63) inventory quantities. Ranch-deposit/bring-animal objectives remain unavailable because the native slice has no animal movement or ranch-storage action.
 
 Source-only implementation; no test suite or build was run.
 
