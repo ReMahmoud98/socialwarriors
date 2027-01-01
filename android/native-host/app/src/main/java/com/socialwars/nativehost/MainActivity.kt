@@ -3043,6 +3043,7 @@ class MainActivity : Activity() {
     private fun showSettingsDialog() {
         val density = resources.displayMetrics.density
         fun dp(value: Int): Int = (value * density).toInt()
+        val preferences = getSharedPreferences(SETTINGS_FILE, MODE_PRIVATE)
         val currentScale = uiScale.coerceIn(MIN_UI_SCALE, MAX_UI_SCALE)
         val label = TextView(this).apply {
             text = "حجم الأزرار ولوحات الاختيار: " + (currentScale * 100).toInt() + "%"
@@ -3051,7 +3052,7 @@ class MainActivity : Activity() {
             setPadding(dp(8), dp(8), dp(8), dp(4))
         }
         val description = TextView(this).apply {
-            text = "غيّر الحجم لتسهيل اللمس والقراءة على شاشة هاتفك. يتم حفظ اختيارك تلقائياً."
+            text = "غيّر الحجم ومستوى الصوت لتناسب شاشة هاتفك. تُحفظ الإعدادات تلقائياً."
             textSize = 12f
             setTextColor(0xFFB6C4D1.toInt())
             setPadding(dp(8), dp(2), dp(8), dp(8))
@@ -3060,10 +3061,46 @@ class MainActivity : Activity() {
             text = "تشغيل الأصوات والمؤثرات"
             textSize = 13f
             setTextColor(0xFFE8F0F7.toInt())
-            isChecked = getSharedPreferences(SETTINGS_FILE, MODE_PRIVATE)
-                .getBoolean(EFFECTS_ENABLED_KEY, true)
+            isChecked = preferences.getBoolean(EFFECTS_ENABLED_KEY, true)
             setPadding(dp(8), dp(6), dp(8), dp(6))
         }
+
+        val effectsVolumeLabel = TextView(this).apply {
+            textSize = 12f
+            setTextColor(0xFFE8F0F7.toInt())
+            setPadding(dp(8), dp(4), dp(8), 0)
+        }
+        val effectsVolumeSeek = SeekBar(this).apply {
+            max = 100
+            progress = (audio.currentEffectsVolume() * 100f).toInt().coerceIn(0, max)
+        }
+        effectsVolumeLabel.text = "مستوى المؤثرات: " + effectsVolumeSeek.progress + "%"
+        effectsVolumeSeek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(bar: SeekBar?, progress: Int, fromUser: Boolean) {
+                effectsVolumeLabel.text = "مستوى المؤثرات: " + progress + "%"
+            }
+            override fun onStartTrackingTouch(bar: SeekBar?) = Unit
+            override fun onStopTrackingTouch(bar: SeekBar?) = Unit
+        })
+
+        val musicVolumeLabel = TextView(this).apply {
+            textSize = 12f
+            setTextColor(0xFFE8F0F7.toInt())
+            setPadding(dp(8), dp(4), dp(8), 0)
+        }
+        val musicVolumeSeek = SeekBar(this).apply {
+            max = 100
+            progress = (audio.currentMusicVolume() * 100f).toInt().coerceIn(0, max)
+        }
+        musicVolumeLabel.text = "مستوى الموسيقى: " + musicVolumeSeek.progress + "%"
+        musicVolumeSeek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(bar: SeekBar?, progress: Int, fromUser: Boolean) {
+                musicVolumeLabel.text = "مستوى الموسيقى: " + progress + "%"
+            }
+            override fun onStartTrackingTouch(bar: SeekBar?) = Unit
+            override fun onStopTrackingTouch(bar: SeekBar?) = Unit
+        })
+
         val seekBar = SeekBar(this).apply {
             max = ((MAX_UI_SCALE - MIN_UI_SCALE) * 100).toInt()
             progress = ((currentScale - MIN_UI_SCALE) * 100).toInt().coerceIn(0, max)
@@ -3081,6 +3118,16 @@ class MainActivity : Activity() {
             setPadding(dp(16), dp(6), dp(16), dp(4))
             addView(description)
             addView(effectsToggle)
+            addView(effectsVolumeLabel)
+            addView(effectsVolumeSeek, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ))
+            addView(musicVolumeLabel)
+            addView(musicVolumeSeek, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ))
             addView(label)
             addView(seekBar, LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
@@ -3095,24 +3142,32 @@ class MainActivity : Activity() {
             })
         }
         AlertDialog.Builder(this)
-            .setTitle("إعدادات الواجهة")
-            .setView(content)
+            .setTitle("إعدادات الواجهة والصوت")
+            .setView(ScrollView(this).apply { addView(content) })
             .setPositiveButton("تطبيق") { _, _ ->
                 val selectedScale = (MIN_UI_SCALE * 100 + seekBar.progress).toInt() / 100f
-                getSharedPreferences(SETTINGS_FILE, MODE_PRIVATE)
-                    .edit()
+                val selectedEffectsVolume = effectsVolumeSeek.progress / 100f
+                val selectedMusicVolume = musicVolumeSeek.progress / 100f
+                preferences.edit()
                     .putBoolean(EFFECTS_ENABLED_KEY, effectsToggle.isChecked)
+                    .putFloat(EFFECTS_VOLUME_KEY, selectedEffectsVolume)
+                    .putFloat(MUSIC_VOLUME_KEY, selectedMusicVolume)
                     .apply()
                 audio.setEffectsEnabled(effectsToggle.isChecked)
+                audio.setEffectsVolume(selectedEffectsVolume)
+                audio.setMusicVolume(selectedMusicVolume)
                 applyInterfaceScale(selectedScale)
             }
             .setNeutralButton("الافتراضي") { _, _ ->
-                getSharedPreferences(SETTINGS_FILE, MODE_PRIVATE)
-                    .edit()
+                preferences.edit()
                     .putBoolean(EFFECTS_ENABLED_KEY, true)
+                    .putFloat(EFFECTS_VOLUME_KEY, 0.85f)
+                    .putFloat(MUSIC_VOLUME_KEY, 0.35f)
                     .putInt(MUSIC_MODE_KEY, 0)
                     .apply()
                 audio.setEffectsEnabled(true)
+                audio.setEffectsVolume(0.85f)
+                audio.setMusicVolume(0.35f)
                 musicMode = 0
                 audio.setMusicEnabled(false)
                 applyInterfaceScale(DEFAULT_UI_SCALE)
