@@ -47,12 +47,16 @@ The SWF tools inspect FWS/CWS/ZWS without executing ActionScript. They extract J
 and lossless bitmaps with alpha provenance, root/nested timelines, and DefineShape/2/3/4 geometry
 including solid, gradient and bitmap-fill descriptors plus quadratic curves. Android rasterizes
 supported vector fills (including atlas-backed bitmap fills) to bounded textures and draws them in
-timeline order where no bitmap-region record exists. Unsupported shape records remain recorded;
-morph shapes, advanced clip/filter behavior, and exact Flash pixel parity remain open.
+timeline order where no bitmap-region record exists. Morph start/end rasters now cross-fade at the
+actual PlaceObject ratio with interpolated bounds, avoiding the previous midpoint snap. True
+per-vertex morph interpolation, remaining unsupported shape records, advanced filter parity, and
+exact Flash pixel parity remain open.
 
 The Android GLES2 host loads the expanded 265-source sprite pack, 24 original combat-FX SWFs, 42
-original English UI/campaign images, 264 exact source-matched building/unit thumbnails, and 21
-original MP3 UI/combat/music sounds. It validates source hashes, builds per-source bitmap atlases, advances nested SWF timelines
+original English UI/campaign images, 264 exact source-matched building/unit thumbnails, and all 140
+original MP3 UI/unit/combat/music sounds (about 5.8 MB before packaging metadata). Audio assets are
+SHA-256 checked; common effects preload while the remaining unit voices/effects load on demand.
+It validates source hashes, builds per-source bitmap atlases, advances nested SWF timelines
 independently, batches contiguous bitmap quads, renders supported vector shapes in display-list
 order, and plays weapon-specific original bullet, rocket, laser, smoke, water and explosion timelines at Rust combat-event positions and dispatches
 matching original MP3 hit sounds. Optional background and battle music can be switched from the UI. Memory ceilings bound atlas pixels, vector pixels, vector texture count, and bitmap-fill
@@ -105,8 +109,9 @@ richer AI, remaining morph/filter/font support, exact sprite registration/depth 
 visual verification remain open. Original `upgrades_to` links are imported and validated against
 the catalogue; completed buildings now execute the linked upgrade after target-level, resource,
 inventory, footprint, collision and worker-assignment checks. Upgrade instance IDs and placement
-are preserved, and target build timers and XP rewards are applied. A first original MP3 sound pack is now wired to UI/build/train/combat actions, with
-optional background and battle music; full sound coverage and sound mixing remain open. Ruffle
+are preserved, and target build timers and XP rewards are applied. The full original 140-file MP3 library is packaged under the existing 8 MiB aggregate ceiling;
+common effects preload and all remaining sounds are available through on-demand loading. Sound
+mixing, richer action-specific voice routing, and target-device verification remain open. Ruffle
 remains available as a fallback.
 
 ## Work streams
@@ -699,7 +704,7 @@ Source-only verification status: all Rust, C header, C++ JNI, and Android Kotlin
    - Enabled Air unit flight over building footprints (`order_unit_move_for_domain`), standoff ranged routing (`attack_range`), transient sidestep collision avoidance (`step_aside_toward`), `attack_cooldown` enforcement, anti-air Rocket Launcher prioritization (+50% damage bonus), and autonomous hostile target prioritization.
 
 3. **SWF Asset Extraction, Allow-Lists & GLES2 Renderer (`tools/`, `runtime-*.txt`, `NativeVectorShapeLoader.kt`, `NativeTimelinePlayer.kt`, `SocialWarsRenderer.kt`)**:
-   - Implemented `DefineMorphShape`/`DefineMorphShape2` start+end edge/style extraction in `swf_extract_shapes.py` (with bounded `endBitmap` rasterization and ratio-based selection in `NativeVectorShapeLoader.kt` / `SocialWarsRenderer.kt`), fixed gradient bounds and `swfMatrix` twip translation, and added `swf_timeline.py` `_parse_filter_list` parsing while preserving opaque fallback compatibility.
+   - Implemented `DefineMorphShape`/`DefineMorphShape2` start+end edge/style extraction in `swf_extract_shapes.py` (with bounded `endBitmap` rasterization and per-ratio endpoint cross-fading plus interpolated bounds in `SocialWarsRenderer.kt`; true vertex interpolation remains open), fixed gradient bounds and `swfMatrix` twip translation, and added `swf_timeline.py` `_parse_filter_list` parsing while preserving opaque fallback compatibility.
    - Added animation-state segment selection (`idle`/`move`/`attack`/`die`), GL blend mode switching, and `GL_SCISSOR_TEST` clip-rect support in `NativeTimelinePlayer.kt` and `SocialWarsRenderer.kt`, fixed Air unit (`layer == 2`) hit-testing/FX/selection parity, and expanded `runtime-ui-assets.txt`, `runtime-audio-assets.txt`, `runtime-fx.txt`, and `NativeAudioAssets.kt`.
 
 4. **Android Native UI (`MainActivity.kt`)**:
@@ -707,4 +712,11 @@ Source-only verification status: all Rust, C header, C++ JNI, and Android Kotlin
 
 Source-only verification status: all modifications across Rust, C ABI, C++ JNI, Python SWF tools, and Android Kotlin were statically reviewed without running builds, tests, or APK packaging.
 
+### 1 January 2027 — morph ratio rendering and complete original audio catalogue
+
+- Replaced the binary 50% morph endpoint switch with continuous endpoint cross-fading driven by the SWF PlaceObject ratio; the rendered bounds are interpolated between start/end RECTs. This is a bounded raster approximation, not true per-vertex shape interpolation.
+- Expanded the audio allow-list from the curated subset to all 140 original MP3 files (5,803,106 source bytes), retaining the existing 8 MiB package ceiling and per-file SHA-256 checks.
+- Added on-demand SoundPool loading for audio catalogue entries not in the common startup preload list, avoiding the need to decode the full library at launch.
+
+Source changes only. No tests, Gradle compilation, emulator/device run, or APK build were executed.
 
