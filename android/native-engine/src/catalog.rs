@@ -218,6 +218,7 @@ impl NativeCatalog {
                     .is_some_and(|value| value > 0);
                 let raises_population_cap = number(properties.get("raisePopulationCap"))
                     .is_some_and(|value| value > 0);
+                let is_farm = number(properties.get("farm")).is_some_and(|value| value > 0);
                 let is_silo = number(properties.get("silo")).is_some_and(|value| value > 0);
                 let is_depot = number(properties.get("depot")).is_some_and(|value| value > 0);
                 let mut attack_damage = number(item.get("attack"))
@@ -242,7 +243,7 @@ impl NativeCatalog {
                     in_store, category_id, subcategory_id, display_order,
                     build_time_seconds, experience_reward, trains_unit_ids, upgrade_to,
                     upgrade_inventory_requirements, population, unit_capacity,
-                    grants_population, raises_population_cap, is_silo, is_depot,
+                    grants_population, raises_population_cap, is_farm, is_silo, is_depot,
                     cost, sprite_key, collect_amount, collect_resource, collect_experience,
                     activation_seconds, max_collects, attack_damage, attack_range,
                 };
