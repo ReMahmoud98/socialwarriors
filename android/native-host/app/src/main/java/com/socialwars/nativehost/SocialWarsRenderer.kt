@@ -18,6 +18,7 @@ internal class SocialWarsRenderer(
 ) : GLSurfaceView.Renderer {
     private data class NativeSceneSprite(
         val instanceId: Long,
+        val owner: Int,
         val spriteKey: String,
         val worldX: Float,
         val worldY: Float,
@@ -353,7 +354,7 @@ internal class SocialWarsRenderer(
         val padding = 12f * context.resources.displayMetrics.density
 
         for (item in nativeSceneSprites.asReversed()) {
-            if (item.layer != 1) continue
+            if (item.layer != 1 || item.owner != 1) continue
             val bounds = spriteHitBounds(item, now) ?: continue
             val dx = when {
                 screenX < bounds[0] -> bounds[0] - screenX
@@ -927,6 +928,7 @@ internal class SocialWarsRenderer(
                 updated.add(
                     NativeSceneSprite(
                         instanceId = instanceId,
+                        owner = item.optInt("owner", -1),
                         spriteKey = item.getString("sprite_key"),
                         worldX = item.getDouble("world_x").toFloat(),
                         worldY = item.getDouble("world_y").toFloat(),
