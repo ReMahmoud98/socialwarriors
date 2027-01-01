@@ -489,6 +489,7 @@ pub fn world_state_checksum(world: &World) -> u64 {
         mix(&mut hash, *definition_id as u64);
         mix(&mut hash, *count);
     }
+    mix(&mut hash, world.lifetime_expansions_bought);
     mix(&mut hash, world.lifetime_group_move_orders);
     mix(&mut hash, world.lifetime_trees_harvested);
     mix(&mut hash, world.enemy_buildings_destroyed);
