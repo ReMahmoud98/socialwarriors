@@ -1047,6 +1047,9 @@ impl NativeSession {
         let mut next_world = self.world.clone();
         let instance_id = next_world.spawn_unit_with_hp(definition, position, owner, max_hp)
             .map_err(SessionError::Engine)?;
+        if owner == PLAYER_SELF {
+            next_world.record_unit_trained(definition_id);
+        }
         grant_experience(
             &mut next_world, definition.experience_reward, &self.catalog.levels,
         )?;
@@ -1785,6 +1788,9 @@ impl NativeSession {
                                 attack_cooldown: 0,
                                 owner: item.owner,
                             });
+                            if item.owner == PLAYER_SELF {
+                                self.world.record_unit_trained(item.definition_id);
+                            }
                             grant_experience(&mut self.world, def.experience_reward, &self.catalog.levels)?;
                             continue;
                         }
@@ -2268,15 +2274,17 @@ fn count_owned_buildings_matching(
         .count() as u64
 }
 
-fn count_owned_units_matching(
+fn count_trained_units_matching(
     world: &World,
     catalog: &NativeCatalog,
     predicate: impl Fn(&crate::UnitDefinition) -> bool,
 ) -> u64 {
-    world.units.values()
-        .filter(|unit| unit.owner == PLAYER_SELF)
-        .filter(|unit| catalog.units.get(&unit.definition_id).is_some_and(&predicate))
-        .count() as u64
+    world.lifetime_units_trained.iter()
+        .filter(|(definition_id, _)| {
+            catalog.units.get(definition_id).is_some_and(&predicate)
+        })
+        .map(|(_, count)| *count)
+        .sum()
 }
 
 fn sum_owned_collections_matching(
@@ -2328,15 +2336,18 @@ fn evaluate_goal_progress(
         ),
         // Build houses and reach the original population milestones.
         7 | 19 => count_owned_buildings_matching(
-            world, catalog, |definition| definition.grants_population
+            world, catalog, |definition| {
+                definition.grants_population && definition.subcategory_id == 111
+            }
         ),
         37 | 46 | 58 | 70 | 85 => calculate_population_snapshot(world, catalog).used,
         // Workers and trainable units.
-        2 => count_owned_units_matching(world, catalog, |definition| definition.is_worker),
+        2 => world.lifetime_units_trained.get(&1001).copied().unwrap_or(0),
+        // The preserved basic Academy I is the source facility for the starter soldier.
         8 => count_owned_buildings_matching(
-            world, catalog, |definition| !definition.trains_unit_ids.is_empty()
+            world, catalog, |definition| definition.trains_unit_ids.contains(&1007)
         ),
-        9 => count_owned_units_matching(world, catalog, |definition| {
+        9 => count_trained_units_matching(world, catalog, |definition| {
             definition.name.to_ascii_lowercase().contains("spear")
         }),
         22 => count_owned_buildings_matching(world, catalog, |building| {
@@ -2346,7 +2357,7 @@ fn evaluate_goal_progress(
                 })
             })
         }),
-        23 => count_owned_units_matching(world, catalog, |definition| {
+        23 => count_trained_units_matching(world, catalog, |definition| {
             definition.name.to_ascii_lowercase().contains("archer")
         }),
         // Source-specific collection and production objectives.
@@ -2355,15 +2366,14 @@ fn evaluate_goal_progress(
         ),
         12 | 38 | 49 | 61 | 73 => world.lifetime_collection_events.gold.max(0) as u64,
         5 | 32 | 44 | 55 | 67 | 80 => world.lifetime_trees_harvested,
-        20 => count_owned_buildings_matching(
-            world, catalog, |definition| {
-                definition.collect_resource == Some(ResourceKind::Gold)
-                    && definition.collect_amount > 0
-            }
-        ),
-        21 => count_workers_assigned_to_matching_buildings(
-            world, catalog, |definition| definition.collect_resource == Some(ResourceKind::Gold)
-        ),
+        20 => count_owned_buildings_matching(world, catalog, |definition| {
+            definition.name.to_ascii_lowercase().contains("gold mine")
+                && definition.collect_amount > 0
+        }),
+        21 => count_workers_assigned_to_matching_buildings(world, catalog, |definition| {
+            definition.name.to_ascii_lowercase().contains("gold mine")
+                && definition.collect_amount > 0
+        }),
         // Structures with reliable preserved catalogue classifications.
         28 => count_owned_buildings_matching(
             world, catalog, |definition| definition.subcategory_id == 411
