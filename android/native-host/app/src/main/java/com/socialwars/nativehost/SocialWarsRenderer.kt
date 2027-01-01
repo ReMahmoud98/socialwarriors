@@ -1316,35 +1316,37 @@ internal class SocialWarsRenderer(
             if (pendingKey != null && pendingKey != key) flushBatch()
             if (pendingKey == null) pendingKey = key
 
-            val corners = arrayOf(
-                instance.transform.point(0.0, 0.0),
-                instance.transform.point(region.width * 20.0, 0.0),
-                instance.transform.point(region.width * 20.0, region.height * 20.0),
-                instance.transform.point(0.0, region.height * 20.0)
-            )
-            val positions = corners.map { point ->
-                floatArrayOf(
-                    anchor[0] + (point.first / 20.0 * scale * 2.0 / width).toFloat(),
-                    anchor[1] - (point.second / 20.0 * scale * 2.0 / height).toFloat()
-                )
-            }
+            val transform = instance.transform
+            val twipWidth = region.width * 20.0
+            val twipHeight = region.height * 20.0
+            val x0 = transform.tx
+            val y0 = transform.ty
+            val x1 = transform.a * twipWidth + transform.tx
+            val y1 = transform.b * twipWidth + transform.ty
+            val x2 = transform.a * twipWidth + transform.c * twipHeight + transform.tx
+            val y2 = transform.b * twipWidth + transform.d * twipHeight + transform.ty
+            val x3 = transform.c * twipHeight + transform.tx
+            val y3 = transform.d * twipHeight + transform.ty
+            val p0x = anchor[0] + (x0 / 20.0 * scale * 2.0 / width).toFloat()
+            val p0y = anchor[1] - (y0 / 20.0 * scale * 2.0 / height).toFloat()
+            val p1x = anchor[0] + (x1 / 20.0 * scale * 2.0 / width).toFloat()
+            val p1y = anchor[1] - (y1 / 20.0 * scale * 2.0 / height).toFloat()
+            val p2x = anchor[0] + (x2 / 20.0 * scale * 2.0 / width).toFloat()
+            val p2y = anchor[1] - (y2 / 20.0 * scale * 2.0 / height).toFloat()
+            val p3x = anchor[0] + (x3 / 20.0 * scale * 2.0 / width).toFloat()
+            val p3y = anchor[1] - (y3 / 20.0 * scale * 2.0 / height).toFloat()
             val u0 = region.x.toFloat() / region.pageWidth
             val v0 = region.y.toFloat() / region.pageHeight
             val u1 = (region.x + region.width).toFloat() / region.pageWidth
             val v1 = (region.y + region.height).toFloat() / region.pageHeight
 
-            fun vertex(position: FloatArray, u: Float, v: Float) {
-                pending.add(position[0])
-                pending.add(position[1])
-                pending.add(u)
-                pending.add(v)
-            }
-            vertex(positions[0], u0, v0)
-            vertex(positions[3], u0, v1)
-            vertex(positions[2], u1, v1)
-            vertex(positions[0], u0, v0)
-            vertex(positions[2], u1, v1)
-            vertex(positions[1], u1, v0)
+            // Emit the two triangles directly; avoid allocating corner/position arrays per sprite.
+            pending.add(p0x); pending.add(p0y); pending.add(u0); pending.add(v0)
+            pending.add(p3x); pending.add(p3y); pending.add(u0); pending.add(v1)
+            pending.add(p2x); pending.add(p2y); pending.add(u1); pending.add(v1)
+            pending.add(p0x); pending.add(p0y); pending.add(u0); pending.add(v0)
+            pending.add(p2x); pending.add(p2y); pending.add(u1); pending.add(v1)
+            pending.add(p1x); pending.add(p1y); pending.add(u1); pending.add(v0)
         }
         flushBatch()
         GLES20.glDisableVertexAttribArray(texturePositionHandle)
