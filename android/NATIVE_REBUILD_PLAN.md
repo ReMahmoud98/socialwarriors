@@ -648,3 +648,9 @@ This follow-up is likewise source-only and remains uncompiled and unmeasured pen
 Training now enforces the same source-derived population-capacity calculation already exposed in the Android world snapshot. The calculation is shared between the training command and UI snapshot, including the original starting allowance, completed housing, population-cap buildings, per-level allowance, and configured hard cap. Training beyond available population is rejected inside the Rust session with a dedicated C ABI status and Arabic Android feedback; the UI check is no longer the only protection.
 
 A source-only regression case fills the level-one allowance, confirms the native training command is rejected without spending resources or creating a unit, then adds a source-defined house and confirms training succeeds within the increased capacity. Tests, compilation, emulator/device validation, and APK packaging were not run.
+
+### 1 January 2027 — worker production claim integrity
+
+A completed worker shift now verifies the live worker still exists, retains its assigned owner and harvesting role, and that its original production building still exists, remains owned by the same player, and still has the resource-production capability recorded by the job. A removed worker or destroyed depot can no longer yield a completed reward during the interval before normal simulation cleanup. Rejected claims do not credit resources or consume the saved job; the normal simulation cleanup continues to remove orphaned jobs.
+
+Source-only regression coverage exercises both the removed-depot and removed-worker cases. Tests and builds were not run.
