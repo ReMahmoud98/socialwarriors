@@ -173,6 +173,27 @@ internal class NativeGameSession private constructor(initialHandle: Long) : Auto
     }
 
     @Synchronized
+    fun orderGroupMove(unitIds: List<Long>, x: Int, y: Int) {
+        require(unitIds.size in 2..16) { "حدد وحدتين إلى 16 وحدة للحركة الجماعية" }
+        require(unitIds.distinct().size == unitIds.size) { "قائمة الوحدات تحتوي على تكرار" }
+        val sequence = org.json.JSONObject(snapshotJson()).optLong("command_seq", 0L) + 1L
+        val members = org.json.JSONArray()
+        unitIds.forEach { members.put(it) }
+        val command = org.json.JSONObject()
+            .put("seq", sequence)
+            .put(
+                "command",
+                org.json.JSONObject()
+                    .put("type", "order_move_group")
+                    .put("unit_ids", members)
+                    .put("x", x)
+                    .put("y", y)
+            )
+            .toString()
+        applyCommandJson(command)
+    }
+
+    @Synchronized
     fun orderAttack(unitId: Long, targetBuildingId: Long) {
         checkStatus(
             NativeBridge.orderAttack(checkedHandle(), unitId, targetBuildingId),
