@@ -125,6 +125,7 @@ struct GoalCatalogEntry<'a> {
     reward: i64,
 }
 
+#[derive(Serialize)]
 struct NativeCatalogSnapshot<'a> {
     schema_version: u32,
     buildings: Vec<BuildingCatalogEntry<'a>>,
@@ -1899,7 +1900,7 @@ fn advance_level_progression(
             session.seed_unit(1002, GridPoint { x: 0, y: 0 }, 1).unwrap();
             let save = session.save_json().unwrap();
 
-            let restored = NativeSession::from_save(&save).unwrap();
+            let mut restored = NativeSession::from_save(&save).unwrap();
             assert_eq!(restored.tick(), session.tick());
             let snapshot: serde_json::Value =
                 serde_json::from_slice(&restored.snapshot_json().unwrap()).unwrap();
