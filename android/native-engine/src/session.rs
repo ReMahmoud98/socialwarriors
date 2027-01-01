@@ -4166,7 +4166,12 @@ fn advance_level_progression(
             ));
 
             let legacy = r#"{
-                "playerInfo": {"default_map": 0, "cash": 55},
+                "playerInfo": {
+                    "default_map": 0,
+                    "cash": 55,
+                    "name": "Player Account",
+                    "map_names": ["Legacy Empire"]
+                },
                 "privateState": {"inventoryItems": {"2": 4}},
                 "maps": [{
                     "gold": 1200, "wood": 600, "oil": 300, "steel": 400, "xp": 50,
@@ -4178,6 +4183,7 @@ fn advance_level_progression(
             assert_eq!(report.imported_units, 1);
             assert_eq!(imported.world.resources.cash, 55);
             assert_eq!(imported.world.inventory.get(&2), Some(&4));
+            assert_eq!(imported.world.empire_name, "Legacy Empire");
         }
     }
 
