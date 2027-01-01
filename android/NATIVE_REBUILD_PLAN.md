@@ -104,9 +104,9 @@ rewards. Worker shift assignment, persisted production jobs, reward claiming, ch
 grant/consumption, and executable source-linked building upgrades are now implemented across Rust,
 C ABI, JNI and Android controls. Remaining economy work includes verifying worker-yield rounding,
 automatic production/idle progression, exact storage caps and silo rules, plus connecting inventory
-rewards to quests, campaigns, collections and store flows. Research, complete mission/campaign flow,
-richer AI, remaining morph/filter/font support, exact sprite registration/depth and target-device
-visual verification remain open. Original `upgrades_to` links are imported and validated against
+rewards to quests, campaigns, collections and store flows. Research Lab and a 12-stage campaign are implemented in the native slice; source-parity/balance review,
+complete original mission/quest content, richer AI, remaining morph/filter/font support, exact sprite
+registration/depth and target-device visual verification remain open. Original `upgrades_to` links are imported and validated against
 the catalogue; completed buildings now execute the linked upgrade after target-level, resource,
 inventory, footprint, collision and worker-assignment checks. Upgrade instance IDs and placement
 are preserved, and target build timers and XP rewards are applied. The full original 140-file MP3 library is packaged under the existing 8 MiB aggregate ceiling;
