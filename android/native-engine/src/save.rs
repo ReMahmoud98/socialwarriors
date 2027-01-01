@@ -220,6 +220,7 @@ mod tests {
             experience_reward: 0, trains_unit_ids: Vec::new(), upgrade_to: None,
             upgrade_inventory_requirements: std::collections::BTreeMap::new(), population: 0,
             unit_capacity: 0, grants_population: false, raises_population_cap: false,
+            is_farm: false, is_decoration: false, is_wonder: false,
             is_silo: false, is_depot: false, collect_amount: 0, collect_resource: None, collect_experience: 0,
             activation_seconds: 0, max_collects: 0, attack_damage: 0, attack_range: 0,
         };
@@ -239,6 +240,7 @@ mod tests {
             experience_reward: 0, trains_unit_ids: Vec::new(), upgrade_to: None,
             upgrade_inventory_requirements: std::collections::BTreeMap::new(), population: 0,
             unit_capacity: 0, grants_population: false, raises_population_cap: false,
+            is_farm: false, is_decoration: false, is_wonder: false,
             is_silo: false, is_depot: false, collect_amount: 0, collect_resource: None, collect_experience: 0,
             activation_seconds: 0, max_collects: 0, attack_damage: 0, attack_range: 0,
         };
@@ -270,6 +272,7 @@ mod tests {
             experience_reward: 0, trains_unit_ids: Vec::new(), upgrade_to: None,
             upgrade_inventory_requirements: std::collections::BTreeMap::new(), population: 0,
             unit_capacity: 0, grants_population: false, raises_population_cap: false,
+            is_farm: false, is_decoration: false, is_wonder: false,
             is_silo: false, is_depot: false, collect_amount: 0, collect_resource: None,
             collect_experience: 0, activation_seconds: 0, max_collects: 0,
             attack_damage: 0, attack_range: 0,
@@ -307,6 +310,7 @@ mod tests {
             experience_reward: 0, trains_unit_ids: Vec::new(), upgrade_to: None,
             upgrade_inventory_requirements: std::collections::BTreeMap::new(), population: 0,
             unit_capacity: 0, grants_population: false, raises_population_cap: false,
+            is_farm: false, is_decoration: false, is_wonder: false,
             is_silo: false, is_depot: false, collect_amount: 0, collect_resource: None, collect_experience: 0,
             activation_seconds: 0, max_collects: 0, attack_damage: 0, attack_range: 0,
         };
