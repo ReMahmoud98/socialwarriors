@@ -712,6 +712,16 @@ Source-only verification status: all Rust, C header, C++ JNI, and Android Kotlin
 
 Source-only verification status: all modifications across Rust, C ABI, C++ JNI, Python SWF tools, and Android Kotlin were statically reviewed without running builds, tests, or APK packaging.
 
+### 1 January 2027 — verifiable single-player goals and lifetime progress
+
+- Replaced the goal-description keyword heuristic with explicit source-catalogue mappings for supported build, population, worker, training, farm, gold-collection, decoration, wonder, market, and facility objectives. Target counts are read from goal titles only; unrelated numbers in hints/descriptions can no longer inflate requirements.
+- Objectives whose original actions are not implemented in the offline native slice (friend visits, map expansion, animal capture, tree/stone interaction beyond supported tree resources, and other social-era actions) remain unclaimable rather than being completed by unrelated buildings.
+- Added backwards-compatible lifetime resource totals, collection-event counts, tree-harvest counts, enemy building/unit destruction counts, and troll defeat counts. These are recorded from successful native collection/worker reward paths and player-caused combat destruction events, then used by supported quest objectives.
+- Added the new durable counters to the deterministic world checksum. Added source regression cases for objective specificity, lifetime counter save/restore, old-save defaults, and player-caused combat progress.
+- Android audio settings now expose independent persisted volume sliders for sound effects and background/battle music.
+
+All changes in this section are source-only. Tests, compilation, emulator/device validation, and APK packaging remain unrun.
+
 ### 1 January 2027 — bounded audio residency and safe legacy map sizing
 
 - SoundPool now keeps a least-recently-used cache of at most 36 decoded effects. Evicted effects remain available in the packaged 140-file audio library and are verified/reloaded on demand.
