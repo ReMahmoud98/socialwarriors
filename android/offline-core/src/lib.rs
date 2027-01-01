@@ -911,7 +911,7 @@ mod legacy_map_item_tests {
         assert_eq!(snapshot.maps.len(), 2);
         assert_eq!(snapshot.maps[0].items.as_ref().unwrap().len(), 0);
         assert_eq!(snapshot.maps[0].expansion_ids, Some(Vec::new()));
-        assert_eq!(snapshot.maps[1].items, None);
+        assert!(snapshot.maps[1].items.is_none());
         assert_eq!(snapshot.maps[1].expansion_ids, None);
         assert_eq!(snapshot.maps[1].metadata["scenario"], "without-expansions-or-items");
     }
