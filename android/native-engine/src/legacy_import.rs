@@ -78,15 +78,15 @@ pub fn import_legacy_save_to_world(
     let mut max_y: i32 = 19;
     for entry in &raw_items {
         if let Some(def) = catalog.buildings.get(&entry.item_id) {
-            max_x = max_x.max(entry.x + def.width as i32 - 1);
-            max_y = max_y.max(entry.y + def.height as i32 - 1);
+            max_x = max_x.max(entry.x.saturating_add((def.width as i32).saturating_sub(1)));
+            max_y = max_y.max(entry.y.saturating_add((def.height as i32).saturating_sub(1)));
         } else {
             max_x = max_x.max(entry.x);
             max_y = max_y.max(entry.y);
         }
     }
-    let width = u16::try_from((max_x + 1).clamp(20, 120)).unwrap_or(100);
-    let height = u16::try_from((max_y + 1).clamp(20, 120)).unwrap_or(100);
+    let width = u16::try_from(max_x.saturating_add(1).clamp(20, 120)).unwrap_or(100);
+    let height = u16::try_from(max_y.saturating_add(1).clamp(20, 120)).unwrap_or(100);
 
     let mut world = World::new(
         width,
