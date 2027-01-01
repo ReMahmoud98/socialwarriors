@@ -69,6 +69,7 @@ internal class SocialWarsSurface(
         selectedGroupUnitIds.clear()
         selectedUnitId = null
         selectedGroupUnitIds.clear()
+        queueEvent { gameRenderer.setSelectedUnit(null) }
         selectedBuildingDefinitionId = null
         selectedBuildingInstanceId = null
         selectedWorkerProductionOption = null
@@ -377,6 +378,7 @@ internal class SocialWarsSurface(
                             selectedGroupUnitIds.add(selected)
                         }
                         selectedUnitId = selected
+                        queueEvent { gameRenderer.setSelectedUnits(selectedGroupUnitIds) }
                         onUnitSelected?.invoke(selected)
                         onCommandFeedback?.invoke(
                             "الوحدات المحددة: ${selectedGroupUnitIds.size} / 16 — اضغط تأكيد التحديد عند الانتهاء"
@@ -389,13 +391,18 @@ internal class SocialWarsSurface(
         if (mode == CommandMode.GROUP_MOVE) {
             val group = selectedGroupUnitIds.toList()
             commandMode = CommandMode.NONE
-            selectedGroupUnitIds.clear()
-            selectedUnitId = null
             queueEvent {
                 val result = gameRenderer.orderGroupMoveAt(x, y, group)
-                gameRenderer.setSelectedUnit(null)
                 post {
-                    onUnitSelected?.invoke(null)
+                    if (result.startsWith("تم إصدار حركة جماعية")) {
+                        selectedGroupUnitIds.clear()
+                        selectedUnitId = null
+                        queueEvent { gameRenderer.setSelectedUnit(null) }
+                        onUnitSelected?.invoke(null)
+                    } else {
+                        commandMode = CommandMode.GROUP_MOVE
+                        queueEvent { gameRenderer.setSelectedUnits(selectedGroupUnitIds) }
+                    }
                     onCommandFeedback?.invoke(result)
                 }
             }
