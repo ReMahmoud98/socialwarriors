@@ -2540,9 +2540,8 @@ fn evaluate_goal_progress(
         28 => count_owned_buildings_matching(
             world, catalog, |definition| definition.is_decoration
         ),
-        34 => count_owned_buildings_matching(world, catalog, |definition| {
-            definition.name.to_ascii_lowercase().contains("cow farm")
-        }),
+        // The source Cow Farm is a collectable field, not a ranch that stores captured cows.
+        34 => 0,
         13 | 24 | 30 | 39 | 48 | 60 | 72 | 86 => world.trolls_defeated,
         26 | 40 | 50 | 62 | 74 | 87 => world.enemy_buildings_destroyed,
         54 | 66 | 79 | 90 => count_owned_buildings_matching(
@@ -4077,6 +4076,13 @@ fn advance_level_progression(
             assert_eq!(session.goal_progress(3), Some((0, 1, false)));
             session.assign_worker(farm_worker, farm, PLAYER_SELF, 1, 1_700_000_001).unwrap();
             assert_eq!(session.goal_progress(3), Some((1, 1, true)));
+        }
+
+        #[test]
+        fn cow_ranch_goal_does_not_count_the_cow_farm_field() {
+            let mut session = NativeSession::new(20, 20, rich_resources()).unwrap();
+            session.seed_building(110, GridPoint { x: 2, y: 2 }, 0).unwrap();
+            assert_eq!(session.goal_progress(34), Some((0, 1, false)));
         }
 
         #[test]
