@@ -3737,6 +3737,7 @@ fn advance_level_progression(
             assert_eq!(session.goal_progress(1), Some((1, 1, true)));
             assert_eq!(session.goal_progress(18), Some((1, 5, false)));
             assert_eq!(session.goal_progress(4), Some((0, 1, false)));
+            assert_eq!(session.goal_progress(17), Some((0, 1, false)));
 
             session.world.buildings.get_mut(&farm_id).unwrap().collections_used = 1;
             assert_eq!(session.goal_progress(4), Some((1, 1, true)));
