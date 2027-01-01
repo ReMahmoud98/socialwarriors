@@ -108,7 +108,7 @@ pub fn import_legacy_save_to_world(
         .map(|entries| {
             entries.iter()
                 .filter_map(|entry| as_i64(Some(entry)))
-                .filter(|id| *id > 0)
+                .filter(|id| *id > 0 && *id <= u16::MAX as i64)
                 .collect::<std::collections::BTreeSet<_>>()
                 .len()
         })
