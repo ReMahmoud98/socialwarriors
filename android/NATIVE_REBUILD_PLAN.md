@@ -590,3 +590,11 @@ The following maintenance changes were committed directly to `main` after the la
 - Refreshed the native-engine and Android-host README status/counts to match the 265 selected runtime sprite sources, 264 source-matched thumbnails, 42 UI/campaign images, 24 combat-FX sources, and 21 audio files.
 
 These are source-level changes only. No Rust compilation, Kotlin/NDK/Gradle build, test suite, emulator run, device validation, or APK packaging was performed. Their runtime behavior and performance impact therefore remain unverified.
+
+### 1 January 2027 — native ownership rules and camera navigation
+
+The native player-command boundary now verifies unit ownership before accepting move or attack orders. Enemy-owned units cannot be controlled through the player session, and player-owned units cannot be ordered to attack player-owned buildings. Dedicated C ABI status codes are mapped to Arabic Android feedback. Android scene hit-testing now selects only player-owned units. The session source also includes regression coverage for enemy-unit control, friendly-fire rejection, and valid attacks against enemy buildings.
+
+The Android isometric camera now clamps its center using the actual viewport and zoom extents after pan, zoom, and surface resize, preventing gestures from moving the playable map completely off-screen.
+
+The regression tests were added as source only and were not run. No Rust/Kotlin/NDK/Gradle compilation, emulator run, physical-device validation, or APK build was performed.
