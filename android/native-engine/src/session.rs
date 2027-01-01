@@ -3506,8 +3506,27 @@ fn advance_level_progression(
         }
 
         #[test]
+        fn farm_objectives_count_only_farm_buildings_and_their_collections() {
+            let mut session = NativeSession::new(20, 20, rich_resources()).unwrap();
+            session.seed_building(2, GridPoint { x: 2, y: 2 }, 0).unwrap();
+            let farm_id = session.seed_building(108, GridPoint { x: 6, y: 2 }, 0).unwrap();
+
+            assert_eq!(session.goal_progress(1), Some((1, 1, true)));
+            assert_eq!(session.goal_progress(18), Some((1, 5, false)));
+            assert_eq!(session.goal_progress(4), Some((0, 1, false)));
+
+            session.world.buildings.get_mut(&farm_id).unwrap().collections_used = 1;
+            assert_eq!(session.goal_progress(4), Some((1, 1, true)));
+            assert_eq!(session.goal_progress(36), Some((1, 5, false)));
+        }
+
+        #[test]
         fn goals_store_import_and_verified_commands_prevent_duplicates() {
             let mut session = NativeSession::new(20, 20, rich_resources()).unwrap();
+            // Unsupported social-era goals must never become claimable from generic buildings.
+            assert_eq!(session.goal_progress(25), Some((0, 1, false)));
+            assert_eq!(session.goal_progress(5), Some((0, 7, false)));
+            assert!(matches!(session.claim_goal(25), Err(SessionError::GoalNotCompleted)));
             // Empty fresh world cannot claim unfulfilled goals.
             if let Some(unmet_id) = session.catalog.goals.iter()
                 .find(|g| session.goal_progress(g.id).is_some_and(|(_, _, done)| !done))
@@ -3522,6 +3541,12 @@ fn advance_level_progression(
             session.seed_building(2, GridPoint { x: 12, y: 2 }, 0).unwrap();
             session.seed_unit(1001, GridPoint { x: 1, y: 8 }, PLAYER_SELF).unwrap();
             session.seed_unit(1007, GridPoint { x: 2, y: 8 }, PLAYER_SELF).unwrap();
+            // A command center and wood factory are not farms; only the source farm
+            // subcategory advances the farm objective.
+            assert_eq!(session.goal_progress(1), Some((0, 1, false)));
+            assert_eq!(session.goal_progress(18), Some((0, 5, false)));
+            assert_eq!(session.goal_progress(7), Some((1, 1, true)));
+            assert_eq!(session.goal_progress(2), Some((1, 1, true)));
             let completed_goal_id = session.catalog.goals.iter()
                 .find(|g| session.goal_progress(g.id).is_some_and(|(_, _, done)| done))
                 .expect("seeded village completes at least one goal")
