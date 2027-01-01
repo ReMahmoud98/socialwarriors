@@ -2464,7 +2464,7 @@ fn evaluate_goal_progress(
             })
         }),
         23 => count_trained_units_matching(world, catalog, |definition| {
-            definition.name.to_ascii_lowercase().contains("archer")
+            definition.name.to_ascii_lowercase().contains("archer") && !definition.is_armored
         }),
         // Source-specific collection and production objectives.
         4 | 36 => sum_owned_collections_matching(
@@ -3861,6 +3861,11 @@ fn advance_level_progression(
             session.seed_building(30, GridPoint { x: 8, y: 2 }, 0).unwrap();
             assert_eq!(session.goal_progress(8), Some((1, 1, true)));
             assert_eq!(session.goal_progress(9), Some((0, 3, false)));
+            session.world.lifetime_units_trained.insert(1187, 2);
+            session.world.lifetime_units_trained.insert(1207, 4);
+            assert_eq!(session.goal_progress(23), Some((2, 3, false)));
+            session.seed_building(241, GridPoint { x: 12, y: 2 }, 0).unwrap();
+            assert_eq!(session.goal_progress(22), Some((1, 1, true)));
         }
 
         #[test]
