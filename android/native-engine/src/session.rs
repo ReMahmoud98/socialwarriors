@@ -249,6 +249,16 @@ struct OfflineSummarySnapshot {
 }
 
 #[derive(Serialize)]
+struct QuestStatisticsSnapshot {
+    lifetime_collected_resources: ResourceBundle,
+    lifetime_collection_events: ResourceBundle,
+    lifetime_trees_harvested: u64,
+    enemy_buildings_destroyed: u64,
+    enemy_units_defeated: u64,
+    trolls_defeated: u64,
+}
+
+#[derive(Serialize)]
 struct UpgradeOption<'a> {
     source_instance_id: u64,
     source_definition_id: i64,
@@ -292,6 +302,7 @@ struct SessionSnapshot<'a> {
     campaigns: Vec<CampaignStageStatus>,
     active_campaign: Option<ActiveCampaignSnapshot>,
     goals: Vec<GoalStatus>,
+    quest_statistics: QuestStatisticsSnapshot,
     offline_summary: OfflineSummarySnapshot,
     world_checksum: String,
     items: &'a [RenderItem],
@@ -2117,6 +2128,14 @@ impl NativeSession {
             campaigns,
             active_campaign,
             goals,
+            quest_statistics: QuestStatisticsSnapshot {
+                lifetime_collected_resources: self.world.lifetime_collected_resources,
+                lifetime_collection_events: self.world.lifetime_collection_events,
+                lifetime_trees_harvested: self.world.lifetime_trees_harvested,
+                enemy_buildings_destroyed: self.world.enemy_buildings_destroyed,
+                enemy_units_defeated: self.world.enemy_units_defeated,
+                trolls_defeated: self.world.trolls_defeated,
+            },
             offline_summary,
             world_checksum,
             items: &items,
