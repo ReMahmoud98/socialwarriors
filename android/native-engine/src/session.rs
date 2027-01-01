@@ -253,6 +253,7 @@ struct QuestStatisticsSnapshot {
     lifetime_collected_resources: ResourceBundle,
     lifetime_collection_events: ResourceBundle,
     lifetime_units_trained: u64,
+    lifetime_group_move_orders: u64,
     lifetime_trees_harvested: u64,
     enemy_buildings_destroyed: u64,
     enemy_units_defeated: u64,
@@ -1208,6 +1209,80 @@ impl NativeSession {
             .map_err(SessionError::Engine)
     }
 
+    /// Issue one atomic move order for a small player-selected unit group.
+    /// Each member receives a distinct nearby destination so they do not all reserve one cell.
+    pub fn order_units_move(
+        &mut self,
+        unit_ids: &[u64],
+        target: GridPoint,
+    ) -> Result<(), SessionError> {
+        if unit_ids.len() < 2 || unit_ids.len() > 16
+            || target.x < 0 || target.y < 0
+            || target.x >= self.world.width as i32
+            || target.y >= self.world.height as i32
+        {
+            return Err(SessionError::Engine(EngineError::InvalidCommand));
+        }
+        let mut unique_ids = std::collections::BTreeSet::new();
+        if unit_ids.iter().any(|id| !unique_ids.insert(*id)) {
+            return Err(SessionError::Engine(EngineError::InvalidCommand));
+        }
+
+        // Resolve every member on a private copy. Any invalid owner, worker assignment,
+        // or unavailable destination aborts the entire order without moving earlier units.
+        let mut next_world = self.world.clone();
+        for unit_id in unit_ids {
+            let unit = next_world.units.get(unit_id)
+                .ok_or(SessionError::Engine(EngineError::UnitMissing))?;
+            if unit.owner != PLAYER_SELF {
+                return Err(SessionError::Engine(EngineError::UnitNotOwned));
+            }
+            if next_world.worker_jobs.contains_key(unit_id) {
+                return Err(SessionError::Engine(EngineError::WorkerAlreadyAssigned));
+            }
+            let domain = self.catalog.units.get(&unit.definition_id)
+                .map(|definition| definition.domain)
+                .unwrap_or(UnitDomain::Ground);
+
+            let mut assigned = false;
+            let mut last_error = EngineError::Occupied;
+            'search: for radius in 0..=4_i32 {
+                for dy in -radius..=radius {
+                    for dx in -radius..=radius {
+                        if dx.abs().max(dy.abs()) != radius {
+                            continue;
+                        }
+                        let destination = GridPoint {
+                            x: target.x.saturating_add(dx),
+                            y: target.y.saturating_add(dy),
+                        };
+                        if destination.x < 0 || destination.y < 0
+                            || destination.x >= next_world.width as i32
+                            || destination.y >= next_world.height as i32
+                        {
+                            continue;
+                        }
+                        match next_world.order_unit_move_for_domain(*unit_id, destination, domain) {
+                            Ok(()) => {
+                                assigned = true;
+                                break 'search;
+                            }
+                            Err(error) => last_error = error,
+                        }
+                    }
+                }
+            }
+            if !assigned {
+                return Err(SessionError::Engine(last_error));
+            }
+        }
+
+        next_world.lifetime_group_move_orders =
+            next_world.lifetime_group_move_orders.saturating_add(1);
+        self.world = next_world;
+        Ok(())
+    }
+
     pub fn order_unit_attack(
         &mut self,
         unit_id: u64,
@@ -1579,6 +1654,9 @@ impl NativeSession {
             }
             VerifiedCommandKind::OrderMove { unit_id, x, y } => {
                 self.order_unit_move(unit_id, GridPoint { x, y })?;
+            }
+            VerifiedCommandKind::OrderMoveGroup { unit_ids, x, y } => {
+                self.order_units_move(&unit_ids, GridPoint { x, y })?;
             }
             VerifiedCommandKind::OrderAttackBuilding { unit_id, target_building_id } => {
                 self.order_unit_attack(unit_id, target_building_id)?;
@@ -2161,6 +2239,7 @@ impl NativeSession {
                 lifetime_collection_events: self.world.lifetime_collection_events,
                 lifetime_units_trained: self.world.lifetime_units_trained.values()
                     .copied().fold(0_u64, u64::saturating_add),
+                lifetime_group_move_orders: self.world.lifetime_group_move_orders,
                 lifetime_trees_harvested: self.world.lifetime_trees_harvested,
                 enemy_buildings_destroyed: self.world.enemy_buildings_destroyed,
                 enemy_units_defeated: self.world.enemy_units_defeated,
@@ -2390,6 +2469,8 @@ fn evaluate_goal_progress(
         ),
         // Goal 17 is for a sheep ranch, which is absent from the preserved catalogue.
         17 => 0,
+        // A completed atomic multi-unit move command satisfies the original group movement goal.
+        29 => world.lifetime_group_move_orders,
         // Empire naming is a local single-player action with persisted world state.
         31 => if world.empire_name.trim().is_empty() { 0 } else { 1 },
         // The preserved 1.5.4 catalogue has no Gold Mine/Gold Vein entity.
