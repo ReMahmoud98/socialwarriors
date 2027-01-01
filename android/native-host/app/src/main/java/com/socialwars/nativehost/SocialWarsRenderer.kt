@@ -994,9 +994,7 @@ internal class SocialWarsRenderer(
             val targetY = event.optInt("target_y", 0).toFloat()
             val targetWidth = event.optInt("target_width", 1).coerceAtLeast(1).toFloat()
             val targetHeight = event.optInt("target_height", 1).coerceAtLeast(1).toFloat()
-            val effectAsset = runtimeSpriteAssets.firstOrNull {
-                it.source.spriteKey == effectKey
-            } ?: continue
+            val effectAsset = runtimeSpriteAssetsByKey[effectKey] ?: continue
             val duration = effectAsset.timelinePlayer?.playbackDurationNanos
                 ?: 900_000_000L
 
@@ -1012,9 +1010,7 @@ internal class SocialWarsRenderer(
                 )
             )
             if (destroyed) {
-                runtimeSpriteAssets.firstOrNull {
-                    it.source.spriteKey == "fx/b.smokeSmall.swf"
-                }?.let { smokeAsset ->
+                runtimeSpriteAssetsByKey["fx/b.smokeSmall.swf"]?.let { smokeAsset ->
                     activeCombatEffects.add(
                         ActiveCombatEffect(
                             spriteKey = smokeAsset.source.spriteKey,
