@@ -2391,7 +2391,7 @@ fn evaluate_goal_progress(
         // Goal 17 is for a sheep ranch, which is absent from the preserved catalogue.
         17 => 0,
         // Empire naming is a local single-player action with persisted world state.
-        31 => u64::from(!world.empire_name.trim().is_empty()),
+        31 => if world.empire_name.trim().is_empty() { 0 } else { 1 },
         // The preserved 1.5.4 catalogue has no Gold Mine/Gold Vein entity.
         // Ordinary building gold collection must not satisfy vein-mining objectives.
         12 | 38 | 49 | 61 | 73 => 0,
@@ -3642,6 +3642,7 @@ fn advance_level_progression(
 
             let mut legacy_save: serde_json::Value = serde_json::from_str(&encoded).unwrap();
             for key in [
+                "empire_name",
                 "lifetime_collected_resources",
                 "lifetime_collection_events",
                 "lifetime_units_trained",
@@ -3653,6 +3654,7 @@ fn advance_level_progression(
                 legacy_save["world"].as_object_mut().unwrap().remove(key);
             }
             let migrated = NativeSession::from_save(&legacy_save.to_string()).unwrap();
+            assert!(migrated.world.empire_name.is_empty());
             assert_eq!(migrated.world.lifetime_collected_resources, ResourceBundle::default());
             assert_eq!(migrated.world.lifetime_collection_events, ResourceBundle::default());
             assert!(migrated.world.lifetime_units_trained.is_empty());
