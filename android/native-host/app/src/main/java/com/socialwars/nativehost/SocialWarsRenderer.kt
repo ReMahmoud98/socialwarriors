@@ -140,6 +140,12 @@ internal class SocialWarsRenderer(
     private val selectedHighlightGeometry = FloatGeometry(96)
     private val selectedHighlightColor = floatArrayOf(1f, 0.76f, 0.22f, 0.96f)
     private val selectedHighlightPoints = Array(4) { FloatArray(2) }
+    private val constructionLeftPoint = FloatArray(2)
+    private val constructionRightPoint = FloatArray(2)
+    private val timelineBatchAnchorPoint = FloatArray(2)
+    private val vectorShapeAnchorPoint = FloatArray(2)
+    private val timelineSpriteAnchorPoint = FloatArray(2)
+    private val atlasSpriteAnchorPoint = FloatArray(2)
     private val constructionBackgroundColor = floatArrayOf(0.035f, 0.055f, 0.07f, 0.92f)
     private val constructionProgressColor = floatArrayOf(0.20f, 0.72f, 0.48f, 1f)
     private val lightTileColor = floatArrayOf(0.19f, 0.29f, 0.27f, 1f)
@@ -1232,7 +1238,8 @@ internal class SocialWarsRenderer(
         shapes: Map<Int, RuntimeVectorShape>
     ) {
         if (instances.isEmpty() || (textures.isEmpty() && shapes.isEmpty())) return
-        val anchor = project(worldX, worldY) ?: return
+        val anchor = timelineBatchAnchorPoint
+        if (!projectInto(worldX, worldY, anchor)) return
         val scale = zoom.coerceIn(0.55f, 2.5f) * 0.42
         val pending = timelineBatchGeometry
         pending.clear()
@@ -1374,7 +1381,8 @@ internal class SocialWarsRenderer(
         shape: RuntimeVectorShape
     ) {
         if (shape.textureId == 0) return
-        val anchor = project(worldX, worldY) ?: return
+        val anchor = vectorShapeAnchorPoint
+        if (!projectInto(worldX, worldY, anchor)) return
         val scale = zoom.coerceIn(0.55f, 2.5f) * 0.42
         val transform = instance.transform
         val left = shape.xminTwips.toDouble()
@@ -1433,7 +1441,8 @@ internal class SocialWarsRenderer(
     ) {
         val region = regions[instance.characterId] ?: return
         if (region.pageIndex !in textures.indices) return
-        val anchor = project(worldX, worldY) ?: return
+        val anchor = timelineSpriteAnchorPoint
+        if (!projectInto(worldX, worldY, anchor)) return
         val scale = zoom.coerceIn(0.55f, 2.5f) * 0.42
         val transform = instance.transform
         val twipWidth = region.width * 20.0
@@ -1495,11 +1504,15 @@ internal class SocialWarsRenderer(
         val remaining = item.constructionRemainingSeconds ?: return
         val total = item.constructionTotalSeconds ?: return
         if (remaining <= 0L || total <= 0L) return
-        val left = project(item.worldX, item.worldY + item.footprintHeight.toFloat()) ?: return
-        val right = project(
-            item.worldX + item.footprintWidth.toFloat(),
-            item.worldY + item.footprintHeight.toFloat()
-        ) ?: return
+        val left = constructionLeftPoint
+        val right = constructionRightPoint
+        if (!projectInto(item.worldX, item.worldY + item.footprintHeight.toFloat(), left)
+            || !projectInto(
+                item.worldX + item.footprintWidth.toFloat(),
+                item.worldY + item.footprintHeight.toFloat(),
+                right
+            )
+        ) return
         val barWidth = (right[0] - left[0]) * 0.78f
         if (barWidth <= 0.012f) return
         val barLeft = left[0] + (right[0] - left[0] - barWidth) / 2f
@@ -1561,7 +1574,8 @@ internal class SocialWarsRenderer(
         textures: IntArray = atlasTextures,
     ) {
         if (region.pageIndex !in textures.indices) return
-        val anchor = project(worldX, worldY) ?: return
+        val anchor = atlasSpriteAnchorPoint
+        if (!projectInto(worldX, worldY, anchor)) return
         val scale = zoom.coerceIn(0.55f, 2.5f) * 0.42f
         val spriteWidth = (region.width * scale / width * 2f).coerceAtMost(1.5f)
         val spriteHeight = (region.height * scale / height * 2f).coerceAtMost(1.5f)
@@ -1663,11 +1677,12 @@ internal class SocialWarsRenderer(
     }
 
     private fun projectInto(x: Float, y: Float, destination: FloatArray): Boolean {
-        val point = NativeBridge.project(
-            centerX, centerY, zoom, width, height, tileWidth, tileHeight, x, y
-        ) ?: return false
-        destination[0] = point[0] / width * 2f - 1f
-        destination[1] = 1f - point[1] / height * 2f
+        if (!NativeBridge.projectInto(
+            centerX, centerY, zoom, width, height, tileWidth, tileHeight,
+            x, y, destination
+        )) return false
+        destination[0] = destination[0] / width * 2f - 1f
+        destination[1] = 1f - destination[1] / height * 2f
         return true
     }
 
