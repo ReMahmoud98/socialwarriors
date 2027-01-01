@@ -777,12 +777,17 @@ internal class SocialWarsRenderer(
                 }
                 val constructing = root.optJSONArray("constructing_buildings")
                 val constructionCount = constructing?.length() ?: 0
-                val nearestConstructionSeconds = if (constructionCount > 0) {
-                    (0 until constructionCount).mapNotNull { index ->
-                        constructing?.optJSONObject(index)?.optLong("remaining_seconds")
-                    }.minOrNull()
-                } else {
-                    null
+                var nearestConstructionSeconds: Long? = null
+                if (constructing != null) {
+                    for (index in 0 until constructionCount) {
+                        val remaining = constructing.optJSONObject(index)
+                            ?.optLong("remaining_seconds") ?: continue
+                        if (nearestConstructionSeconds == null ||
+                            remaining < nearestConstructionSeconds!!
+                        ) {
+                            nearestConstructionSeconds = remaining
+                        }
+                    }
                 }
                 val constructionStatus = if (constructionCount > 0) {
                     " • قيد الإنشاء: $constructionCount • أقرب اكتمال: ${nearestConstructionSeconds ?: 0}ث"
@@ -801,17 +806,14 @@ internal class SocialWarsRenderer(
                     ""
                 }
                 val workerRecords = root.optJSONArray("worker_instances")
-                val playerWorkerCount = if (workerRecords == null) 0 else {
-                    (0 until workerRecords.length()).count { index ->
-                        workerRecords.optJSONObject(index)?.optInt("owner", -1) == 1
-                    }
-                }
-                val assignedWorkerCount = if (workerRecords == null) 0 else {
-                    (0 until workerRecords.length()).count { index ->
-                        val worker = workerRecords.optJSONObject(index)
-                        worker != null
-                            && worker.optInt("owner", -1) == 1
-                            && worker.optBoolean("assigned", false)
+                var playerWorkerCount = 0
+                var assignedWorkerCount = 0
+                if (workerRecords != null) {
+                    for (index in 0 until workerRecords.length()) {
+                        val worker = workerRecords.optJSONObject(index) ?: continue
+                        if (worker.optInt("owner", -1) != 1) continue
+                        playerWorkerCount++
+                        if (worker.optBoolean("assigned", false)) assignedWorkerCount++
                     }
                 }
                 val availableWorkerCount = (playerWorkerCount - assignedWorkerCount).coerceAtLeast(0)
@@ -821,20 +823,24 @@ internal class SocialWarsRenderer(
                     ""
                 }
                 val workerJobs = root.optJSONArray("worker_production_jobs")
-                val runningWorkerJobs = if (workerJobs == null) 0 else {
-                    (0 until workerJobs.length()).count { index ->
-                        workerJobs.optJSONObject(index)?.optBoolean("ready", false) == false
+                var runningWorkerJobs = 0
+                var readyWorkerJobs = 0
+                var nearestWorkerSeconds: Long? = null
+                if (workerJobs != null) {
+                    for (index in 0 until workerJobs.length()) {
+                        val job = workerJobs.optJSONObject(index) ?: continue
+                        if (job.optBoolean("ready", false)) {
+                            readyWorkerJobs++
+                        } else {
+                            runningWorkerJobs++
+                        }
+                        val remaining = job.optLong("remaining_seconds")
+                        if (remaining > 0L &&
+                            (nearestWorkerSeconds == null || remaining < nearestWorkerSeconds!!)
+                        ) {
+                            nearestWorkerSeconds = remaining
+                        }
                     }
-                }
-                val readyWorkerJobs = if (workerJobs == null) 0 else {
-                    (0 until workerJobs.length()).count { index ->
-                        workerJobs.optJSONObject(index)?.optBoolean("ready", false) == true
-                    }
-                }
-                val nearestWorkerSeconds = if (workerJobs == null) null else {
-                    (0 until workerJobs.length()).mapNotNull { index ->
-                        workerJobs.optJSONObject(index)?.optLong("remaining_seconds")
-                    }.filter { it > 0L }.minOrNull()
                 }
                 val workerJobStatus = if (runningWorkerJobs + readyWorkerJobs > 0) {
                     val nearest = nearestWorkerSeconds?.let { " • أقرب انتهاء: ${it}ث" } ?: ""
