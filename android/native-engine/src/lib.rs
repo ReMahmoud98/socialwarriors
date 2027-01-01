@@ -1892,7 +1892,7 @@ mod tests {
             id, name: format!("unit-{id}"), max_health: 50, population: 1, damage,
             attack_range: range, move_per_tick: 1, min_level: 1, experience_reward: 0,
             cost: ResourceBundle::default(), sprite_key: format!("unit/{id}"),
-            is_worker: false, is_harvester: false, domain: UnitDomain::Ground,
+            is_worker: false, is_harvester: false, is_armored: false, domain: UnitDomain::Ground,
         }
     }
 
@@ -2133,6 +2133,7 @@ mod tests {
             sprite_key: "sprites/rifle.swf".to_owned(),
             is_worker: false,
             is_harvester: false,
+            is_armored: false,
             domain: UnitDomain::Ground,
         };
         let unit_id = world.spawn_unit(&soldier, GridPoint { x: 0, y: 5 }, 1).unwrap();
