@@ -783,7 +783,8 @@ internal class SocialWarsRenderer(
             gameSession.orderGroupMove(unitIds, destination.first, destination.second)
             "تم إصدار حركة جماعية لـ ${unitIds.size} وحدات قرب ${destination.first}, ${destination.second}"
         } catch (error: Exception) {
-            error.message ?: "تعذر تنفيذ الحركة الجماعية"
+            if (error is NativeGameCommandException) error.reason
+            else error.message ?: "تعذر تنفيذ الحركة الجماعية"
         }
     }
 
