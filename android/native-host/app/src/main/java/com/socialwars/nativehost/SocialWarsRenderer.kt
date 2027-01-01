@@ -63,11 +63,6 @@ internal class SocialWarsRenderer(
         val xmaxTwips: Int,
         val ymaxTwips: Int
     )
-    private data class TimelineBatchKey(
-        val pageIndex: Int,
-        val mr: Int, val mg: Int, val mb: Int, val ma: Int,
-        val ar: Int, val ag: Int, val ab: Int, val aa: Int
-    )
     private val textureVertexShader = """
         attribute vec2 aPosition;
         attribute vec2 aTexCoord;
@@ -1254,29 +1249,38 @@ internal class SocialWarsRenderer(
         val scale = zoom.coerceIn(0.55f, 2.5f) * 0.42
         val pending = timelineBatchGeometry
         pending.clear()
-        var pendingKey: TimelineBatchKey? = null
+        var pendingPageIndex = -1
+        var pendingMr = 0
+        var pendingMg = 0
+        var pendingMb = 0
+        var pendingMa = 0
+        var pendingAr = 0
+        var pendingAg = 0
+        var pendingAb = 0
+        var pendingAa = 0
 
         fun flushBatch() {
-            val key = pendingKey ?: return
+            val pageIndex = pendingPageIndex
+            if (pageIndex < 0) return
             if (pending.size == 0) {
-                pendingKey = null
+                pendingPageIndex = -1
                 return
             }
-            if (key.pageIndex !in textures.indices) {
+            if (pageIndex !in textures.indices) {
                 pending.clear()
-                pendingKey = null
+                pendingPageIndex = -1
                 return
             }
             pending.writeInterleaved(timelineBatchBuffer)
             val buffer = timelineBatchBuffer
-            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, textures[key.pageIndex])
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, textures[pageIndex])
             GLES20.glUniform4f(
-                textureColorMultiplyHandle, Float.fromBits(key.mr), Float.fromBits(key.mg),
-                Float.fromBits(key.mb), Float.fromBits(key.ma)
+                textureColorMultiplyHandle, Float.fromBits(pendingMr), Float.fromBits(pendingMg),
+                Float.fromBits(pendingMb), Float.fromBits(pendingMa)
             )
             GLES20.glUniform4f(
-                textureColorAddHandle, Float.fromBits(key.ar), Float.fromBits(key.ag),
-                Float.fromBits(key.ab), Float.fromBits(key.aa)
+                textureColorAddHandle, Float.fromBits(pendingAr), Float.fromBits(pendingAg),
+                Float.fromBits(pendingAb), Float.fromBits(pendingAa)
             )
             buffer.position(0)
             GLES20.glVertexAttribPointer(texturePositionHandle, 2, GLES20.GL_FLOAT, false, 16, buffer)
@@ -1284,7 +1288,7 @@ internal class SocialWarsRenderer(
             GLES20.glVertexAttribPointer(textureCoordHandle, 2, GLES20.GL_FLOAT, false, 16, buffer)
             GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, pending.size / 4)
             pending.clear()
-            pendingKey = null
+            pendingPageIndex = -1
         }
 
         GLES20.glUseProgram(textureProgram)
@@ -1306,15 +1310,35 @@ internal class SocialWarsRenderer(
             }
             if (region.pageIndex !in textures.indices) continue
             val colorTransform = instance.colorTransform
-            val key = TimelineBatchKey(
-                region.pageIndex,
-                colorTransform.multiply[0].toBits(), colorTransform.multiply[1].toBits(),
-                colorTransform.multiply[2].toBits(), colorTransform.multiply[3].toBits(),
-                colorTransform.add[0].toBits(), colorTransform.add[1].toBits(),
-                colorTransform.add[2].toBits(), colorTransform.add[3].toBits()
-            )
-            if (pendingKey != null && pendingKey != key) flushBatch()
-            if (pendingKey == null) pendingKey = key
+            val pageIndex = region.pageIndex
+            val mr = colorTransform.multiply[0].toBits()
+            val mg = colorTransform.multiply[1].toBits()
+            val mb = colorTransform.multiply[2].toBits()
+            val ma = colorTransform.multiply[3].toBits()
+            val ar = colorTransform.add[0].toBits()
+            val ag = colorTransform.add[1].toBits()
+            val ab = colorTransform.add[2].toBits()
+            val aa = colorTransform.add[3].toBits()
+            if (pendingPageIndex >= 0 && (
+                pendingPageIndex != pageIndex ||
+                    pendingMr != mr || pendingMg != mg ||
+                    pendingMb != mb || pendingMa != ma ||
+                    pendingAr != ar || pendingAg != ag ||
+                    pendingAb != ab || pendingAa != aa
+            )) {
+                flushBatch()
+            }
+            if (pendingPageIndex < 0) {
+                pendingPageIndex = pageIndex
+                pendingMr = mr
+                pendingMg = mg
+                pendingMb = mb
+                pendingMa = ma
+                pendingAr = ar
+                pendingAg = ag
+                pendingAb = ab
+                pendingAa = aa
+            }
 
             val transform = instance.transform
             val twipWidth = region.width * 20.0
