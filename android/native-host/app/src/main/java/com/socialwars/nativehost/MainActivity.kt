@@ -991,6 +991,10 @@ class MainActivity : Activity() {
             togglePalette(0)
             showCampaignsDialog()
         }, weightedParams())
+        economyItems.addView(makeButton("اسم الإمبراطورية") {
+            togglePalette(0)
+            showEmpireNameDialog()
+        }, weightedParams())
         economyItems.addView(makeButton("الأهداف") {
             togglePalette(0)
             showGoalsDialog()
@@ -2650,6 +2654,60 @@ class MainActivity : Activity() {
         } catch (error: Exception) {
             status.text = error.message ?: "تعذر فتح الحملات"
         }
+    }
+
+    private fun showEmpireNameDialog() {
+        val snapshot = runCatching {
+            org.json.JSONObject(surface.snapshotJson())
+        }.getOrNull()
+        val currentName = snapshot?.optString("empire_name", "").orEmpty()
+        val input = EditText(this).apply {
+            setSingleLine(true)
+            maxLines = 1
+            setText(currentName)
+            hint = "مثال: مملكة الفجر"
+            filters = arrayOf(android.text.InputFilter.LengthFilter(24))
+            setPadding(
+                (16 * resources.displayMetrics.density).toInt(),
+                (12 * resources.displayMetrics.density).toInt(),
+                (16 * resources.displayMetrics.density).toInt(),
+                (12 * resources.displayMetrics.density).toInt()
+            )
+        }
+        AlertDialog.Builder(this)
+            .setTitle("اسم الإمبراطورية")
+            .setMessage("اختر اسمًا من حرف إلى 24 حرفًا. سيُحفظ الاسم داخل عالمك.")
+            .setView(input)
+            .setPositiveButton("حفظ الاسم") { _, _ ->
+                val name = input.text.toString().trim()
+                if (name.isEmpty()) {
+                    status.text = "اكتب اسمًا للإمبراطورية أولاً"
+                    showEmpireNameDialog()
+                    return@setPositiveButton
+                }
+                try {
+                    val latest = org.json.JSONObject(surface.snapshotJson())
+                    val nextSequence = latest.optLong("command_seq", 0L) + 1L
+                    val command = org.json.JSONObject()
+                        .put("seq", nextSequence)
+                        .put(
+                            "command",
+                            org.json.JSONObject()
+                                .put("type", "set_empire_name")
+                                .put("name", name)
+                        )
+                        .toString()
+                    gameSession.applyCommandJson(command)
+                    requestAutomaticSave()
+                    val updated = org.json.JSONObject(surface.snapshotJson())
+                    status.text = "اسم الإمبراطورية: " +
+                        updated.optString("empire_name", name)
+                } catch (error: Exception) {
+                    status.text = error.message ?: "تعذر حفظ اسم الإمبراطورية"
+                }
+            }
+            .setNegativeButton("إلغاء", null)
+            .show()
     }
 
     private fun showGoalsDialog() {
