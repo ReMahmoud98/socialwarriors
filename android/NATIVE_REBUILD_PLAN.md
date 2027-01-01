@@ -642,3 +642,9 @@ These changes are source-level optimisations and have not been compiled, benchma
 The renderer/JNI follow-up adds a projection entry point that writes screen coordinates into a caller-owned two-float array. The renderer now reuses dedicated projection scratch arrays for selection highlights, timeline batches, vector shapes, atlas sprites, and construction bars, avoiding new JNI result arrays in those repeated draw paths. Session status aggregation also counts workers/jobs and finds nearest completion times with direct loops instead of allocating temporary mapped/filtered lists. Combat-effect and sprite-hit lookups use the existing runtime sprite-key index.
 
 This follow-up is likewise source-only and remains uncompiled and unmeasured pending explicit validation approval.
+
+### 1 January 2027 — authoritative population-cap enforcement
+
+Training now enforces the same source-derived population-capacity calculation already exposed in the Android world snapshot. The calculation is shared between the training command and UI snapshot, including the original starting allowance, completed housing, population-cap buildings, per-level allowance, and configured hard cap. Training beyond available population is rejected inside the Rust session with a dedicated C ABI status and Arabic Android feedback; the UI check is no longer the only protection.
+
+A source-only regression case fills the level-one allowance, confirms the native training command is rejected without spending resources or creating a unit, then adds a source-defined house and confirms training succeeds within the increased capacity. Tests, compilation, emulator/device validation, and APK packaging were not run.
