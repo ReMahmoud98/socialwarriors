@@ -252,6 +252,7 @@ struct OfflineSummarySnapshot {
 struct QuestStatisticsSnapshot {
     lifetime_collected_resources: ResourceBundle,
     lifetime_collection_events: ResourceBundle,
+    lifetime_units_trained: u64,
     lifetime_trees_harvested: u64,
     enemy_buildings_destroyed: u64,
     enemy_units_defeated: u64,
@@ -2137,6 +2138,8 @@ impl NativeSession {
             quest_statistics: QuestStatisticsSnapshot {
                 lifetime_collected_resources: self.world.lifetime_collected_resources,
                 lifetime_collection_events: self.world.lifetime_collection_events,
+                lifetime_units_trained: self.world.lifetime_units_trained.values()
+                    .copied().fold(0_u64, u64::saturating_add),
                 lifetime_trees_harvested: self.world.lifetime_trees_harvested,
                 enemy_buildings_destroyed: self.world.enemy_buildings_destroyed,
                 enemy_units_defeated: self.world.enemy_units_defeated,
