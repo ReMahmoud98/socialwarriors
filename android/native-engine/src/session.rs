@@ -3660,6 +3660,51 @@ fn advance_level_progression(
         }
 
         #[test]
+        fn empire_name_command_persists_and_completes_the_local_goal() {
+            let mut session = NativeSession::new(20, 20, rich_resources()).unwrap();
+            assert_eq!(session.goal_progress(31), Some((0, 1, false)));
+
+            let command = serde_json::json!({
+                "seq": 1,
+                "command": {
+                    "type": "set_empire_name",
+                    "name": "  Kingdom of Dawn  "
+                }
+            }).to_string();
+            let receipt = session.apply_verified_command_json(&command).unwrap();
+            assert_eq!(receipt.seq, 1);
+            assert_eq!(session.world.empire_name, "Kingdom of Dawn");
+            assert_eq!(session.goal_progress(31), Some((1, 1, true)));
+
+            let snapshot: serde_json::Value =
+                serde_json::from_slice(&session.snapshot_json().unwrap()).unwrap();
+            assert_eq!(snapshot["empire_name"], "Kingdom of Dawn");
+            assert_eq!(snapshot["command_seq"], 1);
+
+            let saved = session.save_json().unwrap();
+            let restored = NativeSession::from_save(&saved).unwrap();
+            assert_eq!(restored.world.empire_name, "Kingdom of Dawn");
+            assert_eq!(restored.goal_progress(31), Some((1, 1, true)));
+        }
+
+        #[test]
+        fn empire_name_command_rejects_empty_long_and_controlled_values_atomically() {
+            let mut session = NativeSession::new(20, 20, rich_resources()).unwrap();
+            for name in ["", "   ", "x".repeat(25).as_str(), "bad\\nname"] {
+                let command = serde_json::json!({
+                    "seq": 1,
+                    "command": { "type": "set_empire_name", "name": name }
+                }).to_string();
+                assert!(matches!(
+                    session.apply_verified_command_json(&command),
+                    Err(SessionError::Engine(EngineError::InvalidCommand))
+                ));
+                assert_eq!(session.world.command_seq, 0);
+                assert!(session.world.empire_name.is_empty());
+            }
+        }
+
+        #[test]
         fn training_goals_count_completed_training_not_seeded_units() {
             let mut session = NativeSession::new(20, 20, rich_resources()).unwrap();
             session.seed_unit(1001, GridPoint { x: 0, y: 0 }, PLAYER_SELF).unwrap();
