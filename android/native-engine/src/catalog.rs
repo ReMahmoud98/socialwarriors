@@ -219,6 +219,8 @@ impl NativeCatalog {
                 let raises_population_cap = number(properties.get("raisePopulationCap"))
                     .is_some_and(|value| value > 0);
                 let is_farm = number(properties.get("farm")).is_some_and(|value| value > 0);
+                let is_decoration = number(properties.get("decoration")).is_some_and(|value| value > 0);
+                let is_wonder = number(properties.get("wonder")).is_some_and(|value| value > 0);
                 let is_silo = number(properties.get("silo")).is_some_and(|value| value > 0);
                 let is_depot = number(properties.get("depot")).is_some_and(|value| value > 0);
                 let mut attack_damage = number(item.get("attack"))
@@ -243,8 +245,9 @@ impl NativeCatalog {
                     in_store, category_id, subcategory_id, display_order,
                     build_time_seconds, experience_reward, trains_unit_ids, upgrade_to,
                     upgrade_inventory_requirements, population, unit_capacity,
-                    grants_population, raises_population_cap, is_farm, is_silo, is_depot,
-                    cost, sprite_key, collect_amount, collect_resource, collect_experience,
+                    grants_population, raises_population_cap, is_farm, is_decoration,
+                    is_wonder, is_silo, is_depot, cost, sprite_key, collect_amount,
+                    collect_resource, collect_experience,
                     activation_seconds, max_collects, attack_damage, attack_range,
                 };
                 if catalog.buildings.insert(id, definition).is_some() {
@@ -961,6 +964,9 @@ mod tests {
         assert!(catalog.buildings.get(&108).unwrap().is_farm);
         assert!(catalog.buildings.get(&109).unwrap().is_farm);
         assert!(!catalog.buildings.get(&2).unwrap().is_farm);
+        assert!(catalog.buildings.get(&92).unwrap().is_decoration);
+        assert!(!catalog.buildings.get(&2).unwrap().is_decoration);
+        assert!(catalog.buildings.get(&176).unwrap().is_wonder);
         assert_eq!(catalog.buildings.get(&932).unwrap().population, 20_000);
         assert_eq!(catalog.buildings.get(&941).unwrap().population, 25_000);
         assert_eq!(catalog.buildings.get(&942).unwrap().population, 30_000);
