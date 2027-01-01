@@ -766,6 +766,21 @@ internal class SocialWarsRenderer(
         }
     }
 
+    fun orderGroupMoveAt(
+        screenX: Float,
+        screenY: Float,
+        unitIds: List<Long>
+    ): String {
+        val destination = screenToWorldCell(screenX, screenY)
+            ?: return "تعذر تحديد خلية الحركة الجماعية"
+        return try {
+            gameSession.orderGroupMove(unitIds, destination.first, destination.second)
+            "تم إصدار حركة جماعية لـ ${unitIds.size} وحدات قرب ${destination.first}, ${destination.second}"
+        } catch (error: Exception) {
+            error.message ?: "تعذر تنفيذ الحركة الجماعية"
+        }
+    }
+
     fun placeBuildingAt(
         screenX: Float,
         screenY: Float,
