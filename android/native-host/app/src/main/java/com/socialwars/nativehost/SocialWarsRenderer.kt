@@ -1791,6 +1791,4 @@ internal class SocialWarsRenderer(
         }
     }
 
-    private fun floatBuffer(data: FloatArray): FloatBuffer =
-        ByteBuffer.allocateDirect(data.size * 4).order(ByteOrder.nativeOrder()).asFloatBuffer().apply { put(data); position(0) }
 }
