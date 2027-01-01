@@ -1586,48 +1586,45 @@ fn advance_level_progression(
 
         #[test]
         fn worker_shift_reward_requires_live_worker_and_production_building() {
-            let mut session = NativeSession::new(20, 20, rich_resources()).unwrap();
             let started_at = 1_700_000_000_u64;
-            let factory = session.seed_building(
+
+            let mut missing_factory = NativeSession::new(20, 20, rich_resources()).unwrap();
+            let factory = missing_factory.seed_building(
                 2, GridPoint { x: 2, y: 2 }, 0,
             ).unwrap();
-            let worker = session.seed_unit(
+            let worker = missing_factory.seed_unit(
                 1001, GridPoint { x: 0, y: 0 }, PLAYER_SELF,
             ).unwrap();
-            session.assign_worker(worker, factory, PLAYER_SELF, 0, started_at).unwrap();
-            let resources_before = session.world.resources;
-
-            session.world.buildings.remove(&factory);
+            missing_factory.assign_worker(
+                worker, factory, PLAYER_SELF, 0, started_at,
+            ).unwrap();
+            let factory_resources = missing_factory.world.resources;
+            missing_factory.world.buildings.remove(&factory);
             assert!(matches!(
-                session.claim_worker_production(worker, started_at + 300),
+                missing_factory.claim_worker_production(worker, started_at + 300),
                 Err(SessionError::Engine(EngineError::BuildingMissing))
             ));
-            assert_eq!(session.world.resources, resources_before);
-            assert!(session.world.worker_jobs.contains_key(&worker));
+            assert_eq!(missing_factory.world.resources, factory_resources);
+            assert!(missing_factory.world.worker_jobs.contains_key(&worker));
 
-            session.world.buildings.insert(factory, crate::BuildingInstance {
-                instance_id: factory,
-                definition_id: 2,
-                position: GridPoint { x: 2, y: 2 },
-                rotation_quadrants: 0,
-                footprint_width: 1,
-                footprint_height: 1,
-                health: 100,
-                level: 1,
-                owner: PLAYER_SELF,
-                collections_used: 0,
-                last_collected_at: started_at,
-                construction_started_at: 0,
-                construction_complete_at: 0,
-                construction_xp_pending: false,
-            });
-            session.world.units.remove(&worker);
+            let mut missing_worker = NativeSession::new(20, 20, rich_resources()).unwrap();
+            let factory = missing_worker.seed_building(
+                2, GridPoint { x: 2, y: 2 }, 0,
+            ).unwrap();
+            let worker = missing_worker.seed_unit(
+                1001, GridPoint { x: 0, y: 0 }, PLAYER_SELF,
+            ).unwrap();
+            missing_worker.assign_worker(
+                worker, factory, PLAYER_SELF, 0, started_at,
+            ).unwrap();
+            let worker_resources = missing_worker.world.resources;
+            missing_worker.world.units.remove(&worker);
             assert!(matches!(
-                session.claim_worker_production(worker, started_at + 300),
+                missing_worker.claim_worker_production(worker, started_at + 300),
                 Err(SessionError::Engine(EngineError::UnitMissing))
             ));
-            assert_eq!(session.world.resources, resources_before);
-            assert!(session.world.worker_jobs.contains_key(&worker));
+            assert_eq!(missing_worker.world.resources, worker_resources);
+            assert!(missing_worker.world.worker_jobs.contains_key(&worker));
         }
 
         #[test]
