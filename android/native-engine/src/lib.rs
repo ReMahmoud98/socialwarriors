@@ -912,6 +912,8 @@ pub enum EngineError {
     BuildingNotPurchasable,
     BuildingNotOwned,
     InvalidOwner,
+    UnitNotOwned,
+    FriendlyTarget,
     TargetMissing,
     UnitMissing,
     UnitDefinitionMissing,
