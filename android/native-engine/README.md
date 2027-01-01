@@ -104,6 +104,13 @@ This is an evolving native gameplay slice, not full Social Wars parity. The Andr
 - [x] 12-stage offline campaign progression implemented in Rust/JNI/Android (pending on-device verification).
 - [ ] Online services and server-authoritative battles (out of scope for offline single-player).
 
+## Multi-unit movement
+
+The native session accepts a verified `order_move_group` command for 2–16 locally owned units.
+It assigns distinct nearby destinations around the selected map cell and commits the orders
+atomically, so a stale/invalid member cannot leave a partially moved group. Successful commands
+increment a serde-defaulted lifetime counter used by Goal 29 and preserved in saves/checksums.
+
 ## Local empire identity
 
 The offline world stores a player-chosen empire name and exposes a sequence-checked
