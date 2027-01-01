@@ -2367,7 +2367,9 @@ fn evaluate_goal_progress(
         4 | 17 | 36 => sum_owned_collections_matching(
             world, catalog, |definition| definition.subcategory_id == 129
         ),
-        12 | 38 | 49 | 61 | 73 => world.lifetime_collection_events.gold.max(0) as u64,
+        // The preserved 1.5.4 catalogue has no Gold Mine/Gold Vein entity.
+        // Ordinary building gold collection must not satisfy vein-mining objectives.
+        12 | 38 | 49 | 61 | 73 => 0,
         5 | 32 | 44 | 55 | 67 | 80 => world.lifetime_trees_harvested,
         20 => count_owned_buildings_matching(world, catalog, |definition| {
             definition.name.to_ascii_lowercase().contains("gold mine")
@@ -3695,6 +3697,32 @@ fn advance_level_progression(
             session.world = next_world;
             assert_eq!(session.goal_progress(26), Some((1, 1, true)));
             assert_eq!(session.goal_progress(40), Some((1, 5, false)));
+        }
+
+        #[test]
+        fn tree_harvest_goal_counts_tree_nodes_not_wood_factories() {
+            let mut session = NativeSession::new(20, 20, rich_resources()).unwrap();
+            let now = 1_700_000_000_u64;
+            let factory = session.seed_building(2, GridPoint { x: 2, y: 2 }, 0).unwrap();
+            session.collect_building(factory, now).unwrap();
+            assert_eq!(session.world.lifetime_trees_harvested, 0);
+            assert_eq!(session.goal_progress(5), Some((0, 7, false)));
+
+            let tree = session.seed_building(905, GridPoint { x: 6, y: 2 }, 0).unwrap();
+            for count in 0..7_u64 {
+                session.collect_building(tree, now + count * 6).unwrap();
+            }
+            assert_eq!(session.world.lifetime_trees_harvested, 7);
+            assert_eq!(session.goal_progress(5), Some((7, 7, true)));
+            assert_eq!(session.goal_progress(32), Some((7, 10, false)));
+        }
+
+        #[test]
+        fn ordinary_gold_collections_do_not_complete_gold_vein_objectives() {
+            let mut session = NativeSession::new(20, 20, rich_resources()).unwrap();
+            session.world.record_resource_collection(ResourceKind::Gold, 10_000);
+            assert_eq!(session.goal_progress(12), Some((0, 3, false)));
+            assert_eq!(session.goal_progress(38), Some((0, 10, false)));
         }
 
         #[test]
