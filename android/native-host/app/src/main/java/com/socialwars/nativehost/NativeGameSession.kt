@@ -432,6 +432,7 @@ internal class NativeGameSession private constructor(initialHandle: Long) : Auto
             -43 -> "ملف الحفظ تجاوز الحد الأقصى البالغ 16 MiB"
             -44 -> "هذه الوحدة لا تنتمي إلى اللاعب"
             -45 -> "لا يمكن مهاجمة مبنى تابع لك"
+            -46 -> "وصل عدد السكان إلى الحد المتاح؛ طوّر المساكن أو ارفع السعة السكانية أولاً"
             else -> "native engine error ($status)"
         }
         throw NativeGameCommandException(operation, reason, status)
