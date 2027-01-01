@@ -2406,8 +2406,9 @@ fn evaluate_goal_progress(
             definition.name.to_ascii_lowercase().contains("university")
         }),
         // Objectives such as visiting friends, naming an empire, map expansion, animal capture,
-        // troll hunting, market trades, stone extraction, and enemy-building kill counts have no
-        // authoritative local event/state in this offline slice yet.
+        // market trades, and stone extraction have no authoritative local event/state in this
+        // offline slice yet. The current 1.5.4 catalogue has no Troll unit or Gold Mine definition,
+        // so those source-era goals correctly remain unavailable without inventing substitutes.
         _ => 0,
     };
 
