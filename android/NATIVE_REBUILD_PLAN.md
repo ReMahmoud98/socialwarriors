@@ -712,6 +712,15 @@ Source-only verification status: all Rust, C header, C++ JNI, and Android Kotlin
 
 Source-only verification status: all modifications across Rust, C ABI, C++ JNI, Python SWF tools, and Android Kotlin were statically reviewed without running builds, tests, or APK packaging.
 
+### 1 January 2027 — source-backed farm, decoration and wonder objectives
+
+- Added typed source-property flags for `farm`, `decoration`, and `wonder` building records. Goal progress no longer treats the broad 129 subcategory as proof of a farm or 411 as proof of a decoration.
+- Goal 3 now requires a worker production job on an actual source-marked farm. Goal 28 counts only buildings marked `decoration`; wonder milestones count only source-marked `wonder` buildings.
+- Added catalogue-parser and native-session regression cases for factory-vs-farm classification, farm-worker assignment, decoration construction, and multi-stage wonder counts.
+- Animal/ranch objectives remain disabled because the preserved catalogue has no cow/sheep unit definitions or ranch facility; no fake animal actions are substituted.
+
+Source-only implementation; no test suite or build was run.
+
 ### 1 January 2027 — atomic multi-unit movement
 
 - Added a verified `order_move_group` command for 2–16 player-owned units. The engine reserves distinct nearby destination cells around the chosen point and applies all orders against a private world copy; if any member is invalid or cannot receive a destination, no partial group order is committed.
