@@ -712,6 +712,12 @@ Source-only verification status: all Rust, C header, C++ JNI, and Android Kotlin
 
 Source-only verification status: all modifications across Rust, C ABI, C++ JNI, Python SWF tools, and Android Kotlin were statically reviewed without running builds, tests, or APK packaging.
 
+### 1 January 2027 — bounded audio residency and safe legacy map sizing
+
+- SoundPool now keeps a least-recently-used cache of at most 36 decoded effects. Evicted effects remain available in the packaged 140-file audio library and are verified/reloaded on demand.
+- Legacy map dimensions now use saturating coordinate arithmetic before the 20–120 cell clamp, preventing malformed extreme coordinates from overflowing during import.
+- These changes are source-only and await authorized compilation and device verification.
+
 ### 1 January 2027 — legacy JPEG reconstruction and source parity notes
 
 - Added support for SWF `JPEGTables` (tag 8) plus legacy `DefineBits` (tag 6) reconstruction, with input/output bounds and JPEG dimension validation.
