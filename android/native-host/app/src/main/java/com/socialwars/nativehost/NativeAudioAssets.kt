@@ -256,7 +256,7 @@ internal class NativeAudioAssets(context: Context) : AutoCloseable {
     private fun playPending(name: String, sampleId: Int, pool: SoundPool) {
         val pending = pendingPlays.remove(name) ?: 0
         repeat(min(pending, 3)) {
-            pool.play(sampleId, 0.85f, 0.85f, 1, 0, 1f)
+            pool.play(sampleId, effectsVolume, effectsVolume, 1, 0, 1f)
         }
     }
 
