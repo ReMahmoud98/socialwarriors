@@ -1206,6 +1206,12 @@ impl NativeSession {
         let domain = self.catalog.units.get(&unit.definition_id)
             .map(|def| def.domain)
             .unwrap_or(UnitDomain::Ground);
+
+        // Preserve the normal out-of-bounds/occupied error semantics while keeping
+        // the world unchanged until the route preflight has succeeded.
+        let mut next_world = self.world.clone();
+        next_world.order_unit_move_for_domain(unit_id, target, domain)
+            .map_err(SessionError::Engine)?;
         let path = crate::find_path_for_domain(
             &self.world,
             start,
@@ -1216,8 +1222,8 @@ impl NativeSession {
         if start != target && path.len() <= 1 {
             return Err(SessionError::Engine(EngineError::PathNotFound));
         }
-        self.world.order_unit_move_for_domain(unit_id, target, domain)
-            .map_err(SessionError::Engine)
+        self.world = next_world;
+        Ok(())
     }
 
     /// Issue one atomic move order for a small player-selected unit group.
