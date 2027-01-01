@@ -4192,7 +4192,7 @@ fn advance_level_progression(
                 "privateState": {"inventoryItems": {"2": 4}},
                 "maps": [{
                     "gold": 1200, "wood": 600, "oil": 300, "steel": 400, "xp": 50,
-                    "expansions": [35, 36, 45, 46, 47, 37, 57, 47],
+                    "expansions": [35, 36, 45, 46, 47, 37, 57, 47, 0, 100000],
                     "items": [[1, 2, 2, 0, 0, 0, {}, 1], [1007, 8, 8, 0, 0, 0, {}, 1]]
                 }]
             }"#;
