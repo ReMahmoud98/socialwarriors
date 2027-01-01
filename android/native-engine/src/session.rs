@@ -1202,9 +1202,20 @@ impl NativeSession {
         if self.world.worker_jobs.contains_key(&unit_id) {
             return Err(SessionError::Engine(EngineError::WorkerAlreadyAssigned));
         }
+        let start = unit.position;
         let domain = self.catalog.units.get(&unit.definition_id)
             .map(|def| def.domain)
             .unwrap_or(UnitDomain::Ground);
+        let path = crate::find_path_for_domain(
+            &self.world,
+            start,
+            target,
+            domain,
+            MAX_PATH_EXPANSIONS_PER_TICK,
+        ).map_err(SessionError::Engine)?;
+        if start != target && path.len() <= 1 {
+            return Err(SessionError::Engine(EngineError::PathNotFound));
+        }
         self.world.order_unit_move_for_domain(unit_id, target, domain)
             .map_err(SessionError::Engine)
     }
@@ -3804,6 +3815,25 @@ fn advance_level_progression(
             assert_eq!(snapshot["quest_statistics"]["lifetime_group_move_orders"], 1);
             let restored = NativeSession::from_save(&session.save_json().unwrap()).unwrap();
             assert_eq!(restored.world.lifetime_group_move_orders, 1);
+        }
+
+        #[test]
+        fn single_move_rejects_unreachable_destination_before_mutating_the_world() {
+            let mut session = NativeSession::new(20, 20, rich_resources()).unwrap();
+            let unit_id = session.seed_unit(
+                1007, GridPoint { x: 1, y: 1 }, PLAYER_SELF,
+            ).unwrap();
+            for x in 0..20 {
+                session.seed_building(92, GridPoint { x, y: 5 }, 0).unwrap();
+            }
+            let before = session.world_checksum();
+
+            assert!(matches!(
+                session.order_unit_move(unit_id, GridPoint { x: 10, y: 10 }),
+                Err(SessionError::Engine(EngineError::PathNotFound))
+            ));
+            assert_eq!(session.world_checksum(), before);
+            assert!(session.world.units[&unit_id].movement_target.is_none());
         }
 
         #[test]
