@@ -102,6 +102,21 @@ pub fn import_legacy_save_to_world(
     .map_err(|error| error.to_string())?;
     // The original client stores each empire/village name in playerInfo.map_names,
     // indexed by default_map. playerInfo.name is the account display name, not the empire.
+    let expansion_count = map
+        .get("expansions")
+        .and_then(Value::as_array)
+        .map(|entries| {
+            entries.iter()
+                .filter_map(|entry| as_i64(Some(entry)))
+                .filter(|id| *id > 0)
+                .collect::<std::collections::BTreeSet<_>>()
+                .len()
+        })
+        .unwrap_or(0);
+    // The original initial village begins with four unlocked plots (35, 36, 45, 46).
+    // Count only additional unique expansion IDs from the selected map.
+    world.lifetime_expansions_bought = expansion_count.saturating_sub(4) as u64;
+
     if let Some(name) = root
         .get("playerInfo")
         .and_then(|player| player.get("map_names"))
