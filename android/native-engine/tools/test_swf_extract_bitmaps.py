@@ -164,7 +164,7 @@ class BitmapExtractionTests(unittest.TestCase):
             self.assertEqual(result["bitmap_count"], 1)
 
     def test_reconstructs_legacy_define_bits_from_jpeg_tables(self):
-        tables = b"\\xff\\xd8\\xff\\xdb\\x00\\x04\\x00\\x00\\xff\\xd9"
+        tables = b"\xff\xd8\xff\\xdb\\x00\\x04\\x00\\x00\xff\xd9"
         image_data = tiny_jpeg()[2:-2]
         jpeg_tables = tag(8, tables)
         define_bits = tag(6, struct.pack("<H", 51) + image_data)
@@ -177,8 +177,8 @@ class BitmapExtractionTests(unittest.TestCase):
             self.assertEqual(result["bitmap_count"], 1)
             self.assertEqual(result["bitmaps"][0]["character_id"], 51)
             saved = (Path(tmp) / "character_00051.jpg").read_bytes()
-            self.assertTrue(saved.startswith(b"\\xff\\xd8"))
-            self.assertTrue(saved.endswith(b"\\xff\\xd9"))
+            self.assertTrue(saved.startswith(b"\xff\xd8"))
+            self.assertTrue(saved.endswith(b"\xff\xd9"))
             self.assertEqual(result["unsupported_bitmaps"], [])
 
     def test_records_define_bits_without_tables_instead_of_silently_dropping(self):
